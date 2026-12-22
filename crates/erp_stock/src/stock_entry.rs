@@ -21,9 +21,9 @@ use frappe_core::{Ctx, Result};
 
 use crate::StockEntry;
 use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, number, reject_revaluation, row_of, s, set, stock_gl_map,
-    text, throw,
+    Line, Precision, Voucher, decimal, flag, float, number, row_of, s, set, stock_gl_map, text, throw,
 };
+use crate::repost::repost;
 
 impl StockEntry {
     fn purpose(&self) -> &str {
@@ -234,10 +234,16 @@ impl StockEntry {
     /// `update_stock_ledger` saat submit: sumber dulu, lalu rate keluar sebenarnya dipakai untuk tujuan.
     fn post_stock(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let mut revalued = make_sl_entries(ctx, self.sources(), false)?;
+        self.apply_outgoing_rates(ctx)?;
+        revalued.extend(make_sl_entries(ctx, self.targets(), false)?);
+        repost(ctx, &revalued)
+    }
+
+    /// `update_rate_on_stock_entry`: rate baris mengikuti nilai keluar sebenarnya di Stock Ledger.
+    pub(crate) fn apply_outgoing_rates(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let p = Precision::of(ctx);
         let posted = self.ledger(ctx)?;
         for row in &mut self.items {
-            // `update_rate_on_stock_entry`
             let outward = posted.iter().find(|e| {
                 text(e, "voucher_detail_no") == row.base.name
                     && e.get("actual_qty").is_some_and(|q| flt(q) < Decimal::ZERO)
@@ -271,9 +277,7 @@ impl StockEntry {
                 ("value_difference", number(self.value_difference)),
                 ("total_amount", number(self.total_amount)),
             ],
-        )?;
-        revalued.extend(make_sl_entries(ctx, self.targets(), false)?);
-        reject_revaluation(ctx, s(&self.company), &revalued)
+        )
     }
 
     /// GL perpetual inventory: akun persediaan lawan akun selisih, sebesar `stock_value_difference`.
@@ -358,7 +362,7 @@ impl Controller for StockEntry {
         entries.extend(self.targets());
         entries.reverse();
         let revalued = make_sl_entries(ctx, entries, false)?;
-        reject_revaluation(ctx, s(&self.company), &revalued)?;
+        repost(ctx, &revalued)?;
         reverse_gl_entries(ctx, "Stock Entry", &self.base.name, PostingOptions::default())
     }
 }

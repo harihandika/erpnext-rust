@@ -223,9 +223,10 @@ fn validation() -> Result<()> {
     Ok(())
 }
 
-/// Entri mundur yang mengubah nilai transaksi sesudahnya ditolak bila perpetual inventory (GL belum di-repost).
+/// Entri mundur mengubah harga pokok pengeluaran sesudahnya: rate baris dan GL-nya di-repost. Transfer yang
+/// nilainya berubah ditolak (belum ada repost antar gudang).
 #[test]
-fn backdated_revaluation_is_rejected() -> Result<()> {
+fn backdated_entries_repost_issues() -> Result<()> {
     setup!(ctx);
     let on = |purpose: &str, day: u32, item: Value| -> Result<StockEntry> {
         let mut doc = entry(purpose, item)?;
@@ -243,23 +244,36 @@ fn backdated_revaluation_is_rejected() -> Result<()> {
         |rate: i64| json!({"item_code": "A", "qty": 10, "basic_rate": rate, "t_warehouse": "Gudang - C"});
     let mut first = post(&mut ctx, on("Material Receipt", 10, receipt(100))?)?;
     let issue = json!({"item_code": "A", "qty": 5, "s_warehouse": "Gudang - C"});
-    post(&mut ctx, on("Material Issue", 20, issue)?)?;
+    let issue = post(&mut ctx, on("Material Issue", 20, issue)?)?;
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-500));
 
-    // penerimaan lebih murah bertanggal sebelumnya mengubah harga pokok pengeluaran
-    let error = post(&mut ctx, on("Material Receipt", 5, receipt(50))?).expect_err("mengubah nilai");
-    assert!(
-        error
-            .to_string()
-            .contains("reposting their General Ledger is not supported"),
-        "{error}"
+    // penerimaan lebih murah bertanggal sebelumnya: pengeluaran kini memakai rate 50
+    let mut cheap = post(&mut ctx, on("Material Receipt", 5, receipt(50))?)?;
+    let saved: StockEntry = document::get(&mut ctx, &issue.base.name)?;
+    assert_eq!(
+        (saved.items[0].amount, saved.total_outgoing_value),
+        (dec(250), dec(250))
     );
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(15), dec(1250)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(1250));
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-1250));
+
+    // membatalkannya mengembalikan nilai lama
+    document::cancel(&mut ctx, &mut cheap)?;
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(500));
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-500));
+
+    // pembatalan yang membuat stok negatif tetap ditolak
     let error = document::cancel(&mut ctx, &mut first).expect_err("pengeluaran bergantung pada penerimaan");
     assert!(error.to_string().contains("units of Item A needed"), "{error}");
-    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(5), dec(500)));
-    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(500));
 
-    // entri mundur dengan rate sama tidak mengubah apa pun dan diterima
-    post(&mut ctx, on("Material Receipt", 6, receipt(100))?)?;
-    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(15), dec(1500)));
+    // transfer sesudahnya berubah nilainya -> ditolak seluruhnya
+    let transfer =
+        json!({"item_code": "A", "qty": 2, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
+    post(&mut ctx, on("Material Transfer", 25, transfer)?)?;
+    let error = post(&mut ctx, on("Material Receipt", 1, receipt(10))?).expect_err("transfer berubah nilai");
+    assert!(error.to_string().contains("is not supported yet"), "{error}");
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(3), dec(300)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(300));
     Ok(())
 }

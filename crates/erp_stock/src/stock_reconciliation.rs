@@ -18,9 +18,9 @@ use frappe_core::{Ctx, Error, Result};
 
 use crate::StockReconciliation;
 use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, reject_revaluation, row_of, s, set, stock_gl_map, text,
-    throw,
+    Line, Precision, Voucher, decimal, flag, float, row_of, s, set, stock_gl_map, text, throw,
 };
+use crate::repost::repost;
 
 const OPENING: &str = "Opening Stock";
 
@@ -149,42 +149,8 @@ impl StockReconciliation {
         Ok(())
     }
 
-    fn entries(&self) -> Vec<StockLedgerEntry> {
-        self.items
-            .iter()
-            .map(|r| StockLedgerEntry {
-                item_code: r.item_code.clone(),
-                warehouse: r.warehouse.clone(),
-                company: self.company.clone(),
-                posting_date: self.posting_date,
-                posting_time: self.posting_time,
-                voucher_type: Some("Stock Reconciliation".into()),
-                voucher_no: Some(self.base.name.clone()),
-                voucher_detail_no: Some(r.base.name.clone()),
-                qty_after_transaction: r.qty,
-                valuation_rate: r.valuation_rate,
-                is_cancelled: self.base.docstatus == DocStatus::Cancelled,
-                ..StockLedgerEntry::default()
-            })
-            .collect()
-    }
-}
-
-impl Controller for StockReconciliation {
-    fn ignore_linked_doctypes(&self) -> &[&str] {
-        &["GL Entry", "Stock Ledger Entry", "Repost Item Valuation"]
-    }
-
-    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        self.prepare(ctx)?;
-        // Saat submit, baris dibandingkan lagi dengan saldo terbaru.
-        self.set_current(ctx)?;
-        self.validate_expense_account(ctx)
-    }
-
-    fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        let revalued = make_sl_entries(ctx, self.entries(), false)?;
-        reject_revaluation(ctx, s(&self.company), &revalued)?;
+    /// GL perpetual inventory dari Stock Ledger voucher ini (juga dipakai saat repost).
+    pub(crate) fn post_gl(&self, ctx: &mut Ctx<'_>) -> Result<()> {
         if !flag(
             &row_of(ctx, "Company", s(&self.company))?,
             "enable_perpetual_inventory",
@@ -226,9 +192,48 @@ impl Controller for StockReconciliation {
         make_gl_entries(ctx, gl_map, PostingOptions::default())
     }
 
+    fn entries(&self) -> Vec<StockLedgerEntry> {
+        self.items
+            .iter()
+            .map(|r| StockLedgerEntry {
+                item_code: r.item_code.clone(),
+                warehouse: r.warehouse.clone(),
+                company: self.company.clone(),
+                posting_date: self.posting_date,
+                posting_time: self.posting_time,
+                voucher_type: Some("Stock Reconciliation".into()),
+                voucher_no: Some(self.base.name.clone()),
+                voucher_detail_no: Some(r.base.name.clone()),
+                qty_after_transaction: r.qty,
+                valuation_rate: r.valuation_rate,
+                is_cancelled: self.base.docstatus == DocStatus::Cancelled,
+                ..StockLedgerEntry::default()
+            })
+            .collect()
+    }
+}
+
+impl Controller for StockReconciliation {
+    fn ignore_linked_doctypes(&self) -> &[&str] {
+        &["GL Entry", "Stock Ledger Entry", "Repost Item Valuation"]
+    }
+
+    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.prepare(ctx)?;
+        // Saat submit, baris dibandingkan lagi dengan saldo terbaru.
+        self.set_current(ctx)?;
+        self.validate_expense_account(ctx)
+    }
+
+    fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let revalued = make_sl_entries(ctx, self.entries(), false)?;
+        repost(ctx, &revalued)?;
+        self.post_gl(ctx)
+    }
+
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let revalued = make_sl_entries(ctx, self.entries(), false)?;
-        reject_revaluation(ctx, s(&self.company), &revalued)?;
+        repost(ctx, &revalued)?;
         reverse_gl_entries(
             ctx,
             "Stock Reconciliation",

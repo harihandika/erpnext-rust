@@ -10,6 +10,7 @@ pub mod doctypes {
 }
 
 mod common;
+mod repost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
 

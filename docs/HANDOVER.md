@@ -24,7 +24,7 @@ Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **230 lulus,
 - Dokumen transaksi (Journal Entry, Sales/Purchase Invoice, Payment Entry, Stock Entry, Stock Reconciliation) baru diuji dengan skenario buatan sendiri, **belum** dibandingkan dengan ERPNext Python yang berjalan. Yang sudah dibandingkan bit-per-bit dengan Python: `taxes_and_totals`, `status_updater`, FIFO/LIFO, saldo stok, pembulatan, bagan akun standar.
 - `erpnext-server` **belum** mendaftarkan crate modul baru, jadi endpoint HTTP untuk dokumen-dokumen itu masih diteruskan ke Python. Jangan didaftarkan sebelum differential test.
 - Fitur yang belum ada ditolak dengan pesan "not supported yet" (mis. update stok di invoice, retur, POS, serial/batch).
-- Entri stok bertanggal mundur atau pembatalan yang mengubah nilai transaksi sesudahnya **ditolak** bila company memakai perpetual inventory, karena repost GL belum ada.
+- Entri stok mundur atau pembatalan: GL dan rate Material Issue serta Stock Reconciliation sesudahnya di-repost; bila yang berubah nilainya adalah voucher lain (mis. Material Transfer), seluruh transaksi **ditolak** karena repost antar gudang belum ada.
 
 Menyiapkan PostgreSQL di lingkungan cloud baru:
 
@@ -192,7 +192,7 @@ Aturan:
 ## Langkah berikutnya (urut)
 
 1. Differential test ujung ke ujung (FRM-11-001): jalankan skenario invoice/pembayaran/stok yang sama di bench ERPNext dan Rust, bandingkan GL, SLE, dan outstanding.
-2. Repost GL untuk entri stok mundur, lalu repost antar gudang.
+2. Repost antar gudang (Material Transfer dan barang jadi).
 3. Mesin transaksi: `accounts_controller`, `stock_controller`, `get_item_details`, `selling/buying_controller`; lalu `update_stock` di invoice, Delivery Note, Purchase Receipt, Sales/Purchase Order.
 4. Stock: sisa STK-02 (Item, Batch, Serial No, Putaway Rule), Stock Settings, serial/batch bundle.
 5. Uji `erpnext-server` di salinan database produksi (butuh pemilik), dan keputusan frontend (FRM-01-003).
