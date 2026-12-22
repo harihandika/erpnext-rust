@@ -3,9 +3,11 @@
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::{
-    Account, AccountingPeriod, BankAccountSubtype, BankAccountType, CostCenter, FinanceBook, FiscalYear,
-    GlEntry, ModeOfPayment, MonthlyDistribution, PartyLink, PaymentTerm, PaymentTermsTemplate, ShareType,
-    TaxCategory,
+    Account, AccountingPeriod, BankAccount, BankAccountBalance, BankAccountSubtype, BankAccountType,
+    CostCenter, CouponCode, DunningType, FinanceBook, FiscalYear, GlEntry, ItemTaxTemplate,
+    JournalEntryTemplate, ModeOfPayment, MonthlyDistribution, PartyLink, PaymentTerm, PaymentTermsTemplate,
+    SalesTaxesAndChargesTemplate, ShareType, Shareholder, ShippingRule, SubscriptionPlan, TaxCategory,
+    TaxRule,
 };
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
@@ -369,5 +371,149 @@ fn simple_masters() -> Result<()> {
     document::save(&mut ctx, &mut first)?;
     let twice = insert::<PartyLink>(&mut ctx, link("Budi", "PT Budi"));
     assert!(message(twice).contains("is already linked with"));
+    Ok(())
+}
+
+#[test]
+fn tax_and_shipping_masters() -> Result<()> {
+    setup!(ctx);
+    for (name, parent, kind, group) in [("PPN", "Aset - C", "Tax", 0), ("Bank BCA", "Aset - C", "Bank", 0)] {
+        insert::<Account>(
+            &mut ctx,
+            json!({"account_name": name, "company": "_C", "parent_account": parent, "account_type": kind,
+                "is_group": group}),
+        )?;
+    }
+    let item_tax = |rows: Value| json!({"title": "PPN 11", "company": "_C", "taxes": rows});
+    let ppn = json!({"tax_type": "PPN - C", "tax_rate": 11, "not_applicable": 1});
+    let template: ItemTaxTemplate = insert(&mut ctx, item_tax(json!([ppn])))?;
+    assert_eq!(template.base.name, "PPN 11 - C");
+    assert_eq!(template.taxes[0].tax_rate, Decimal::ZERO);
+    let twice = insert::<ItemTaxTemplate>(&mut ctx, item_tax(json!([ppn, ppn])));
+    assert_eq!(message(twice), "PPN - C entered twice in Item Tax");
+
+    let sales =
+        |title: &str, rows: Value| json!({"title": title, "company": "_C", "is_default": 1, "taxes": rows});
+    let row = |charge: &str, account: &str| json!({"charge_type": charge, "account_head": account, "description": "PPN", "rate": 11});
+    let a: SalesTaxesAndChargesTemplate =
+        insert(&mut ctx, sales("A", json!([row("On Net Total", "PPN - C")])))?;
+    insert::<SalesTaxesAndChargesTemplate>(&mut ctx, sales("B", json!([row("Actual", "PPN - C")])))?;
+    let a: SalesTaxesAndChargesTemplate = document::get(&mut ctx, &a.base.name)?;
+    assert!(!a.is_default);
+    for (rows, expected) in [
+        (
+            json!([row("On Previous Row Total", "PPN - C")]),
+            "Cannot select charge type as",
+        ),
+        (
+            json!([row("On Net Total", "Piutang - C")]),
+            "is a Receivable account",
+        ),
+        (
+            json!([row("On Net Total", "Aset - C")]),
+            "You selected the account group",
+        ),
+    ] {
+        let bad = insert::<SalesTaxesAndChargesTemplate>(&mut ctx, sales("X", rows));
+        assert!(message(bad).contains(expected), "{expected}");
+    }
+
+    let rule = |from: &str, to: &str| {
+        json!({"tax_type": "Sales", "sales_tax_template": "A - C", "company": "_C", "priority": 1,
+            "from_date": from, "to_date": to})
+    };
+    insert::<TaxRule>(&mut ctx, rule("2026-01-01", "2026-06-30"))?;
+    let conflict = insert::<TaxRule>(&mut ctx, rule("2026-06-01", "2026-12-31"));
+    assert!(message(conflict).starts_with("Tax Rule Conflicts with"));
+    insert::<TaxRule>(&mut ctx, rule("2026-07-01", "2026-12-31"))?;
+
+    let shipping = |label: &str, conditions: Value| {
+        json!({"label": label, "company": "_C", "account": "PPN - C", "cost_center": "Utama - C",
+            "shipping_rule_type": "Selling", "calculate_based_on": "Net Total", "conditions": conditions})
+    };
+    let c = |from: i64, to: i64, amount: i64| json!({"from_value": from, "to_value": to, "shipping_amount": amount});
+    let good: ShippingRule = insert(&mut ctx, shipping("Kurir", json!([c(0, 100, 10), c(101, 0, 5)])))?;
+    assert_eq!(good.amount_for(dec("50")), dec("10"));
+    assert_eq!(good.amount_for(dec("500")), dec("5"));
+    let bad = insert::<ShippingRule>(&mut ctx, shipping("B", json!([c(0, 100, 1), c(50, 200, 2)])));
+    assert!(message(bad).starts_with("Overlapping conditions"));
+    let bad = insert::<ShippingRule>(&mut ctx, shipping("C", json!([c(9, 3, 1)])));
+    assert_eq!(message(bad), "From value must be less than to value in row 1");
+
+    // Rekening bank dan saldo penutupan
+    let company_account = |name: &str| {
+        json!({"account_name": name, "bank": "BCA", "is_company_account": 1, "company": "_C",
+            "account": "Bank BCA - C", "is_default": 1})
+    };
+    ctx.flags.ignore_links = true; // Bank tidak diperlukan untuk uji ini
+    let bank: BankAccount = insert(&mut ctx, company_account("Operasional"))?;
+    assert_eq!(bank.base.name, "Operasional - BCA");
+    let used = insert::<BankAccount>(&mut ctx, company_account("Cadangan"));
+    assert!(message(used).contains("is already used by Operasional - BCA"));
+    let balance =
+        |amount: i64| json!({"bank_account": "Operasional - BCA", "date": "2026-12-01", "balance": amount});
+    insert::<BankAccountBalance>(&mut ctx, balance(100))?;
+    let again = insert::<BankAccountBalance>(&mut ctx, balance(200));
+    assert!(message(again).starts_with("A closing balance already exists"));
+    document::delete::<BankAccount>(&mut ctx, "Operasional - BCA")?;
+    assert!(ctx.store.find("Bank Account Balance", &[])?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn other_masters() -> Result<()> {
+    setup!(ctx);
+    ctx.flags.ignore_links = true; // Language, Item, Customer, Share Type tidak diperlukan
+    let plan = |count: i64| {
+        json!({"plan_name": format!("P{count}"), "currency": "IDR", "item": "X", "price_determination": "Fixed Rate",
+            "cost": 10, "billing_interval": "Month", "billing_interval_count": count})
+    };
+    insert::<SubscriptionPlan>(&mut ctx, plan(1))?;
+    assert_eq!(
+        message(insert::<SubscriptionPlan>(&mut ctx, plan(0))),
+        "Billing Interval Count cannot be less than 1"
+    );
+
+    let dunning = |name: &str| {
+        json!({"dunning_type": name, "company": "_C", "is_default": 1, "income_account": "Penjualan - C",
+            "dunning_letter_text": [{"language": "id", "is_default_language": 1}]})
+    };
+    let first: DunningType = insert(&mut ctx, dunning("Satu"))?;
+    assert_eq!(first.base.name, "Satu - C");
+    insert::<DunningType>(&mut ctx, dunning("Dua"))?;
+    assert!(!document::get::<DunningType>(&mut ctx, "Satu - C")?.is_default);
+
+    let entry = |row: Value| {
+        json!({"template_title": "Gaji", "voucher_type": "Journal Entry", "company": "_C",
+            "naming_series": "ACC-JV-", "accounts": [row]})
+    };
+    let bad = insert::<JournalEntryTemplate>(
+        &mut ctx,
+        entry(json!({"account": "Kas - C", "party_type": "Customer"})),
+    );
+    assert!(message(bad).contains("Party Type is only allowed"));
+    insert::<JournalEntryTemplate>(&mut ctx, entry(json!({"account": "Kas - C"})))?;
+
+    let coupon: CouponCode = insert(
+        &mut ctx,
+        json!({"coupon_name": " Diskon 2026 Akhir ", "coupon_type": "Promotional"}),
+    )?;
+    assert_eq!(coupon.base.name, "Diskon 2026 Akhir");
+    assert_eq!(coupon.coupon_code.as_deref(), Some("DISKONAK"));
+    let gift = insert::<CouponCode>(
+        &mut ctx,
+        json!({"coupon_name": "Hadiah", "coupon_type": "Gift Card"}),
+    );
+    assert_eq!(message(gift), "Please select the customer.");
+
+    let holder = insert::<Shareholder>(
+        &mut ctx,
+        json!({"title": "A", "company": "_C", "share_balance": [{"share_type": "Biasa", "from_no": 1,
+            "to_no": 10, "no_of_shares": 10, "rate": 5, "amount": 0}]}),
+    );
+    assert_eq!(
+        message(holder),
+        "Share balances can only be changed through Share Transfer"
+    );
     Ok(())
 }

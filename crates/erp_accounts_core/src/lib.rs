@@ -11,15 +11,23 @@ pub mod doctypes {
 
 pub mod controllers;
 pub mod general_ledger;
+pub mod masters;
 
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
 
+/// Child table baris pajak (modul transaksi belum diport) yang dipakai template pajak.
+pub const CHILD_DOCTYPE_JSON: &[&str] = &[
+    include_str!("../child_doctypes/sales_taxes_and_charges.json"),
+    include_str!("../child_doctypes/purchase_taxes_and_charges.json"),
+];
+
 /// Mendaftarkan DocType akuntansi inti dan controllernya. DocType Setup (Company, ...) didaftarkan terpisah
 /// (`erp_setup::register`).
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
-    reg.load_json(DOCTYPE_JSON)?
+    reg.load_json(CHILD_DOCTYPE_JSON)?
+        .load_json(DOCTYPE_JSON)?
         .controller::<Account>()
         .controller::<AccountingPeriod>()
         .controller::<BankAccountSubtype>()
@@ -33,7 +41,19 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PaymentTerm>()
         .controller::<PaymentTermsTemplate>()
         .controller::<ShareType>()
-        .controller::<TaxCategory>();
+        .controller::<TaxCategory>()
+        .controller::<BankAccount>()
+        .controller::<BankAccountBalance>()
+        .controller::<CouponCode>()
+        .controller::<DunningType>()
+        .controller::<ItemTaxTemplate>()
+        .controller::<JournalEntryTemplate>()
+        .controller::<PurchaseTaxesAndChargesTemplate>()
+        .controller::<SalesTaxesAndChargesTemplate>()
+        .controller::<Shareholder>()
+        .controller::<ShippingRule>()
+        .controller::<SubscriptionPlan>()
+        .controller::<TaxRule>();
     Ok(reg)
 }
 

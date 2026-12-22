@@ -426,7 +426,18 @@ impl PgStore {
     /// Pasangan `(kolom, udt)` dan nilai teks untuk kunci `row` yang memang kolom tabel.
     fn values(cols: &[(String, String)], row: &Row) -> (Vec<(String, String)>, Vec<Option<String>>) {
         cols.iter()
-            .filter_map(|(c, udt)| row.get(c).map(|v| ((c.clone(), udt.clone()), to_text(v, udt))))
+            .filter_map(|(c, udt)| {
+                row.get(c).map(|v| {
+                    // Seperti `get_valid_dict` Frappe (`flt`/`cint`): kolom angka tidak menerima NULL.
+                    let numeric = matches!(udt.as_str(), "numeric" | "int2" | "int4" | "int8");
+                    let text = if v.is_null() && numeric && c != "name" {
+                        Some("0".to_string())
+                    } else {
+                        to_text(v, udt)
+                    };
+                    ((c.clone(), udt.clone()), text)
+                })
+            })
             .unzip()
     }
 }

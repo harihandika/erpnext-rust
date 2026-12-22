@@ -3343,9 +3343,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "237 baris controller, 42 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname, validasi akun company, default tunggal, hapus saldo: masters.rs, tests/ledger.rs (memory+PG). Belum: hapus contact/address, helper party bank account."
  },
  {
   "id": "ACC-02-008",
@@ -3361,9 +3361,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "42 baris controller, 33 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi rekening company dan tanggal unik: masters.rs, tests/ledger.rs (memory+PG). Catatan: index unik DB belum dibuat (on_doctype_update)."
  },
  {
   "id": "ACC-02-009",
@@ -3595,9 +3595,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "69 baris controller, 652 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname/kode kupon dan validasi: masters.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-03-006",
@@ -3631,9 +3631,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "167 baris controller, 252 baris tes; child: Dunning Letter Text",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname dan validasi: masters.rs, tests/ledger.rs (memory+PG). Belum: validasi template Jinja pada isi surat."
  },
  {
   "id": "ACC-02-019",
@@ -3703,9 +3703,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "83 baris controller, 417 baris tes; child: Item Tax Template Detail",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname dan validasi akun pajak: masters.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-023",
@@ -3721,9 +3721,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "87 baris controller, 45 baris tes; child: Journal Entry Template Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi party dan company akun: masters.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-024",
@@ -4081,9 +4081,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "42 baris controller, 115 baris tes; child: Purchase Taxes and Charges",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname, default tunggal, tax category unik, validasi baris pajak/inclusive: masters.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-039",
@@ -4099,9 +4099,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "104 baris controller, 97 baris tes; child: Sales Taxes and Charges",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname, default tunggal, tax category unik, validasi baris pajak/inclusive: masters.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-040",
@@ -4135,9 +4135,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "85 baris controller, 8 baris tes; child: Share Balance",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Larangan ubah saldo, amount, larangan hapus: masters.rs, tests/ledger.rs (memory+PG). Belum: flag from_share_transfer (bersama Share Transfer), hapus contact/address."
  },
  {
   "id": "ACC-02-042",
@@ -4153,9 +4153,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "296 baris controller, 248 baris tes; child: Shipping Rule Condition, Shipping Rule Country",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi kondisi dan amount_for: masters.rs, tests/ledger.rs (memory+PG). Belum: apply ke dokumen transaksi."
  },
  {
   "id": "ACC-02-043",
@@ -4189,9 +4189,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "104 baris controller, 142 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi interval: masters.rs, tests/ledger.rs (memory+PG). Belum: get_plan_rate (butuh Price List)."
  },
  {
   "id": "ACC-03-012",
@@ -4243,9 +4243,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "271 baris controller, 551 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi (termasuk konflik rentang tanggal): masters.rs, tests/ledger.rs (memory+PG). Belum: get_tax_template/get_party_details."
  },
  {
   "id": "ACC-02-047",
