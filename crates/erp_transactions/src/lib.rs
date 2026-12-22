@@ -7,6 +7,7 @@ pub mod apply;
 pub mod order_links;
 pub mod status_updater;
 pub mod taxes_and_totals;
+pub mod uom;
 
 // Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
 extern crate erp_accounts_core as _;

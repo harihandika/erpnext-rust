@@ -467,11 +467,11 @@ impl SalesInvoice {
                 DocStatus::Cancelled => "Cancelled",
                 DocStatus::Submitted => invoice_status(
                     float(self.outstanding_amount),
-                    float(if self.rounded_total.is_zero() {
-                        self.grand_total
-                    } else {
-                        self.rounded_total
-                    }),
+                    party_total(
+                        s(&self.party_account_currency) != s(&self.currency),
+                        (float(self.grand_total), float(self.rounded_total)),
+                        (float(self.base_grand_total), float(self.base_rounded_total)),
+                    ),
                     self.due_date,
                     ctx.now().date(),
                 ),
@@ -479,6 +479,13 @@ impl SalesInvoice {
             .to_string(),
         );
     }
+}
+
+/// `get_total_in_party_account_currency`: total yang sebanding dengan `outstanding_amount`. `document` dan `base`
+/// = `(grand_total, rounded_total)`.
+pub(crate) fn party_total(use_base: bool, document: (f64, f64), base: (f64, f64)) -> f64 {
+    let (grand, rounded) = if use_base { base } else { document };
+    if rounded == 0.0 { grand } else { rounded }
 }
 
 /// Status invoice yang sudah submit (`set_status`).
@@ -575,11 +582,11 @@ pub(crate) fn refresh_status(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Re
     }
     let number = |key: &str| row.get(key).map_or(0.0, |v| float(flt(v)));
     let due = frappe_core::meta::chrono::NaiveDate::parse_from_str(text(&row, "due_date"), "%Y-%m-%d").ok();
-    let total = if number("rounded_total") == 0.0 {
-        number("grand_total")
-    } else {
-        number("rounded_total")
-    };
+    let total = party_total(
+        text(&row, "party_account_currency") != text(&row, "currency"),
+        (number("grand_total"), number("rounded_total")),
+        (number("base_grand_total"), number("base_rounded_total")),
+    );
     let status = invoice_status(number("outstanding_amount"), total, due, ctx.now().date());
     store::set_value(ctx.store, doctype, name, &[("status", Value::from(status))])
 }

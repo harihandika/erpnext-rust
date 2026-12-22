@@ -191,6 +191,32 @@ fn receipt_issue_transfer_cancel() -> Result<()> {
     Ok(())
 }
 
+/// Faktor satuan diambil dari tabel UOM Item, bukan dari kiriman klien.
+#[test]
+fn alternate_uom_uses_item_factor() -> Result<()> {
+    setup!(ctx);
+    let line = |uom: &str| {
+        json!({"item_code": "A", "qty": 2, "uom": uom, "conversion_factor": 5,
+        "basic_rate": 10, "t_warehouse": "Gudang - C"})
+    };
+    let mut unknown = entry("Material Receipt", line("Box"))?;
+    let error = document::insert(&mut ctx, &mut unknown).expect_err("tanpa faktor");
+    assert_eq!(
+        error.to_string(),
+        "UOM Conversion factor for Box is not set in Item A"
+    );
+    ctx.store.insert(
+        "UOM Conversion Detail",
+        row(
+            json!({"name": "u-box", "parent": "A", "parenttype": "Item", "parentfield": "uoms", "uom": "Box",
+            "conversion_factor": 12, "docstatus": 0}),
+        )?,
+    )?;
+    submit(&mut ctx, "Material Receipt", line("Box"))?;
+    assert_eq!(bin(&mut ctx, "Gudang - C")?.0, dec(24));
+    Ok(())
+}
+
 #[test]
 fn validation() -> Result<()> {
     setup!(ctx);

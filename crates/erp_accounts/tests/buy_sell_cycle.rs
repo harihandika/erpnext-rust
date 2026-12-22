@@ -184,6 +184,16 @@ fn buy_then_sell() -> Result<()> {
             "buying_price_list": "Standard Buying", "items": [{"item_code": "A", "qty": 10, "rate": 1000}]}),
     )?;
     assert_eq!(pi.items[0].expense_account.as_deref(), Some("Belum Ditagih - C"));
+    // akun beban kiriman klien untuk item stok diganti
+    let mut wrong: PurchaseInvoice =
+        serde_json::from_value(json!({"company": "_C", "supplier": "PT Sumber",
+        "naming_series": "ACC-PINV-.YYYY.-", "buying_price_list": "Standard Buying",
+        "items": [{"item_code": "A", "qty": 1, "rate": 1, "expense_account": "HPP - C"}]}))?;
+    document::insert(&mut ctx, &mut wrong)?;
+    assert_eq!(
+        wrong.items[0].expense_account.as_deref(),
+        Some("Belum Ditagih - C")
+    );
     assert_eq!(balances(&mut ctx)?, [("Hutang", -10_000), ("Persediaan", 10_000)]);
     submit::<PaymentEntry>(
         &mut ctx,

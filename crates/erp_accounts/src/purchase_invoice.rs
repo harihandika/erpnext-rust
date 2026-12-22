@@ -23,7 +23,7 @@ use frappe_core::{Ctx, Result, single, store};
 
 use crate::PurchaseInvoice;
 use crate::common::{Money, Side, Voucher, decimal, flag, float, json, row_of, s, set, text, throw};
-use crate::sales_invoice::{invoice_status, refresh_status};
+use crate::sales_invoice::{invoice_status, party_total, refresh_status};
 
 impl PurchaseInvoice {
     fn reject_unsupported(&self) -> Result<()> {
@@ -195,12 +195,15 @@ impl PurchaseInvoice {
             if item.qty.is_sign_negative() {
                 return throw(format!("Row #{}: Quantity must be positive", i + 1));
             }
-            if set(&item.expense_account).is_none() {
-                item.expense_account = if stock_item && perpetual {
-                    not_billed.clone()
-                } else {
-                    expense.clone()
-                };
+            // `set_expense_account`: item stok pada perpetual inventory selalu ke Stock Received But Not Billed,
+            // apa pun akun kiriman klien; kalau tidak, akun itu tidak pernah nol dan biaya tercatat dua kali.
+            if stock_item && perpetual && set(&self.is_opening) != Some("Yes") {
+                if not_billed.is_none() {
+                    return throw("Please set Stock Received But Not Billed account in Company");
+                }
+                item.expense_account.clone_from(&not_billed);
+            } else if set(&item.expense_account).is_none() {
+                item.expense_account.clone_from(&expense);
             }
             if set(&item.cost_center).is_none() {
                 item.cost_center.clone_from(&cost_center);
@@ -492,11 +495,11 @@ impl PurchaseInvoice {
     }
 
     fn payable_total(&self) -> f64 {
-        float(if self.rounded_total.is_zero() {
-            self.grand_total
-        } else {
-            self.rounded_total
-        })
+        party_total(
+            s(&self.party_account_currency) != s(&self.currency),
+            (float(self.grand_total), float(self.rounded_total)),
+            (float(self.base_grand_total), float(self.base_rounded_total)),
+        )
     }
 }
 

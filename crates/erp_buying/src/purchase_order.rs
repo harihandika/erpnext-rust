@@ -6,6 +6,7 @@
 
 use erp_transactions::apply::calculate_value;
 use erp_transactions::order_links::refresh;
+use erp_transactions::uom::conversion_factor;
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::serde_json::{self, Value};
@@ -83,9 +84,12 @@ impl Controller for PurchaseOrder {
             if set(&item.uom).is_none() {
                 item.uom.clone_from(&item.stock_uom);
             }
-            if item.conversion_factor.is_zero() || item.uom == item.stock_uom {
-                item.conversion_factor = 1.into();
-            }
+            item.conversion_factor = conversion_factor(
+                ctx,
+                &code,
+                item.uom.as_deref().unwrap_or(""),
+                item.stock_uom.as_deref().unwrap_or(""),
+            )?;
             if item.qty <= 0.into() {
                 return throw(format!("Row #{idx}: Quantity must be positive"));
             }

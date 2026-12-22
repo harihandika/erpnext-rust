@@ -203,6 +203,37 @@ fn invoice_then_payments() -> Result<()> {
     Ok(())
 }
 
+/// Invoice USD di akun piutang IDR: status dibandingkan dengan total dalam mata uang akun pihak.
+#[test]
+fn foreign_invoice_on_local_receivable() -> Result<()> {
+    setup!(ctx);
+    let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100}]))?;
+    si.currency = Some("USD".into());
+    si.conversion_rate = dec("15000");
+    si.taxes.clear();
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?, (dec("1500000"), "Unpaid".into()));
+    let mut pe = payment(&si.base.name, 750_000)?;
+    document::insert(&mut ctx, &mut pe)?;
+    document::submit(&mut ctx, &mut pe)?;
+    assert_eq!(
+        state(&mut ctx, &si.base.name)?,
+        (dec("750000"), "Partly Paid".into())
+    );
+
+    let mut je: erp_accounts::JournalEntry = serde_json::from_value(json!({"voucher_type": "Journal Entry",
+        "company": "_C", "naming_series": "ACC-JV-.YYYY.-", "posting_date": "2026-12-22",
+        "accounts": [{"account": "Kas - C", "debit_in_account_currency": 1},
+            {"account": "Piutang - C", "party_type": "Customer", "party": "Budi", "credit_in_account_currency": 1,
+             "reference_type": "Sales Invoice", "reference_name": si.base.name}]}))?;
+    assert_eq!(
+        message(document::insert(&mut ctx, &mut je)),
+        "Reference Type Sales Invoice is not supported yet for Journal Entry"
+    );
+    Ok(())
+}
+
 #[test]
 fn unsupported_and_invalid() -> Result<()> {
     setup!(ctx);

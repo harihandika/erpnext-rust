@@ -14,6 +14,7 @@ use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::make_sl_entries;
 use erp_transactions::order_links::{DN_SO, PR_PO, apply, to_rows, validate};
 use erp_transactions::taxes_and_totals::{Document, Item, Settings, calculate};
+use erp_transactions::uom::conversion_factor;
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
@@ -164,9 +165,12 @@ macro_rules! rows {
             if set(&row.uom).is_none() {
                 row.uom.clone_from(&row.stock_uom);
             }
-            if row.conversion_factor.is_zero() || row.uom == row.stock_uom {
-                row.conversion_factor = Decimal::ONE;
-            }
+            row.conversion_factor = conversion_factor(
+                $ctx,
+                &code,
+                row.uom.as_deref().unwrap_or(""),
+                row.stock_uom.as_deref().unwrap_or(""),
+            )?;
             if row.qty <= Decimal::ZERO {
                 return throw(format!("Row #{idx}: Quantity must be positive"));
             }

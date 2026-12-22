@@ -11,6 +11,7 @@
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{fallback_rate, make_sl_entries, outgoing_rate, posting_datetime};
+use erp_transactions::uom::conversion_factor;
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
@@ -100,9 +101,12 @@ impl StockEntry {
             if set(&row.uom).is_none() {
                 row.uom.clone_from(&row.stock_uom);
             }
-            if row.conversion_factor.is_zero() || row.uom == row.stock_uom {
-                row.conversion_factor = Decimal::ONE;
-            }
+            row.conversion_factor = conversion_factor(
+                ctx,
+                &item_code,
+                row.uom.as_deref().unwrap_or(""),
+                row.stock_uom.as_deref().unwrap_or(""),
+            )?;
             let transfer = p.qty(float(row.qty) * float(row.conversion_factor));
             if transfer <= 0.0 {
                 return throw(format!(
