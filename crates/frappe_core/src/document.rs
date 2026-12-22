@@ -9,8 +9,9 @@
 //! `submit`/`cancel` saat transisi docstatus (atas dokumen baru dan versi database), `delete` saat hapus, serta reset
 //! field `permlevel` > 0 yang tidak boleh ditulis. Semua dilewati bila `ctx.flags.ignore_permissions`.
 //!
-//! Belum: cek back-link saat cancel/delete, Version log (FRM-09-001), Single ke `tabSingles` (ditangani
-//! implementasi [`Store`](crate::store::Store) SQL).
+//! Single DocType dibaca dan ditulis lewat [`crate::single`] (`tabSingles`), dengan alur hook yang sama.
+//!
+//! Belum: cek back-link saat cancel/delete, Version log (FRM-09-001), delete Single DocType.
 
 use frappe_meta::serde::Serialize;
 use frappe_meta::serde::de::DeserializeOwned;
@@ -21,7 +22,7 @@ use crate::context::Ctx;
 use crate::permissions::{self, Perm};
 use crate::store::{self, Row};
 use crate::validate::{self, is_blank};
-use crate::{Error, Result, naming};
+use crate::{Error, Result, naming, single};
 
 macro_rules! hooks {
     ($($(#[$doc:meta])* $name:ident),* $(,)?) => {
@@ -163,7 +164,7 @@ fn default_value(ctx: &Ctx<'_>, f: &frappe_meta::DocField) -> Option<Value> {
 }
 
 /// Mengisi default untuk field yang masih null (`_set_defaults` / `update_if_missing`), termasuk baris anak.
-fn apply_defaults(ctx: &Ctx<'_>, meta: &DocType, row: &mut Row) -> Result<()> {
+pub(crate) fn apply_defaults(ctx: &Ctx<'_>, meta: &DocType, row: &mut Row) -> Result<()> {
     for f in meta.value_fields() {
         if !row.get(&f.fieldname).is_none_or(Value::is_null) {
             continue;
@@ -222,14 +223,20 @@ fn stamp(ctx: &Ctx<'_>, meta: &DocType, row: &mut Row, is_new: bool) {
     }
 }
 
-/// Membaca dokumen beserta baris anaknya sebagai [`Row`].
+/// Membaca dokumen beserta baris anaknya sebagai [`Row`]. Single DocType selalu ada (nama = DocType).
 pub fn load(ctx: &mut Ctx<'_>, meta: &DocType, name: &str) -> Result<Option<Row>> {
-    let Some(mut row) = store::get(ctx.store, &meta.name, name)? else {
+    let row = if meta.issingle {
+        Some(single::load_row(ctx, meta)?)
+    } else {
+        store::get(ctx.store, &meta.name, name)?
+    };
+    let Some(mut row) = row else {
         return Ok(None);
     };
+    let name = text(&row, "name").to_string();
     for (field, child) in meta.table_fields() {
         let filters = [
-            ("parent", Value::from(name)),
+            ("parent", Value::from(name.as_str())),
             ("parenttype", Value::from(meta.name.as_str())),
             ("parentfield", Value::from(field.fieldname.as_str())),
         ];
@@ -280,7 +287,9 @@ fn write(ctx: &mut Ctx<'_>, meta: &DocType, row: &Row, is_new: bool) -> Result<(
             ctx.store.delete(child, &[("name", Value::from(gone.as_str()))])?;
         }
     }
-    if is_new {
+    if meta.issingle {
+        single::write_row(ctx.store, meta, &parent)
+    } else if is_new {
         ctx.store.insert(&meta.name, parent)
     } else {
         ctx.store.update(&meta.name, parent)

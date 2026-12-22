@@ -12,7 +12,9 @@ Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](
 
 Pada 22 Des 2026, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, dan `cargo test --workspace` lulus: **74 tes, 0 gagal**, baik di memori maupun di **PostgreSQL 18.7** lokal (database `erprust_test`).
 
-Setelah itu `Forwarder`/`BenchForwarder` (ADR-003) ditambahkan. Tes scheduler-nya lulus, dan tes penuh di PostgreSQL menghasilkan 77 lulus dan 0 gagal. Tetapi tes `erp-projects` diblokir antivirus kantor (lihat Kendala lingkungan), dan clippy menolak satu baris. Baris itu sudah diperbaiki, tetapi clippy, tes memori, dan tes penuh belum dijalankan ulang.
+Setelah itu `Forwarder`/`BenchForwarder` (ADR-003) ditambahkan. Tes scheduler-nya lulus, dan tes penuh di PostgreSQL menghasilkan 77 lulus dan 0 gagal. Tetapi tes `erp-projects` diblokir antivirus kantor (lihat Kendala lingkungan), dan clippy menolak satu baris yang kemudian diperbaiki.
+
+Setelah perbaikan itu, CI GitHub Actions (ubuntu, commit `627d8c8`) lulus untuk fmt, clippy, dan **77 tes dengan 0 gagal** di memori. Yang belum diulang: tes PostgreSQL dan clippy `--all-features` (CI belum punya PostgreSQL).
 
 Isi `frappe_core`:
 

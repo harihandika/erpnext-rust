@@ -10,6 +10,21 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      # Database uji sekali pakai (hanya ada selama job ini); bukan database ERPNext sungguhan.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: erprust_test
+          POSTGRES_PASSWORD: erprust_test
+          POSTGRES_DB: erprust_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -19,6 +34,10 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --workspace
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Test (memori)
+        run: cargo test --workspace --all-features
+      - name: Test (PostgreSQL)
+        run: cargo test --workspace --all-features
+        env:
+          FRAPPE_TEST_PG_URL: postgres://erprust_test:erprust_test@localhost:5432/erprust_test

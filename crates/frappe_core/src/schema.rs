@@ -264,6 +264,19 @@ pub fn series_table(dialect: Dialect) -> String {
     }
 }
 
+/// `tabSingles`: nilai Single DocType per field, sama dengan `framework.sql` / `framework_postgres.sql` Frappe.
+pub fn singles_table(dialect: Dialect) -> String {
+    match dialect {
+        Dialect::MariaDb => "create table `tabSingles` (`doctype` varchar(255), `field` varchar(255), \
+                             `value` longtext, key `singles_doctype_field_index` (`doctype`, `field`)) ENGINE=InnoDB"
+            .into(),
+        Dialect::Postgres => "create table \"tabSingles\" (\"doctype\" varchar(255), \"field\" varchar(255), \
+                              \"value\" text); create index \"singles_doctype_field_index\" on \"tabSingles\" \
+                              (\"doctype\", \"field\")"
+            .into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use frappe_meta::serde_json::{from_value, json};

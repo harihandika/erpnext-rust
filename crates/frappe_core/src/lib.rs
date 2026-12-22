@@ -26,6 +26,7 @@ pub mod permissions;
 pub mod pg;
 pub mod scheduler;
 pub mod schema;
+pub mod single;
 pub mod store;
 pub mod users;
 pub mod validate;

@@ -1,9 +1,10 @@
 //! Lapisan penyimpanan (ADR-001): satu-satunya jalan kode modul ke database.
 //!
 //! [`Store`] bekerja dengan baris generik ([`Row`]) per DocType. Implementasi SQL untuk database ERPNext
-//! (FRM-03-001) memetakan DocType ke tabel `tab<DocType>` (dan `tabSingles` untuk Single); kode modul tidak
-//! pernah menulis SQL ke tabel itu secara langsung, sehingga skema bisa diganti nanti tanpa mengubah modul.
-//! [`MemoryStore`] dipakai untuk tes.
+//! (FRM-03-001) memetakan DocType ke tabel `tab<DocType>`, dan Single DocType ke `tabSingles` lewat
+//! [`Store::singles`]/[`Store::set_singles`] (FRM-03-004, dipakai [`crate::single`]). Kode modul tidak pernah menulis
+//! SQL ke tabel itu secara langsung, sehingga skema bisa diganti nanti tanpa mengubah modul. [`MemoryStore`] dipakai
+//! untuk tes.
 
 use std::collections::BTreeMap;
 
@@ -37,6 +38,11 @@ pub trait Store {
     fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize>;
     /// Nomor berikutnya untuk naming series `key` (`tabSeries`: insert 1 atau `current + 1`).
     fn next_series(&mut self, key: &str) -> Result<u64>;
+    /// Isi `tabSingles` satu Single DocType: field -> nilai teks (atau null), tanpa konversi tipe.
+    fn singles(&mut self, doctype: &str) -> Result<Row>;
+    /// Tulis field Single DocType sebagai teks ([`single_text`]). Field di `values` diganti (`set_single_value`);
+    /// dengan `replace`, semua field DocType itu dihapus dulu (`update_single`).
+    fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()>;
 }
 
 /// `Box<dyn Store>` (mis. hasil [`test_store`]) bisa dipakai langsung sebagai store.
@@ -65,9 +71,24 @@ impl<S: Store + ?Sized> Store for Box<S> {
     fn next_series(&mut self, key: &str) -> Result<u64> {
         (**self).next_series(key)
     }
+    fn singles(&mut self, doctype: &str) -> Result<Row> {
+        (**self).singles(doctype)
+    }
+    fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()> {
+        (**self).set_singles(doctype, values, replace)
+    }
 }
 
-/// Mengambil satu baris berdasarkan `name`.
+/// Nilai untuk kolom teks `tabSingles.value`: null tetap null, boolean menjadi `1`/`0`, angka dan JSON menjadi teks.
+pub fn single_text(v: &Value) -> Option<String> {
+    match v {
+        Value::Null => None,
+        Value::String(s) => Some(s.clone()),
+        Value::Bool(b) => Some(u8::from(*b).to_string()),
+        other => Some(other.to_string()),
+    }
+}
+
 /// `frappe.db.set_value(doctype, name, values, update_modified=False)`: ubah kolom tanpa controller.
 pub fn set_value(store: &mut dyn Store, doctype: &str, name: &str, values: &[(&str, Value)]) -> Result<()> {
     let mut row = Row::new();
@@ -78,6 +99,7 @@ pub fn set_value(store: &mut dyn Store, doctype: &str, name: &str, values: &[(&s
     store.update(doctype, row)
 }
 
+/// Mengambil satu baris berdasarkan `name`.
 pub fn get(store: &mut dyn Store, doctype: &str, name: &str) -> Result<Option<Row>> {
     Ok(store
         .find(doctype, &[("name", Value::from(name))])?
@@ -109,18 +131,26 @@ pub fn test_store(registry: &crate::Registry) -> Result<Box<dyn Store>> {
 /// DocType -> nama -> baris.
 type Tables = BTreeMap<String, BTreeMap<String, Row>>;
 
+/// Isi [`MemoryStore`]; disalin utuh saat transaksi dimulai.
+#[derive(Debug, Default, Clone)]
+struct Data {
+    tables: Tables,
+    series: BTreeMap<String, u64>,
+    /// Single DocType -> field -> nilai teks (`tabSingles`).
+    singles: BTreeMap<String, Row>,
+}
+
 /// Penyimpanan di memori untuk tes. Transaksi disimulasikan dengan salinan data.
 #[derive(Debug, Default, Clone)]
 pub struct MemoryStore {
-    tables: Tables,
-    series: BTreeMap<String, u64>,
-    snapshot: Option<Box<(Tables, BTreeMap<String, u64>)>>,
+    data: Data,
+    snapshot: Option<Box<Data>>,
 }
 
 impl MemoryStore {
     /// Jumlah baris satu DocType.
     pub fn count(&self, doctype: &str) -> usize {
-        self.tables.get(doctype).map_or(0, BTreeMap::len)
+        self.data.tables.get(doctype).map_or(0, BTreeMap::len)
     }
 }
 
@@ -139,7 +169,7 @@ fn matches(row: &Row, filters: Filters<'_>) -> bool {
 
 impl Store for MemoryStore {
     fn begin(&mut self) -> Result<()> {
-        self.snapshot = Some(Box::new((self.tables.clone(), self.series.clone())));
+        self.snapshot = Some(Box::new(self.data.clone()));
         Ok(())
     }
 
@@ -150,13 +180,14 @@ impl Store for MemoryStore {
 
     fn rollback(&mut self) -> Result<()> {
         if let Some(snap) = self.snapshot.take() {
-            (self.tables, self.series) = *snap;
+            self.data = *snap;
         }
         Ok(())
     }
 
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
         let mut rows: Vec<Row> = self
+            .data
             .tables
             .get(doctype)
             .into_iter()
@@ -170,7 +201,7 @@ impl Store for MemoryStore {
 
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         let name = row_name(doctype, &row)?;
-        let table = self.tables.entry(doctype.to_string()).or_default();
+        let table = self.data.tables.entry(doctype.to_string()).or_default();
         if table.contains_key(&name) {
             return Err(Error::Duplicate {
                 doctype: doctype.into(),
@@ -183,7 +214,7 @@ impl Store for MemoryStore {
 
     fn update(&mut self, doctype: &str, row: Row) -> Result<()> {
         let name = row_name(doctype, &row)?;
-        match self.tables.get_mut(doctype).and_then(|t| t.get_mut(&name)) {
+        match self.data.tables.get_mut(doctype).and_then(|t| t.get_mut(&name)) {
             Some(slot) => {
                 slot.extend(row);
                 Ok(())
@@ -193,7 +224,7 @@ impl Store for MemoryStore {
     }
 
     fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize> {
-        let Some(table) = self.tables.get_mut(doctype) else {
+        let Some(table) = self.data.tables.get_mut(doctype) else {
             return Ok(0);
         };
         let before = table.len();
@@ -202,9 +233,24 @@ impl Store for MemoryStore {
     }
 
     fn next_series(&mut self, key: &str) -> Result<u64> {
-        let n = self.series.entry(key.to_string()).or_insert(0);
+        let n = self.data.series.entry(key.to_string()).or_insert(0);
         *n += 1;
         Ok(*n)
+    }
+
+    fn singles(&mut self, doctype: &str) -> Result<Row> {
+        Ok(self.data.singles.get(doctype).cloned().unwrap_or_default())
+    }
+
+    fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()> {
+        let fields = self.data.singles.entry(doctype.to_string()).or_default();
+        if replace {
+            fields.clear();
+        }
+        for (field, v) in values {
+            fields.insert(field.clone(), single_text(v).map_or(Value::Null, Value::String));
+        }
+        Ok(())
     }
 }
 
@@ -234,9 +280,29 @@ mod tests {
         s.begin()?;
         assert_eq!(s.next_series("QG-")?, 1);
         s.delete("Item", &[("name", json!("A"))])?;
+        s.set_singles(
+            "Settings",
+            &row(json!({"on": true, "rate": 1.5, "note": null})),
+            false,
+        )?;
+        assert_eq!(
+            s.singles("Settings")?,
+            row(json!({"on": "1", "rate": "1.5", "note": null})),
+            "disimpan sebagai teks"
+        );
         s.rollback()?;
         assert_eq!(s.count("Item"), 2);
         assert_eq!(s.next_series("QG-")?, 1, "series ikut di-rollback");
+        assert!(s.singles("Settings")?.is_empty(), "singles ikut di-rollback");
+        s.set_singles("Settings", &row(json!({"a": 1, "b": 2})), false)?;
+        s.set_singles("Settings", &row(json!({"b": 3})), false)?;
+        assert_eq!(s.singles("Settings")?, row(json!({"a": "1", "b": "3"})));
+        s.set_singles("Settings", &row(json!({"c": "x"})), true)?;
+        assert_eq!(
+            s.singles("Settings")?,
+            row(json!({"c": "x"})),
+            "replace menghapus field lain"
+        );
         assert!(matches!(
             s.update("Item", row(json!({"name": "Z"}))),
             Err(Error::NotFound { .. })

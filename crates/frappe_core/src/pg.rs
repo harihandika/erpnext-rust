@@ -5,7 +5,7 @@
 //! - Nilai dikirim dan dibaca sebagai teks lalu di-cast oleh PostgreSQL. Dengan begitu satu jalur kode
 //!   melayani semua tipe kolom. Hasil baca dinormalkan ke format yang sama dengan `document::to_row`
 //!   (desimal tanpa nol di belakang, waktu dengan 6 digit mikrodetik).
-//! - Single DocType (`tabSingles`) belum didukung (FRM-03-004).
+//! - Single DocType disimpan di `tabSingles` (`doctype`, `field`, `value` teks), seperti Frappe (FRM-03-004).
 
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -19,8 +19,8 @@ use postgres::error::SqlState;
 use postgres::types::ToSql;
 use postgres::{Client, NoTls};
 
-use crate::schema::{Dialect, create_table, series_table};
-use crate::store::{Filters, Row, Store};
+use crate::schema::{Dialect, create_table, series_table, singles_table};
+use crate::store::{Filters, Row, Store, single_text};
 use crate::{Error, Registry, Result};
 
 /// `(nama kolom, udt_name)`, mis. `("qty", "numeric")`.
@@ -131,7 +131,8 @@ impl PgStore {
         }
     }
 
-    /// Skema baru yang dihapus saat `drop`, berisi `tabSeries` dan tabel semua DocType non-Single di registri.
+    /// Skema baru yang dihapus saat `drop`, berisi `tabSeries`, `tabSingles`, dan tabel semua DocType non-Single di
+    /// registri.
     /// Untuk tes yang berjalan paralel di satu database.
     pub fn temp_schema(url: &str, registry: &Registry) -> Result<Self> {
         static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -146,7 +147,7 @@ impl PgStore {
             quote(&schema)
         ))?;
         s.temp_schema = Some(schema);
-        let mut ddl = vec![series_table(Dialect::Postgres)];
+        let mut ddl = vec![series_table(Dialect::Postgres), singles_table(Dialect::Postgres)];
         for dt in registry.doctypes().filter(|d| !d.issingle) {
             ddl.extend(create_table(dt, Dialect::Postgres));
         }
@@ -315,6 +316,51 @@ impl Store for PgStore {
             )
             .map_err(db)?;
         u64::try_from(row.get::<_, i64>(0)).map_err(|e| Error::Database(e.to_string()))
+    }
+
+    fn singles(&mut self, doctype: &str) -> Result<Row> {
+        let rows = self
+            .client
+            .query(
+                "select field::text, value::text from \"tabSingles\" where doctype = $1::text",
+                &[&doctype],
+            )
+            .map_err(db)?;
+        Ok(rows
+            .iter()
+            .filter_map(|r| {
+                let field: Option<String> = r.get(0);
+                let value: Option<String> = r.get(1);
+                field.map(|f| (f, value.map_or(Value::Null, Value::String)))
+            })
+            .collect())
+    }
+
+    fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()> {
+        if replace {
+            self.client
+                .execute("delete from \"tabSingles\" where doctype = $1::text", &[&doctype])
+                .map_err(db)?;
+        }
+        for (field, v) in values {
+            let value = single_text(v);
+            let params: [&(dyn ToSql + Sync); 3] = [&doctype, field, &value];
+            if !replace {
+                self.client
+                    .execute(
+                        "delete from \"tabSingles\" where doctype = $1::text and field = $2::text",
+                        &params[..2],
+                    )
+                    .map_err(db)?;
+            }
+            self.client
+                .execute(
+                    "insert into \"tabSingles\" (doctype, field, value) values ($1::text, $2::text, $3::text)",
+                    &params,
+                )
+                .map_err(db)?;
+        }
+        Ok(())
     }
 }
 
