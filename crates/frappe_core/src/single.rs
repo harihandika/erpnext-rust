@@ -173,6 +173,13 @@ pub fn set_value(ctx: &mut Ctx<'_>, doctype: &str, values: &[(&str, Value)]) -> 
     ctx.transaction(|ctx| ctx.store.set_singles(doctype, &row, false))
 }
 
+/// `frappe.get_system_settings(key)`: nilai dari dokumen System Settings tanpa cek permission. Bila belum pernah
+/// disimpan, default DocType dipakai (`enable_scheduler` = 0, `dormant_days` = 4). Kunci yang tidak ada = null.
+pub fn system_setting(ctx: &mut Ctx<'_>, key: &str) -> Result<Value> {
+    let meta = ctx.doctype("System Settings")?;
+    Ok(load_row(ctx, meta)?.remove(key).unwrap_or(Value::Null))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

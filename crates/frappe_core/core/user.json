@@ -84,6 +84,14 @@
    "label": "User Type",
    "options": "User Type",
    "permlevel": 1
+  },
+  {
+   "fieldname": "last_active",
+   "fieldtype": "Datetime",
+   "label": "Last Active",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
   }
  ]
 }

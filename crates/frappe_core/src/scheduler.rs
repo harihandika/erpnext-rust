@@ -7,22 +7,30 @@
 //!
 //! Rust adalah satu-satunya scheduler (ADR-003). [`run_pending`] menjalankan job Rust yang jatuh tempo di proses ini,
 //! satu transaksi per job. Job yang belum diport diteruskan ke Python lewat [`Forwarder`] ([`BenchForwarder`]), yang
-//! memakai `ScheduledJobType.enqueue()` milik Frappe. Proses loop-nya (bersama server FRM-06) dan pemeriksaan
-//! `enable_scheduler`/`maintenance_mode` belum ada.
+//! memakai `ScheduledJobType.enqueue()` milik Frappe. [`tick`] membungkusnya dengan cek yang sama dengan
+//! `enqueue_events_for_site`: scheduler tidak aktif ([`is_scheduler_inactive`]), site dorman ([`is_dormant`]), dan
+//! app yang dinonaktifkan (`disabled_apps`).
+//!
+//! Beda dengan Frappe: `is_dormant` dan `schedule_jobs_based_on_activity` tidak di-cache satu jam (`redis_cache`),
+//! jadi perubahan aktivitas langsung terlihat. Proses loop-nya (bersama server FRM-06) belum ada.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use frappe_meta::chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use frappe_meta::serde_json::{Value, json};
 
+use crate::conf::{SiteConfig, truthy};
 use crate::permissions::ADMINISTRATOR;
 use crate::store::{Row, set_value};
 use crate::users::insert_raw;
-use crate::{Ctx, Error, Result};
+use crate::{Ctx, Error, Result, defaults, single};
 
 const JOB_TYPE: &str = "Scheduled Job Type";
 const JOB_LOG: &str = "Scheduled Job Log";
+const SYSTEM_SETTINGS: &str = "System Settings";
+/// `FRAPPE_CLOUD_DOMAINS` (`frappe/utils/frappecloud.py`).
+const FRAPPE_CLOUD_DOMAINS: [&str; 4] = ["frappe.cloud", "erpnext.com", "frappehr.com", "frappe.dev"];
 const DATETIME: &str = "%Y-%m-%d %H:%M:%S%.6f";
 
 /// Fungsi job; dijalankan sebagai Administrator dalam satu transaksi.
@@ -98,15 +106,32 @@ pub struct SchedulerSettings {
     pub site: String,
     /// `scheduler_interval` (detik) untuk frekuensi `All`; Frappe memakai 240 bila kosong.
     pub interval_secs: u32,
+    /// Site config (`maintenance_mode`, `pause_scheduler`, `disable_scheduler`, `developer_mode`).
+    pub conf: SiteConfig,
 }
 
 impl SchedulerSettings {
-    /// Setting untuk `site` dengan interval bawaan Frappe.
+    /// Setting untuk `site` dengan interval bawaan Frappe dan site config kosong.
     pub fn new(site: impl Into<String>) -> Self {
+        Self::from_conf(site, SiteConfig::default())
+    }
+
+    /// Setting dari site config yang sudah dibaca; `interval_secs` dari `scheduler_interval`.
+    pub fn from_conf(site: impl Into<String>, conf: SiteConfig) -> Self {
+        let interval_secs = u32::try_from(conf.int("scheduler_interval"))
+            .ok()
+            .filter(|s| *s > 0)
+            .unwrap_or(240);
         SchedulerSettings {
             site: site.into(),
-            interval_secs: 240,
+            interval_secs,
+            conf,
         }
+    }
+
+    /// Setting dari `<sites_dir>/common_site_config.json` dan `<sites_dir>/<site>/site_config.json`.
+    pub fn load(sites_dir: &Path, site: &str) -> Result<Self> {
+        Ok(Self::from_conf(site, SiteConfig::load(sites_dir, site)?))
     }
 }
 
@@ -295,7 +320,118 @@ pub fn next_execution(row: &Row, settings: &SchedulerSettings) -> Result<NaiveDa
     })
 }
 
-/// `enqueue_events` + `execute` untuk satu tick: semua baris yang tidak `stopped` dan sudah jatuh tempo, urut nama.
+/// `is_scheduler_inactive`: maintenance mode, `pause_scheduler`, atau scheduler dimatikan ([`is_scheduler_disabled`]).
+pub fn is_scheduler_inactive(ctx: &mut Ctx<'_>, settings: &SchedulerSettings) -> Result<bool> {
+    let site = settings.site.as_str();
+    if settings.conf.is_set("maintenance_mode") {
+        tracing::info!(%site, "Maintenance mode is ON");
+        return Ok(true);
+    }
+    if settings.conf.is_set("pause_scheduler") {
+        tracing::info!(%site, "frappe.conf.pause_scheduler is SET");
+        return Ok(true);
+    }
+    is_scheduler_disabled(ctx, settings)
+}
+
+/// `is_scheduler_disabled`: `disable_scheduler` di site config, atau `System Settings.enable_scheduler` kosong.
+pub fn is_scheduler_disabled(ctx: &mut Ctx<'_>, settings: &SchedulerSettings) -> Result<bool> {
+    let site = settings.site.as_str();
+    if settings.conf.is_set("disable_scheduler") {
+        tracing::info!(%site, "frappe.conf.disable_scheduler is SET");
+        return Ok(true);
+    }
+    let disabled = !truthy(&single::system_setting(ctx, "enable_scheduler")?);
+    if disabled {
+        tracing::info!(%site, "SystemSettings.enable_scheduler is UNSET");
+    }
+    Ok(disabled)
+}
+
+/// `toggle_scheduler` (`bench enable-scheduler` / `disable-scheduler`).
+pub fn set_scheduler_enabled(ctx: &mut Ctx<'_>, enable: bool) -> Result<()> {
+    single::set_value(
+        ctx,
+        SYSTEM_SETTINGS,
+        &[("enable_scheduler", Value::from(i64::from(enable)))],
+    )
+}
+
+/// `on_frappecloud`: nama site berakhiran domain Frappe Cloud.
+pub fn on_frappecloud(site: &str) -> bool {
+    FRAPPE_CLOUD_DOMAINS.iter().any(|d| site.ends_with(d))
+}
+
+/// Nilai datetime terbesar pada `field` di semua baris `doctype` (`get_value(..., order_by="<field> desc")` di
+/// MariaDB, yang menaruh null di akhir).
+fn latest(ctx: &mut Ctx<'_>, doctype: &str, field: &str) -> Result<Option<NaiveDateTime>> {
+    Ok(ctx
+        .store
+        .find(doctype, &[])?
+        .iter()
+        .filter_map(|r| parse_datetime(&text(r, field)))
+        .max())
+}
+
+/// `is_dormant`: hanya untuk site Frappe Cloud tanpa `developer_mode`. Site dorman bila tidak ada user yang aktif
+/// (`User.last_active`) selama `System Settings.dormant_days` hari. `dormant_days` = 0 mematikan cek ini.
+pub fn is_dormant(ctx: &mut Ctx<'_>, settings: &SchedulerSettings) -> Result<bool> {
+    if settings.conf.is_set("developer_mode") || !on_frappecloud(&settings.site) {
+        return Ok(false);
+    }
+    let days = crate::num::cint(&single::system_setting(ctx, "dormant_days")?, 0);
+    if days == 0 {
+        return Ok(false);
+    }
+    // Nilai `dormant_days` yang terlalu besar untuk `Duration` tidak pernah tercapai.
+    let Some(threshold) = Duration::try_days(days) else {
+        return Ok(false);
+    };
+    let now = ctx.now();
+    Ok(latest(ctx, "User", "last_active")?.is_none_or(|last| now - last >= threshold))
+}
+
+/// `schedule_jobs_based_on_activity`: site aktif selalu menjalankan job. Site dorman menjalankannya sekali sehari,
+/// dihitung dari `Scheduled Job Log` terakhir.
+pub fn schedule_jobs_based_on_activity(ctx: &mut Ctx<'_>, settings: &SchedulerSettings) -> Result<bool> {
+    if !is_dormant(ctx, settings)? {
+        return Ok(true);
+    }
+    let now = ctx.now();
+    Ok(latest(ctx, JOB_LOG, "creation")?.is_none_or(|last| now - last >= Duration::days(1)))
+}
+
+/// Satu tick untuk satu site (`enqueue_events_for_site` + `enqueue_events`): tidak menjalankan apa pun bila
+/// scheduler tidak aktif atau site dorman sudah menjalankan job dalam 24 jam terakhir, selain itu [`run_pending`].
+pub fn tick(
+    ctx: &mut Ctx<'_>,
+    settings: &SchedulerSettings,
+    forwarder: Option<&mut dyn Forwarder>,
+) -> Result<Vec<JobRun>> {
+    if is_scheduler_inactive(ctx, settings)? || !schedule_jobs_based_on_activity(ctx, settings)? {
+        return Ok(Vec::new());
+    }
+    run_pending(ctx, settings, forwarder)
+}
+
+/// `frappe.get_disabled_apps()`: daftar JSON pada default global `disabled_apps`.
+pub fn disabled_apps(ctx: &mut Ctx<'_>) -> Result<Vec<String>> {
+    match defaults::get_global(ctx, "disabled_apps")? {
+        Some(json) if !json.is_empty() => Ok(frappe_meta::serde_json::from_str(&json)?),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// `ScheduledJobType.is_app_disabled` untuk job dengan method: app = bagian pertama method. Job Server Script
+/// diputuskan Python saat diteruskan (`get_disabled_modules`).
+fn is_app_disabled(row: &Row, disabled: &[String]) -> bool {
+    let method = text(row, "method");
+    let app = method.split('.').next().unwrap_or_default();
+    text(row, "server_script").is_empty() && !method.is_empty() && disabled.iter().any(|d| d == app)
+}
+
+/// `enqueue_events` + `execute` untuk satu tick, tanpa cek scheduler aktif di [`tick`]: semua baris yang tidak
+/// `stopped`, bukan milik app di `disabled_apps`, dan sudah jatuh tempo, urut nama.
 /// - Method tanpa implementasi Rust diteruskan sekaligus ke `forwarder` sebelum job Rust dijalankan. Tanpa
 ///   `forwarder` (tes, atau site yang belum memakai ADR-003) baris itu dilewati.
 /// - Job Rust berjalan sebagai Administrator, masing-masing dalam transaksinya sendiri. Job yang gagal dicatat
@@ -307,7 +443,9 @@ pub fn run_pending(
 ) -> Result<Vec<JobRun>> {
     let registry = ctx.registry;
     let now = ctx.now();
+    let disabled = disabled_apps(ctx)?;
     let mut rows = ctx.store.find(JOB_TYPE, &[("stopped", Value::from(0))])?;
+    rows.retain(|row| !is_app_disabled(row, &disabled));
     rows.sort_by_key(|r| text(r, "name"));
     rows.retain(|row| match next_execution(row, settings) {
         Ok(next) => next <= now,

@@ -1,0 +1,23 @@
+{
+ "doctype": "DocType",
+ "name": "DefaultValue",
+ "module": "Core",
+ "autoname": "hash",
+ "istable": 1,
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "defkey",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Key",
+   "reqd": 1
+  },
+  {
+   "fieldname": "defvalue",
+   "fieldtype": "Text",
+   "in_list_view": 1,
+   "label": "Value"
+  }
+ ]
+}

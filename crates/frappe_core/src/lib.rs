@@ -14,7 +14,9 @@
 //!
 //! Status per tugas ada di `docs/rencana-kerja/status.json`; ringkasan di `docs/HANDOVER.md`.
 
+pub mod conf;
 pub mod context;
+pub mod defaults;
 pub mod document;
 pub mod error;
 pub mod logging;
@@ -42,7 +44,7 @@ pub use pg::PgStore;
 pub use store::{MemoryStore, Row, Store, test_store};
 
 /// JSON DocType inti Frappe yang dipakai `frappe_core`: User, User Type, Role, Has Role, User Permission, DocShare,
-/// Scheduled Job Type, dan Scheduled Job Log. Isinya subset field dari `frappe/core/doctype/*` (nama, tipe, dan opsi
+/// Scheduled Job Type, Scheduled Job Log, System Settings, dan DefaultValue. Isinya subset field dari `frappe/core/doctype/*` (nama, tipe, dan opsi
 /// field sama), cukup untuk membaca tabel database bersama dan membuat tabel tes. Daftarkan dengan
 /// `registry.load_json(frappe_core::CORE_DOCTYPE_JSON)`.
 pub const CORE_DOCTYPE_JSON: &[&str] = &[
@@ -54,4 +56,6 @@ pub const CORE_DOCTYPE_JSON: &[&str] = &[
     include_str!("../core/docshare.json"),
     include_str!("../core/scheduled_job_type.json"),
     include_str!("../core/scheduled_job_log.json"),
+    include_str!("../core/system_settings.json"),
+    include_str!("../core/defaultvalue.json"),
 ];

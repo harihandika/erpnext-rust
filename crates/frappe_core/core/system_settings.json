@@ -1,0 +1,32 @@
+{
+ "doctype": "DocType",
+ "name": "System Settings",
+ "module": "Core",
+ "issingle": 1,
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "description": "Run scheduled jobs only if checked",
+   "fieldname": "enable_scheduler",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Enable Scheduled Jobs"
+  },
+  {
+   "default": "4",
+   "description": "Will run scheduled jobs only once a day for inactive sites. Set it to 0 to avoid automatically disabling the scheduler.",
+   "fieldname": "dormant_days",
+   "fieldtype": "Int",
+   "label": "Run Jobs only Daily if Inactive For (Days)"
+  }
+ ]
+}
