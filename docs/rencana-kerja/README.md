@@ -42,8 +42,8 @@ Fase (0-5)
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 11 | 424 | 13 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 11 | 1889 | 51 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 12 | 972 | 25 |
-| 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 15 | 253 | 17 |
-| **Total** | | **1517** | **130** | **4654** | **308** |
+| 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 18 | 253 | 20 |
+| **Total** | | **1517** | **133** | **4654** | **311** |
 
 ## Progres
 
@@ -188,6 +188,8 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | QMS-02-008 | selesai | 2026-12-22 | Master: Quality Review | validate (salin objective dari goal, cek objective, status) diport; 5 tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 | QMS-08-001 | selesai | 2026-12-22 | Job daily_maintenance: `erpnext.quality_management.doctype.quality_review.quality_review.review` | erp_quality::register mendaftarkan jobs::review sebagai daily_maintenance dengan method Python yang sama; diuji lewat scheduler (offset site, sekali sehari, log Complete) dan tes Python. Menurut ADR-003 job ini dijalankan Rust setelah proses bench schedule Python dimatikan. |
 | REG-01-001 | selesai | 2026-12-22 | Model 5 DocType (1 child table) untuk `erp_regional` | Struct dibangkitkan di crates/erp_regional/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| REG-02-003 | selesai | 2026-12-22 | Master: South Africa VAT Settings | Logika controller Python diport penuh: crates/erp_regional/src/masters.rs; test tests/masters.rs (memory+PG). |
+| REG-02-004 | selesai | 2026-12-22 | Master: UAE VAT Settings | Logika controller Python diport penuh: crates/erp_regional/src/masters.rs; test tests/masters.rs (memory+PG). |
 | SEL-01-001 | selesai | 2026-12-22 | Model 4 DocType (3 child table) untuk `erp_party` | Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | SEL-01-002 | selesai | 2026-12-22 | Model 16 DocType (5 child table) untuk `erp_selling` | Struct dibangkitkan di crates/erp_selling/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | SEL-02-001 | dikerjakan | 2026-12-22 | Master: Customer | Penamaan, grup, akun per company, limit kredit, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: kontak/alamat, portal user, sales team, loyalty, cek outstanding limit kredit, mata uang akun vs GL, price list, on_trash; belum dibandingkan dengan Python. |
@@ -256,6 +258,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | SUP-02-002 | selesai | 2026-12-22 | Master: Issue Priority | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG). |
 | SUP-02-003 | selesai | 2026-12-22 | Master: Issue Type | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG). |
 | TEL-01-001 | selesai | 2026-12-22 | Model 5 DocType (1 child table) untuk `erp_telephony` | Struct dibangkitkan di crates/erp_telephony/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| TEL-02-002 | selesai | 2026-12-22 | Master: Incoming Call Settings | Logika controller Python diport penuh: crates/erp_telephony/src/masters.rs; test tests/masters.rs (memory+PG). |
 | TRX-04-007 | dikerjakan | 2026-12-22 | Port `taxes_and_totals.py`: Hitung baris, diskon, pajak berantai, pembulatan, grand total (juga dipakai frontend) | erp_transactions::taxes_and_totals: port calculate_taxes_and_totals (baris, margin/diskon, pajak berantai dan inklusif, diskon tambahan, pembulatan, grand total, rincian pajak per item, uang muka, POS, outstanding) dengan f64 dan pembulatan persis Python (ADR-004). Differential test terhadap kelas Python asli: 90.000 dokumen acak sama di semua field (800 disimpan di repo). Belum: integrasi ke dokumen Sales/Purchase (menunggu DocType), Shipping Rule, Pricing Rule, validasi Item Tax Template, diskon hasil mapping, landed taxes, breakup HTML. |
 | TRX-04-010 | dikerjakan | 2026-12-22 | Port `status_updater.py`: StatusUpdater berbasis konfigurasi: per_billed, per_delivered, per_received | erp_transactions::status_updater: status_map 14 DocType (cocok 2100 kasus terhadap kondisi Python asli), get_status/set_status, update_qty (dua sumber, cancel), persen induk (baris closed), status turunan, cek kelebihan dengan allowance. Belum: validate_qty (tanda qty/rate negatif, role bypass, get_allowance_for dari Item/Settings), validate_closed_source_items, billing dokumen bernilai nol. |
 | TRX-11-001 | dikerjakan | 2026-12-22 | Golden test taxes_and_totals dan pricing: skenario diskon, pajak inklusif, multi-mata uang, pembulatan | Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023. |

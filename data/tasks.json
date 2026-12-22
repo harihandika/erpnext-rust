@@ -25699,9 +25699,9 @@
   "bergantung_pada": "REG-01-001, FRM-04-002",
   "catatan": "66 baris controller, 60 baris tes; child: South Africa VAT Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_regional/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "REG-02-004",
@@ -25717,9 +25717,9 @@
   "bergantung_pada": "REG-01-001, FRM-04-002",
   "catatan": "54 baris controller, 63 baris tes; child: UAE VAT Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_regional/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "REG-04-001",
@@ -26365,9 +26365,9 @@
   "bergantung_pada": "TEL-01-001, FRM-04-002",
   "catatan": "84 baris controller, 45 baris tes; child: Incoming Call Handling Schedule",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_telephony/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "TEL-02-003",

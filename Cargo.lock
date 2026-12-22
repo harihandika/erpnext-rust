@@ -523,6 +523,7 @@ version = "0.1.0"
 dependencies = [
  "erp-accounts",
  "erp-accounts-core",
+ "erp-setup",
  "erp-transactions",
  "frappe-core",
  "frappe-meta",

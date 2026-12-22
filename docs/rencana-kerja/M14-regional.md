@@ -5,7 +5,7 @@ Crate: `erp_regional` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_transactions`, `erp_accounts`.
 
 **Jumlah tugas:** 30  
-**Selesai:** 1 tugas, 1 dari 57 poin  
+**Selesai:** 3 tugas, 3 dari 57 poin  
 **Total poin relatif:** 57  
 **Sebaran ukuran:** S 19, M 10, L 1
 
@@ -36,8 +36,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_tr
 |---|---|---|---|---|---|---|---|
 | REG-02-001 | - | Master: Import Supplier Invoice | M | 5 | `erp_regional` | REG-01-001, FRM-04-002 | 488 baris controller, 296 baris tes |
 | REG-02-002 | - | Master: Lower Deduction Certificate | M | 5 | `erp_regional` | REG-01-001, FRM-04-002 | 134 baris controller, 135 baris tes |
-| REG-02-003 | - | Master: South Africa VAT Settings | S | 5 | `erp_regional` | REG-01-001, FRM-04-002 | 66 baris controller, 60 baris tes; child: South Africa VAT Account |
-| REG-02-004 | - | Master: UAE VAT Settings | S | 5 | `erp_regional` | REG-01-001, FRM-04-002 | 54 baris controller, 63 baris tes; child: UAE VAT Account |
+| REG-02-003 | selesai | Master: South Africa VAT Settings | S | 5 | `erp_regional` | REG-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_regional/src/masters.rs; test tests/masters.rs (memory+PG). |
+| REG-02-004 | selesai | Master: UAE VAT Settings | S | 5 | `erp_regional` | REG-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_regional/src/masters.rs; test tests/masters.rs (memory+PG). |
 
 ## REG-04 Logika inti (engine)
 

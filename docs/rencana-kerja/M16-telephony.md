@@ -5,7 +5,7 @@ Crate: `erp_telephony` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_crm`.
 
 **Jumlah tugas:** 13  
-**Selesai:** 1 tugas, 1 dari 17 poin  
+**Selesai:** 2 tugas, 2 dari 17 poin  
 **Total poin relatif:** 17  
 **Sebaran ukuran:** S 11, M 2
 
@@ -34,7 +34,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_crm`.
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | TEL-02-001 | - | Master: Call Log | M | 5 | `erp_telephony` | TEL-01-001, FRM-04-002 | 339 baris controller, 372 baris tes |
-| TEL-02-002 | - | Master: Incoming Call Settings | S | 5 | `erp_telephony` | TEL-01-001, FRM-04-002 | 84 baris controller, 45 baris tes; child: Incoming Call Handling Schedule |
+| TEL-02-002 | selesai | Master: Incoming Call Settings | S | 5 | `erp_telephony` | TEL-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_telephony/src/masters.rs; test tests/masters.rs (memory+PG). |
 | TEL-02-003 | - | Master: Voice Call Settings | S | 5 | `erp_telephony` | TEL-01-001, FRM-04-002 | 57 baris controller, 87 baris tes |
 
 ## TEL-05 Dokumen transaksi
