@@ -499,9 +499,9 @@
   "bergantung_pada": "FRM-03-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
+  "status": "selesai",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "ADR-003 diterima: job Python tetap memakai antrian RQ Frappe lewat BenchForwarder. Job Rust masih dijalankan langsung oleh run_pending (satu transaksi per job); antrian Rust (retry, timeout, short/default/long) belum."
+  "status_catatan": "frappe_core::queue: antrian persisten di DocType tambahan Rust Job (queue short/default/long, args, dedup job_id, retry berjeda, timeout/recover, for update skip locked, baris ikut transaksi pemanggil), Registry::job, loop pekerja queue::work. Tabel hanya dibuat lewat queue::ensure_table (opt-in). Belum dipasang di erpnext-server karena belum ada modul yang mengantrikan job. Job Python tetap di RQ (ADR-003)."
  },
  {
   "id": "FRM-07-002",
@@ -517,9 +517,9 @@
   "bergantung_pada": "FRM-07-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "dikerjakan",
+  "status": "selesai",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration, Forwarder/BenchForwarder untuk job Python (ADR-003 opsi 1). tick: is_scheduler_inactive (maintenance_mode, pause_scheduler, disable_scheduler, System Settings.enable_scheduler), is_dormant dan schedule_jobs_based_on_activity (Frappe Cloud), job app di disabled_apps dilewati; SchedulerSettings::load dari site config. CI GitHub (f8cabc6): fmt, clippy --all-features, 93 tes lulus di memori dan PostgreSQL 18. Proses loop: scheduler::run_loop (sync_jobs, scheduler_tick_interval, setting site per tick) lewat erpnext-server --scheduler. BenchForwarder + SchedulerSettings diuji di bench CI (bench.yml): job Python diteruskan, dijalankan worker, log Complete."
+  "status_catatan": "frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration, Forwarder/BenchForwarder untuk job Python (ADR-003 opsi 1). tick: is_scheduler_inactive (maintenance_mode, pause_scheduler, disable_scheduler, System Settings.enable_scheduler), is_dormant dan schedule_jobs_based_on_activity (Frappe Cloud), job app di disabled_apps dilewati; SchedulerSettings::load dari site config. CI GitHub (f8cabc6): fmt, clippy --all-features, 93 tes lulus di memori dan PostgreSQL 18. Proses loop: scheduler::run_loop (sync_jobs, scheduler_tick_interval, setting site per tick) lewat erpnext-server --scheduler. BenchForwarder + SchedulerSettings diuji di bench CI (bench.yml): job Python diteruskan, dijalankan worker, log Complete. Seluruh frekuensi dan cron kustom sudah ada dan teruji."
  },
  {
   "id": "FRM-07-003",

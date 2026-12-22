@@ -1,0 +1,24 @@
+{
+ "doctype": "DocType",
+ "name": "Rust Job",
+ "module": "Core",
+ "autoname": "hash",
+ "naming_rule": "Random",
+ "sort_field": "creation",
+ "sort_order": "ASC",
+ "permissions": [{"read": 1, "delete": 1, "role": "System Manager"}],
+ "fields": [
+  {"fieldname": "queue", "fieldtype": "Data", "label": "Queue", "reqd": 1, "search_index": 1},
+  {"fieldname": "method", "fieldtype": "Data", "label": "Method", "reqd": 1},
+  {"fieldname": "arguments", "fieldtype": "Long Text", "label": "Arguments"},
+  {"fieldname": "status", "fieldtype": "Select", "label": "Status", "options": "Queued\nStarted\nFailed", "search_index": 1},
+  {"fieldname": "job_id", "fieldtype": "Data", "label": "Job ID", "search_index": 1},
+  {"fieldname": "user", "fieldtype": "Data", "label": "User"},
+  {"fieldname": "enqueue_at", "fieldtype": "Datetime", "label": "Enqueue At"},
+  {"fieldname": "started_at", "fieldtype": "Datetime", "label": "Started At"},
+  {"fieldname": "timeout", "fieldtype": "Int", "label": "Timeout"},
+  {"fieldname": "retries", "fieldtype": "Int", "label": "Retries"},
+  {"fieldname": "max_retries", "fieldtype": "Int", "label": "Max Retries"},
+  {"fieldname": "error", "fieldtype": "Long Text", "label": "Error"}
+ ]
+}

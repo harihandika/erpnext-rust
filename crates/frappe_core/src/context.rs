@@ -11,6 +11,7 @@ use crate::document::{Controller, DocEvent, DocEventHandler};
 use crate::method::Method;
 use crate::num::NumberSettings;
 use crate::permissions::{DocHook, PermissionSettings, QueryHook};
+use crate::queue::QueueJob;
 use crate::resource::Resource;
 use crate::scheduler::{Frequency, Job, ScheduledJob};
 use crate::search::SearchQuery;
@@ -31,6 +32,7 @@ pub struct Registry {
     resources: HashMap<String, Resource>,
     methods: HashMap<String, Method>,
     queries: HashMap<String, SearchQuery>,
+    queue_jobs: HashMap<String, QueueJob>,
     standard_queries: HashMap<String, String>,
     website_user_check: HashSet<String>,
     doc_events: HashMap<(String, DocEvent), Vec<DocEventHandler>>,
@@ -180,6 +182,16 @@ impl Registry {
 
     pub(crate) fn standard_query_for(&self, doctype: &str) -> Option<SearchQuery> {
         self.query_function(self.standard_queries.get(doctype)?)
+    }
+
+    /// Job yang bisa diantrikan ([`crate::queue::enqueue`]), path Python lengkap.
+    pub fn job(&mut self, method: &str, job: QueueJob) -> &mut Self {
+        self.queue_jobs.insert(method.to_string(), job);
+        self
+    }
+
+    pub(crate) fn queue_job(&self, method: &str) -> Option<QueueJob> {
+        self.queue_jobs.get(method).copied()
     }
 
     /// Job terjadwal (`scheduler_events`). `method` = nama method Python yang digantikan, agar baris

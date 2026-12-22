@@ -39,6 +39,7 @@ pub mod permissions;
 #[cfg(feature = "postgres")]
 pub mod pg;
 pub mod query;
+pub mod queue;
 pub mod rename;
 pub mod resource;
 mod sanitize;
