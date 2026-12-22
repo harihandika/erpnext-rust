@@ -7,7 +7,11 @@ use frappe_core::{Registry, Result, Row, test_store};
 
 fn sample(dt: &DocType) -> Row {
     let mut row = Row::new();
-    for (k, v) in [("name", json!("sample")), ("docstatus", json!(0)), ("idx", json!(1))] {
+    for (k, v) in [
+        ("name", json!("sample")),
+        ("docstatus", json!(0)),
+        ("idx", json!(1)),
+    ] {
         row.insert(k.into(), v);
     }
     for f in dt.value_fields() {

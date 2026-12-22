@@ -44,6 +44,9 @@ macro_rules! hooks {
                 &[]
             }
 
+            /// Sebelum Link dicek (pengganti override `_validate_links`), pada insert dan save.
+            fn before_link_validation(&mut self) {}
+
             /// Sebelum rename ([`crate::rename`]); `Some(nama)` mengganti nama baru.
             fn before_rename(
                 &mut self,
@@ -495,6 +498,9 @@ fn insert_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T) -> Result<()> {
     if action == Action::Submit {
         permissions::check_row(ctx, meta, &row, Perm::Submit)?;
     }
+    let mut prepared: T = from_row(row)?;
+    prepared.before_link_validation();
+    let mut row = to_row(&prepared)?;
     if !ctx.flags.ignore_links {
         validate::links(ctx, meta, &mut row, true)?;
     }
@@ -611,6 +617,9 @@ fn save_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, key: &(String, Stri
     }
     stamp(ctx, meta, &mut row, false);
     reset_high_permlevel(ctx, meta, &mut row, Some(&prev))?;
+    let mut prepared: T = from_row(row)?;
+    prepared.before_link_validation();
+    let mut row = to_row(&prepared)?;
     if action != Action::Cancel && !ctx.flags.ignore_links {
         validate::links(ctx, meta, &mut row, false)?;
     }

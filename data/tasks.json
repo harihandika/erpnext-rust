@@ -1615,9 +1615,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "122 baris controller, 81 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: validate_rule, duplikat, master_name diuji. Belum: tes Python lengkap."
  },
  {
   "id": "SET-02-002",
@@ -1633,9 +1633,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "20 baris controller, 3 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji."
  },
  {
   "id": "SET-02-003",
@@ -1651,9 +1651,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "43 baris controller, 144 baris tes; child: Item Default",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: validate_item_defaults. Belum: get_brand_defaults, tes Python."
  },
  {
   "id": "SET-02-004",
@@ -1687,9 +1687,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "55 baris controller, 342 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: autoname dan validasi diuji. Belum: get_exchange_rate dan tes Python-nya."
  },
  {
   "id": "SET-02-006",
@@ -1705,9 +1705,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002, FRM-03-005",
   "catatan": "112 baris controller, 161 baris tes; child: Customer Credit Limit, Party Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: pohon satu akar, akun pihak, credit limit, cek nama Customer. Belum: tes Python lengkap (butuh Customer dan Account)."
  },
  {
   "id": "SET-02-007",
@@ -1723,9 +1723,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002, FRM-03-005",
   "catatan": "131 baris controller, 60 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: autoname singkatan Company, induk grup/satu company, rename diuji. Belum: get_children/add_node, delete_events."
  },
  {
   "id": "SET-02-008",
@@ -1741,9 +1741,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "21 baris controller, 20 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji."
  },
  {
   "id": "SET-02-009",
@@ -1759,9 +1759,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "64 baris controller, 101 baris tes; child: Driving License Category",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: tanggal SIM dan user karyawan. Belum: alamat default transporter, tes Python."
  },
  {
   "id": "SET-02-010",
@@ -1813,9 +1813,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "28 baris controller, 71 baris tes; child: Employee Group Table",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi karyawan ganda diport dan diuji."
  },
  {
   "id": "SET-03-002",
@@ -1849,9 +1849,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "239 baris controller, 258 baris tes; child: Holiday",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: validasi, total, urutan, hari libur mingguan, is_holiday diuji. Belum: hari libur nasional (pustaka holidays), API."
  },
  {
   "id": "SET-02-014",
@@ -1867,9 +1867,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "38 baris controller, 11 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji."
  },
  {
   "id": "SET-02-015",
@@ -1885,9 +1885,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002, FRM-03-005",
   "catatan": "165 baris controller, 393 baris tes; child: Item Default, Item Tax",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: pohon, default, pajak ganda diuji. Belum: get_company_resolved_defaults, tes Python lengkap."
  },
  {
   "id": "SET-02-016",
@@ -1903,9 +1903,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "68 baris controller, 57 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: cek GL Entry. Belum: get_party_type, tes."
  },
  {
   "id": "SET-02-017",
@@ -1921,9 +1921,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "20 baris controller, 27 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji."
  },
  {
   "id": "SET-02-018",
@@ -1939,9 +1939,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "136 baris controller, 245 baris tes; child: Target Detail",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: route unik, target, website https diuji. Belum: halaman web."
  },
  {
   "id": "SET-02-019",
@@ -1957,9 +1957,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002, FRM-03-005",
   "catatan": "193 baris controller, 30 baris tes; child: Target Detail",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: pohon, target, employee unik, penghalang nonaktif. Belum: dashboard, tes dengan transaksi."
  },
  {
   "id": "SET-02-020",
@@ -1975,9 +1975,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002, FRM-03-005",
   "catatan": "85 baris controller, 102 baris tes; child: Party Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: pohon, akun per company diuji. Belum: cek dengan Account sungguhan."
  },
  {
   "id": "SET-02-021",
@@ -1993,9 +1993,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "262 baris controller, 600 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: modul berlaku dan validate_terms diuji. Belum: template Jinja."
  },
  {
   "id": "SET-02-022",
@@ -2011,9 +2011,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002, FRM-03-005",
   "catatan": "66 baris controller, 214 baris tes; child: Target Detail",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: pohon, target diuji. Belum: tes Python lengkap."
  },
  {
   "id": "SET-02-023",
@@ -2029,9 +2029,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "55 baris controller, 21 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup::controllers: enabled dan merge. Belum: tes Python."
  },
  {
   "id": "SET-02-024",
@@ -2047,9 +2047,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "47 baris controller, 62 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi nilai, UOM beda, dan duplikat dua arah diport dan diuji."
  },
  {
   "id": "SET-02-025",
@@ -2065,9 +2065,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "46 baris controller, 78 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi tanggal asuransi dan cek karbon diport dan diuji."
  },
  {
   "id": "SET-04-001",

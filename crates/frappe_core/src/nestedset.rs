@@ -19,6 +19,7 @@ use frappe_meta::DocType;
 use frappe_meta::serde_json::Value;
 
 use crate::document::{self, Controller, to_row};
+use crate::query::{self, Filter, ListQuery};
 use crate::store::{Row, Store, set_value as set};
 use crate::{Ctx, Error, Result};
 
@@ -318,6 +319,36 @@ pub fn validate_parent<T: Controller>(ctx: &mut Ctx<'_>, doc: &T) -> Result<()> 
             "{} {parent} must be a group node",
             meta.name
         )));
+    }
+    Ok(())
+}
+
+/// `get_root_of`: node akar pertama DocType pohon (tanpa induk), urut `lft`.
+pub fn root_of(ctx: &mut Ctx<'_>, doctype: &str) -> Result<Option<String>> {
+    let parent = parent_field(ctx.doctype(doctype)?);
+    let query = ListQuery::filtered(vec![Filter::new(parent, "is", "not set")])
+        .order_by("lft asc")
+        .limit(1);
+    Ok(query::get_all(ctx, doctype, &query)?
+        .first()
+        .and_then(|r| r.get("name"))
+        .and_then(Value::as_str)
+        .map(str::to_string))
+}
+
+/// `validate_one_root`: pohon hanya boleh punya satu akar.
+pub fn validate_one_root<T: Controller>(ctx: &mut Ctx<'_>, doc: &T) -> Result<()> {
+    let meta = ctx.doctype(T::DOCTYPE)?;
+    let parent = parent_field(meta);
+    if !text(&to_row(doc)?, &parent).is_empty() {
+        return Ok(());
+    }
+    let query = ListQuery::filtered(vec![Filter::new(parent, "is", "not set")]);
+    if query::get_all(ctx, &meta.name, &query)?.len() > 1 {
+        return Err(Error::validation_kind(
+            "NestedSetMultipleRootsError",
+            "Multiple root nodes not allowed.",
+        ));
     }
     Ok(())
 }

@@ -5,7 +5,7 @@ Crate: `erp_setup` (fase 1), `erp_selling` (fase 3).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_stock_core`, `erp_crm`, `erp_party`, `erp_transactions`.
 
 **Jumlah tugas:** 86  
-**Selesai:** 1 tugas, 3 dari 191 poin  
+**Selesai:** 8 tugas, 10 dari 191 poin  
 **Total poin relatif:** 191  
 **Sebaran ukuran:** S 58, M 23, L 3, XL 2
 
@@ -36,31 +36,31 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_st
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SET-02-001 | - | Master: Authorization Rule | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 122 baris controller, 81 baris tes |
-| SET-02-002 | - | Master: Branch | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 20 baris controller, 3 baris tes |
-| SET-02-003 | - | Master: Brand | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 43 baris controller, 144 baris tes; child: Item Default |
+| SET-02-001 | dikerjakan | Master: Authorization Rule | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: validate_rule, duplikat, master_name diuji. Belum: tes Python lengkap. |
+| SET-02-002 | selesai | Master: Branch | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-003 | dikerjakan | Master: Brand | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: validate_item_defaults. Belum: get_brand_defaults, tes Python. |
 | SET-02-004 | - | Master (pohon): Company | XL | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 1338 baris controller, 707 baris tes |
-| SET-02-005 | - | Master: Currency Exchange | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 55 baris controller, 342 baris tes |
-| SET-02-006 | - | Master (pohon): Customer Group | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 112 baris controller, 161 baris tes; child: Customer Credit Limit, Party Account |
-| SET-02-007 | - | Master (pohon): Department | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 131 baris controller, 60 baris tes |
-| SET-02-008 | - | Master: Designation | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 21 baris controller, 20 baris tes |
-| SET-02-009 | - | Master: Driver | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 64 baris controller, 101 baris tes; child: Driving License Category |
+| SET-02-005 | dikerjakan | Master: Currency Exchange | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: autoname dan validasi diuji. Belum: get_exchange_rate dan tes Python-nya. |
+| SET-02-006 | dikerjakan | Master (pohon): Customer Group | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | erp_setup::controllers: pohon satu akar, akun pihak, credit limit, cek nama Customer. Belum: tes Python lengkap (butuh Customer dan Account). |
+| SET-02-007 | dikerjakan | Master (pohon): Department | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | erp_setup::controllers: autoname singkatan Company, induk grup/satu company, rename diuji. Belum: get_children/add_node, delete_events. |
+| SET-02-008 | selesai | Master: Designation | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-009 | dikerjakan | Master: Driver | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: tanggal SIM dan user karyawan. Belum: alamat default transporter, tes Python. |
 | SET-02-010 | - | Master: Email Digest | L | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 1157 baris controller, 703 baris tes; child: Email Digest Recipient |
 | SET-02-011 | - | Master (pohon): Employee | L | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 926 baris controller, 921 baris tes; child: Employee Education, Employee External Work History, Employee Internal Work History |
-| SET-02-012 | - | Master: Employee Group | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 28 baris controller, 71 baris tes; child: Employee Group Table |
-| SET-02-013 | - | Master: Holiday List | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 239 baris controller, 258 baris tes; child: Holiday |
-| SET-02-014 | - | Master: Incoterm | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 38 baris controller, 11 baris tes |
-| SET-02-015 | - | Master (pohon): Item Group | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 165 baris controller, 393 baris tes; child: Item Default, Item Tax |
-| SET-02-016 | - | Master: Party Type | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 68 baris controller, 57 baris tes |
-| SET-02-017 | - | Master: Quotation Lost Reason | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 20 baris controller, 27 baris tes |
-| SET-02-018 | - | Master: Sales Partner | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 136 baris controller, 245 baris tes; child: Target Detail |
-| SET-02-019 | - | Master (pohon): Sales Person | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 193 baris controller, 30 baris tes; child: Target Detail |
-| SET-02-020 | - | Master (pohon): Supplier Group | S | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 85 baris controller, 102 baris tes; child: Party Account |
-| SET-02-021 | - | Master: Terms and Conditions | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 262 baris controller, 600 baris tes |
-| SET-02-022 | - | Master (pohon): Territory | S | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | 66 baris controller, 214 baris tes; child: Target Detail |
-| SET-02-023 | - | Master: UOM | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 55 baris controller, 21 baris tes |
-| SET-02-024 | - | Master: UOM Conversion Factor | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 47 baris controller, 62 baris tes |
-| SET-02-025 | - | Master: Vehicle | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 46 baris controller, 78 baris tes |
+| SET-02-012 | selesai | Master: Employee Group | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | Validasi karyawan ganda diport dan diuji. |
+| SET-02-013 | dikerjakan | Master: Holiday List | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: validasi, total, urutan, hari libur mingguan, is_holiday diuji. Belum: hari libur nasional (pustaka holidays), API. |
+| SET-02-014 | selesai | Master: Incoterm | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-015 | dikerjakan | Master (pohon): Item Group | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | erp_setup::controllers: pohon, default, pajak ganda diuji. Belum: get_company_resolved_defaults, tes Python lengkap. |
+| SET-02-016 | dikerjakan | Master: Party Type | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: cek GL Entry. Belum: get_party_type, tes. |
+| SET-02-017 | selesai | Master: Quotation Lost Reason | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-018 | dikerjakan | Master: Sales Partner | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: route unik, target, website https diuji. Belum: halaman web. |
+| SET-02-019 | dikerjakan | Master (pohon): Sales Person | M | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | erp_setup::controllers: pohon, target, employee unik, penghalang nonaktif. Belum: dashboard, tes dengan transaksi. |
+| SET-02-020 | dikerjakan | Master (pohon): Supplier Group | S | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | erp_setup::controllers: pohon, akun per company diuji. Belum: cek dengan Account sungguhan. |
+| SET-02-021 | dikerjakan | Master: Terms and Conditions | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: modul berlaku dan validate_terms diuji. Belum: template Jinja. |
+| SET-02-022 | dikerjakan | Master (pohon): Territory | S | 1 | `erp_setup` | SET-01-001, FRM-04-002, FRM-03-005 | erp_setup::controllers: pohon, target diuji. Belum: tes Python lengkap. |
+| SET-02-023 | dikerjakan | Master: UOM | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | erp_setup::controllers: enabled dan merge. Belum: tes Python. |
+| SET-02-024 | selesai | Master: UOM Conversion Factor | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | Validasi nilai, UOM beda, dan duplikat dua arah diport dan diuji. |
+| SET-02-025 | selesai | Master: Vehicle | S | 1 | `erp_setup` | SET-01-001, FRM-04-002 | Validasi tanggal asuransi dan cek karbon diport dan diuji. |
 
 ## SET-03 Settings
 

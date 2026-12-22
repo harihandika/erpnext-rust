@@ -38,12 +38,12 @@ Fase (0-5)
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
 | 0 | `erp_quality`, `frappe_core` | 68 | 37 | 243 | 124 |
-| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 1 | 873 | 3 |
+| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 8 | 873 | 10 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **38** | **4654** | **127** |
+| **Total** | | **1517** | **45** | **4654** | **134** |
 
 ## Progres
 
@@ -100,6 +100,28 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | QMS-02-008 | selesai | 2026-12-22 | Master: Quality Review | validate (salin objective dari goal, cek objective, status) diport; 5 tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 | QMS-08-001 | selesai | 2026-12-22 | Job daily_maintenance: `erpnext.quality_management.doctype.quality_review.quality_review.review` | erp_quality::register mendaftarkan jobs::review sebagai daily_maintenance dengan method Python yang sama; diuji lewat scheduler (offset site, sekali sehari, log Complete) dan tes Python. Menurut ADR-003 job ini dijalankan Rust setelah proses bench schedule Python dimatikan. |
 | SET-01-001 | selesai | 2026-12-22 | Model 39 DocType (11 child table) untuk `erp_setup` | erp_setup: struct 40 DocType dibangkitkan dari JSON ERPNext; tabel PostgreSQL dibuat dari metadata dan round-trip semua DocType non-Single lulus. |
+| SET-02-001 | dikerjakan | 2026-12-22 | Master: Authorization Rule | erp_setup::controllers: validate_rule, duplikat, master_name diuji. Belum: tes Python lengkap. |
+| SET-02-002 | selesai | 2026-12-22 | Master: Branch | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-003 | dikerjakan | 2026-12-22 | Master: Brand | erp_setup::controllers: validate_item_defaults. Belum: get_brand_defaults, tes Python. |
+| SET-02-005 | dikerjakan | 2026-12-22 | Master: Currency Exchange | erp_setup::controllers: autoname dan validasi diuji. Belum: get_exchange_rate dan tes Python-nya. |
+| SET-02-006 | dikerjakan | 2026-12-22 | Master (pohon): Customer Group | erp_setup::controllers: pohon satu akar, akun pihak, credit limit, cek nama Customer. Belum: tes Python lengkap (butuh Customer dan Account). |
+| SET-02-007 | dikerjakan | 2026-12-22 | Master (pohon): Department | erp_setup::controllers: autoname singkatan Company, induk grup/satu company, rename diuji. Belum: get_children/add_node, delete_events. |
+| SET-02-008 | selesai | 2026-12-22 | Master: Designation | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-009 | dikerjakan | 2026-12-22 | Master: Driver | erp_setup::controllers: tanggal SIM dan user karyawan. Belum: alamat default transporter, tes Python. |
+| SET-02-012 | selesai | 2026-12-22 | Master: Employee Group | Validasi karyawan ganda diport dan diuji. |
+| SET-02-013 | dikerjakan | 2026-12-22 | Master: Holiday List | erp_setup::controllers: validasi, total, urutan, hari libur mingguan, is_holiday diuji. Belum: hari libur nasional (pustaka holidays), API. |
+| SET-02-014 | selesai | 2026-12-22 | Master: Incoterm | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-015 | dikerjakan | 2026-12-22 | Master (pohon): Item Group | erp_setup::controllers: pohon, default, pajak ganda diuji. Belum: get_company_resolved_defaults, tes Python lengkap. |
+| SET-02-016 | dikerjakan | 2026-12-22 | Master: Party Type | erp_setup::controllers: cek GL Entry. Belum: get_party_type, tes. |
+| SET-02-017 | selesai | 2026-12-22 | Master: Quotation Lost Reason | erp_setup: tanpa logika controller di Python; naming/default/permission generik dari JSON, round-trip teruji. |
+| SET-02-018 | dikerjakan | 2026-12-22 | Master: Sales Partner | erp_setup::controllers: route unik, target, website https diuji. Belum: halaman web. |
+| SET-02-019 | dikerjakan | 2026-12-22 | Master (pohon): Sales Person | erp_setup::controllers: pohon, target, employee unik, penghalang nonaktif. Belum: dashboard, tes dengan transaksi. |
+| SET-02-020 | dikerjakan | 2026-12-22 | Master (pohon): Supplier Group | erp_setup::controllers: pohon, akun per company diuji. Belum: cek dengan Account sungguhan. |
+| SET-02-021 | dikerjakan | 2026-12-22 | Master: Terms and Conditions | erp_setup::controllers: modul berlaku dan validate_terms diuji. Belum: template Jinja. |
+| SET-02-022 | dikerjakan | 2026-12-22 | Master (pohon): Territory | erp_setup::controllers: pohon, target diuji. Belum: tes Python lengkap. |
+| SET-02-023 | dikerjakan | 2026-12-22 | Master: UOM | erp_setup::controllers: enabled dan merge. Belum: tes Python. |
+| SET-02-024 | selesai | 2026-12-22 | Master: UOM Conversion Factor | Validasi nilai, UOM beda, dan duplikat dua arah diport dan diuji. |
+| SET-02-025 | selesai | 2026-12-22 | Master: Vehicle | Validasi tanggal asuransi dan cek karbon diport dan diuji. |
 | TRX-04-007 | dikerjakan | 2026-12-22 | Port `taxes_and_totals.py`: Hitung baris, diskon, pajak berantai, pembulatan, grand total (juga dipakai frontend) | erp_transactions::taxes_and_totals: port calculate_taxes_and_totals (baris, margin/diskon, pajak berantai dan inklusif, diskon tambahan, pembulatan, grand total, rincian pajak per item, uang muka, POS, outstanding) dengan f64 dan pembulatan persis Python (ADR-004). Differential test terhadap kelas Python asli: 90.000 dokumen acak sama di semua field (800 disimpan di repo). Belum: integrasi ke dokumen Sales/Purchase (menunggu DocType), Shipping Rule, Pricing Rule, validasi Item Tax Template, diskon hasil mapping, landed taxes, breakup HTML. |
 | TRX-04-010 | dikerjakan | 2026-12-22 | Port `status_updater.py`: StatusUpdater berbasis konfigurasi: per_billed, per_delivered, per_received | erp_transactions::status_updater: status_map 14 DocType (cocok 2100 kasus terhadap kondisi Python asli), get_status/set_status, update_qty (dua sumber, cancel), persen induk (baris closed), status turunan, cek kelebihan dengan allowance. Belum: validate_qty (tanda qty/rate negatif, role bypass, get_allowance_for dari Item/Settings), validate_closed_source_items, billing dokumen bernilai nol. |
 | TRX-11-001 | dikerjakan | 2026-12-22 | Golden test taxes_and_totals dan pricing: skenario diskon, pajak inklusif, multi-mata uang, pembulatan | Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023. |
