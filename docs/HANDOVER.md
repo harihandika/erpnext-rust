@@ -10,7 +10,16 @@ Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](
 
 ## Yang sudah jadi (terverifikasi)
 
-Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `f233037` (22 Des 2026) lulus: **130 tes, 0 gagal** di memori dan di PostgreSQL.
+Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `6b8109c` (22 Des 2026) lulus: **130 tes, 0 gagal** di memori dan di PostgreSQL.
+
+**Bench ERPNext sungguhan** ([bench.yml](../.github/workflows/bench.yml), jalan saat file workflow atau `tools/bench/` berubah, atau manual dengan `gh workflow run bench.yml --repo harihandika/erpnext-rust`, sekitar 25 menit). Workflow ini membuat bench sekali pakai seperti CI ERPNext: `pilot`, Frappe `develop`, ERPNext `d3b730007`, dan site PostgreSQL dari `new-site` dengan password scram. Gunicorn dan worker Python ikut jalan. Lalu `erpnext-server` diuji dengan [smoke.py](../tools/bench/smoke.py) dan [prepare.py](../tools/bench/prepare.py). Run `51071436520` (commit `6b8109c`) lulus semua 34 pemeriksaan:
+  - Penerusan ke Python berjalan: token API, body POST, error, dan desk.
+  - CRUD Quality Goal Rust dan Python di tabel yang sama: tiap pihak membaca dan menyimpan ulang tulisan pihak lain, `get_count` Python melihat tulisan Rust, dan isi `GET` Rust sama dengan Python.
+  - Pohon Quality Procedure: `add_node`/`get_children` sama dengan Python, dan nested set konsisten.
+  - `creation` mengikuti zona waktu System Settings (`Asia/Jakarta`).
+  - Status error sama dengan Python.
+  - Scheduler `--scheduler`: job Python yang jatuh tempo diteruskan `BenchForwarder`, dijalankan worker, dan tercatat `Complete`. `sync_jobs` tidak membuat baris ganda.
+  - Satu beda tersisa yang diketahui: kolom teks berisi `""` tidak dikirim Rust (struct membaca `""` sebagai null), sedangkan Python mengirim `""`.
 
 Sebelumnya di laptop ini 74 tes lulus di memori dan PostgreSQL 18.7 lokal (`erprust_test`). Tes lokal sekarang terhalang antivirus kantor (lihat Kendala lingkungan).
 
@@ -73,7 +82,11 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
 - DDL MariaDB belum pernah dijalankan; MariaDB `Store` belum ada.
 - **Permission (FRM-05)**: token API dan saring `permlevel` saat baca sudah ada. Belum ada login dengan password, sesi (`sid` disimpan Python di Redis), hashing password, OAuth, `auth_hooks`, dan log kegagalan ke Activity Log. Syarat list dievaluasi per baris, belum di SQL.
 - **API HTTP (FRM-06-001, FRM-06-002)**:
-  - **Binary `erpnext-server` belum pernah dijalankan di bench sungguhan.** Yang diuji di CI: argumen, pemilihan site, `connect_site`, setting site, dan proxy (dengan server palsu). Belum diuji: site config asli, tabel hasil `bench migrate`, gunicorn asli di balik proxy, dan nginx.
+  - `erpnext-server` sudah diuji di bench ERPNext sekali pakai di CI (lihat atas). Yang belum diuji:
+    - nginx di depan Rust;
+    - salinan database produksi dengan data dan custom field;
+    - beban banyak permintaan bersamaan;
+    - bench klasik (`bench` CLI). CI memakai `pilot` dengan skrip `bench` pengganti.
   - Koneksi dibuka per permintaan; belum ada pool. Cache kolom `PgStore` ikut hilang setiap permintaan, jadi custom field baru langsung terlihat.
   - Hanya PostgreSQL tanpa TLS. MariaDB `Store` belum ada; `db_type` lain ditolak saat start.
   - Satu site per proses; multi-tenant berdasarkan header `Host` belum ada. Websocket (`socket.io`) tetap diarahkan nginx ke Node, tidak lewat proxy Rust.
@@ -94,8 +107,7 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
   - Satu putaran per site memakai `scheduler::tick`; `run_pending` saja tidak mengecek scheduler aktif.
   - Proses loop ada (`erpnext-server --scheduler`, `scheduler::run_loop`). Belum ada antrian untuk job Rust (FRM-07-001): job Rust berjalan langsung di thread scheduler. Jangan menyalakan `--scheduler` selama `bench schedule` Python masih jalan.
   - Beda dengan Frappe: `is_dormant` dan `schedule_jobs_based_on_activity` tidak di-cache satu jam, dan keduanya membaca seluruh tabel User/Scheduled Job Log (Store belum punya `order_by`/`limit`). Cek dorman hanya aktif untuk site Frappe Cloud.
-  - `SchedulerSettings::load` belum diuji dengan folder `sites` bench sungguhan.
-  - `BenchForwarder` baru diuji pada bentuk perintahnya. Ekspresinya sudah dicek dengan `eval` Python tiruan, tetapi belum dijalankan dengan `bench` sungguhan.
+  - `BenchForwarder` dan `SchedulerSettings::load` sudah diuji di bench CI dengan `bench execute` (lewat skrip pengganti untuk `pilot`).
   - Selama proses `bench schedule` Python masih jalan, jangan menjalankan `run_pending` di site itu.
 
 ## Cara menambah modul (pola reusable)
@@ -129,9 +141,7 @@ Aturan:
 ## Langkah berikutnya (urut)
 
 1. Sisa FRM-03-001: pool koneksi (`r2d2`), lalu `Store` MariaDB bila dibutuhkan.
-2. Uji di salinan database ERPNext sungguhan (tabel dibuat `bench migrate`, bukan oleh Rust).
+2. Uji `erpnext-server` di salinan database produksi ERPNext (data dan custom field), dengan nginx `/api` diarahkan ke Rust. Ini butuh pemilik (site dan password database).
 3. FRM-03-002: sinkron kolom (ALTER) ke tabel yang sudah ada.
-4. Uji `BenchForwarder` dan `SchedulerSettings::load` di bench sungguhan (salinan site ERPNext).
-5. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
-6. Coba `erpnext-server` di salinan bench ERPNext (PostgreSQL): `--upstream` ke gunicorn, lalu arahkan nginx `/api` ke Rust. Butuh pemilik (site, password database).
-7. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru. Ini menentukan FRM-06-004 dan login dengan sesi.
+4. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
+5. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru. Ini menentukan FRM-06-004 dan login dengan sesi.
