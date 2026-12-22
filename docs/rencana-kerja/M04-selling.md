@@ -5,7 +5,7 @@ Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_b
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_manufacturing`.
 
 **Jumlah tugas:** 90  
-**Selesai:** 2 tugas, 9 dari 243 poin  
+**Selesai:** 5 tugas, 12 dari 243 poin  
 **Total poin relatif:** 243  
 **Sebaran ukuran:** S 48, M 33, L 7, XL 2
 
@@ -39,10 +39,10 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | SEL-02-001 | - | Master: Customer | L | 2 | `erp_party` | SEL-01-001, FRM-04-002 | 1077 baris controller, 1002 baris tes; child: Allowed To Transact With, Company Restriction, Customer Credit Limit, Party Account, Portal User, Sales Team, S... |
-| SEL-02-002 | - | Master: Delivery Schedule Item | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 29 baris controller, 108 baris tes |
-| SEL-02-003 | - | Master: Industry Type | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 20 baris controller, 3 baris tes |
+| SEL-02-002 | selesai | Master: Delivery Schedule Item | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
+| SEL-02-003 | selesai | Master: Industry Type | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
 | SEL-02-004 | - | Master: Party Specific Item | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 319 baris controller, 350 baris tes |
-| SEL-02-005 | - | Master: Sales Partner Type | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 20 baris controller, 8 baris tes |
+| SEL-02-005 | selesai | Master: Sales Partner Type | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
 
 ## SEL-03 Settings
 

@@ -10399,9 +10399,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "36 baris controller, 115 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_stock_core/tests/plain.rs (memory+PG)."
  },
  {
   "id": "STK-02-020",
@@ -15295,9 +15295,9 @@
   "bergantung_pada": "SEL-01-002, FRM-04-002",
   "catatan": "29 baris controller, 108 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG)."
  },
  {
   "id": "SEL-02-003",
@@ -15313,9 +15313,9 @@
   "bergantung_pada": "SEL-01-002, FRM-04-002",
   "catatan": "20 baris controller, 3 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG)."
  },
  {
   "id": "SEL-02-004",
@@ -15367,9 +15367,9 @@
   "bergantung_pada": "SEL-01-002, FRM-04-002",
   "catatan": "20 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG)."
  },
  {
   "id": "SEL-03-002",
@@ -20767,9 +20767,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002",
   "catatan": "23 baris controller, 26 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG)."
  },
  {
   "id": "PRJ-02-003",
@@ -20875,9 +20875,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002",
   "catatan": "22 baris controller, 54 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG)."
  },
  {
   "id": "PRJ-04-001",
@@ -21757,9 +21757,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "21 baris controller, 9 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG)."
  },
  {
   "id": "CRM-02-004",
@@ -21829,9 +21829,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "20 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG)."
  },
  {
   "id": "CRM-02-008",
@@ -21865,9 +21865,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "20 baris controller, 0 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG)."
  },
  {
   "id": "CRM-02-010",
@@ -21883,9 +21883,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "20 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG)."
  },
  {
   "id": "CRM-02-011",
@@ -21919,9 +21919,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "20 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG)."
  },
  {
   "id": "CRM-04-001",
@@ -24565,9 +24565,9 @@
   "bergantung_pada": "SUP-01-001, FRM-04-002",
   "catatan": "20 baris controller, 26 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG)."
  },
  {
   "id": "SUP-02-003",
@@ -24583,9 +24583,9 @@
   "bergantung_pada": "SUP-01-001, FRM-04-002",
   "catatan": "20 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG)."
  },
  {
   "id": "SUP-02-004",
@@ -26653,9 +26653,9 @@
   "bergantung_pada": "BLK-01-001, FRM-04-002",
   "catatan": "27 baris controller, 99 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_bulk_transaction/tests/plain.rs (memory+PG)."
  },
  {
   "id": "BLK-10-001",

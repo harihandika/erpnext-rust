@@ -5,7 +5,7 @@ Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_buying` (fase 3), `erp_sel
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 78  
-**Selesai:** 1 tugas, 3 dari 137 poin  
+**Selesai:** 6 tugas, 8 dari 137 poin  
 **Total poin relatif:** 137  
 **Sebaran ukuran:** S 56, M 19, L 3
 
@@ -39,16 +39,16 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 |---|---|---|---|---|---|---|---|
 | CRM-02-001 | - | Master: Appointment | L | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 570 baris controller, 899 baris tes |
 | CRM-02-002 | - | Master: Campaign | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 74 baris controller, 101 baris tes; child: Campaign Email Schedule |
-| CRM-02-003 | - | Master: Competitor | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 21 baris controller, 9 baris tes |
+| CRM-02-003 | selesai | Master: Competitor | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 | CRM-02-004 | - | Master: Contract Template | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 63 baris controller, 68 baris tes; child: Contract Template Fulfilment Terms |
 | CRM-02-005 | - | Master: Email Campaign | M | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 302 baris controller, 207 baris tes |
 | CRM-02-006 | - | Master: Lead | L | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 430 baris controller, 514 baris tes; child: CRM Note |
-| CRM-02-007 | - | Master: Market Segment | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 20 baris controller, 8 baris tes |
+| CRM-02-007 | selesai | Master: Market Segment | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 | CRM-02-008 | - | Master: Opportunity | L | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 616 baris controller, 684 baris tes; child: CRM Note, Competitor Detail, Opportunity Item, Opportunity Lost Reason Detail |
-| CRM-02-009 | - | Master: Opportunity Lost Reason | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 20 baris controller, 0 baris tes |
-| CRM-02-010 | - | Master: Opportunity Type | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 20 baris controller, 8 baris tes |
+| CRM-02-009 | selesai | Master: Opportunity Lost Reason | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
+| CRM-02-010 | selesai | Master: Opportunity Type | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 | CRM-02-011 | - | Master: Prospect | M | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 230 baris controller, 261 baris tes; child: CRM Note, Prospect Lead, Prospect Opportunity |
-| CRM-02-012 | - | Master: Sales Stage | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 20 baris controller, 8 baris tes |
+| CRM-02-012 | selesai | Master: Sales Stage | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 
 ## CRM-03 Settings
 

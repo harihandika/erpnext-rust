@@ -5,7 +5,7 @@ Crate: `erp_bulk_transaction` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 **Jumlah tugas:** 6  
-**Selesai:** 1 tugas, 1 dari 10 poin  
+**Selesai:** 2 tugas, 2 dari 10 poin  
 **Total poin relatif:** 10  
 **Sebaran ukuran:** S 4, M 2
 
@@ -31,7 +31,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | BLK-02-001 | - | Master: Bulk Transaction Log | M | 5 | `erp_bulk_transaction` | BLK-01-001, FRM-04-002 | 145 baris controller, 153 baris tes |
-| BLK-02-002 | - | Master: Bulk Transaction Log Detail | S | 5 | `erp_bulk_transaction` | BLK-01-001, FRM-04-002 | 27 baris controller, 99 baris tes |
+| BLK-02-002 | selesai | Master: Bulk Transaction Log Detail | S | 5 | `erp_bulk_transaction` | BLK-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_bulk_transaction/tests/plain.rs (memory+PG). |
 
 ## BLK-10 UI (bergantung keputusan frontend)
 

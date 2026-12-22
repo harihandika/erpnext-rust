@@ -5,7 +5,7 @@ Crate: `erp_setup` (fase 1), `erp_stock_core` (fase 1), `erp_party` (fase 2), `e
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_crm`.
 
 **Jumlah tugas:** 294  
-**Selesai:** 17 tugas, 39 dari 1012 poin  
+**Selesai:** 18 tugas, 40 dari 1012 poin  
 **Total poin relatif:** 1012  
 **Sebaran ukuran:** S 146, M 102, L 30, XL 16
 
@@ -58,7 +58,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-02-016 | selesai | Master: Quality Inspection Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Parameter ganda dan kriteria: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-017 | - | Master: Serial No | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 327 baris controller, 578 baris tes |
 | STK-02-018 | selesai | Master: Shipment Parcel Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Dimensi harus > 0: masters.rs, tests/masters.rs (memory+PG). |
-| STK-02-019 | - | Master: Stock Closing Balance | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 36 baris controller, 115 baris tes |
+| STK-02-019 | selesai | Master: Stock Closing Balance | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_stock_core/tests/plain.rs (memory+PG). |
 | STK-02-020 | dikerjakan | Master: Stock Entry Type | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Stock Entry Type: masters.rs, tests/masters.rs (memory+PG). Belum: ManufactureEntry (bersama Stock Entry). |
 | STK-02-021 | selesai | Master: UOM Category | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-022 | dikerjakan | Master (pohon): Warehouse | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, FRM-03-005 | Warehouse: autoname, pohon, larangan hapus bila ada stok/ledger/anak. Belum: konversi grup/ledger, akun inventory, onload address. |

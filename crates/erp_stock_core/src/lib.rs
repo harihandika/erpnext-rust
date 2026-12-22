@@ -16,6 +16,8 @@ pub mod masters;
 pub mod settings;
 pub mod valuation;
 
+mod plain;
+
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
@@ -23,6 +25,7 @@ use frappe_core::{Registry, Result};
 /// Mendaftarkan DocType stok inti dan controllernya. DocType Setup dan akuntansi didaftarkan terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<StockClosingBalance>()
         .controller::<Bin>()
         .controller::<CustomsTariffNumber>()
         .controller::<ItemAlternative>()

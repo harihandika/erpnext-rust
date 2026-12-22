@@ -5,7 +5,7 @@ Crate: `erp_maintenance` (fase 5), `erp_support` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 31  
-**Selesai:** 1 tugas, 3 dari 57 poin  
+**Selesai:** 3 tugas, 5 dari 57 poin  
 **Total poin relatif:** 57  
 **Sebaran ukuran:** S 23, M 6, L 2
 
@@ -37,8 +37,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | SUP-02-001 | - | Master: Issue | L | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 574 baris controller, 1510 baris tes |
-| SUP-02-002 | - | Master: Issue Priority | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 20 baris controller, 26 baris tes |
-| SUP-02-003 | - | Master: Issue Type | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 20 baris controller, 8 baris tes |
+| SUP-02-002 | selesai | Master: Issue Priority | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG). |
+| SUP-02-003 | selesai | Master: Issue Type | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG). |
 | SUP-02-004 | - | Master: Service Level Agreement | L | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 1234 baris controller, 712 baris tes; child: Pause SLA On Status, SLA Fulfilled On Status, Service Day, Service Level Priority |
 | SUP-02-005 | - | Master: Warranty Claim | M | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 183 baris controller, 208 baris tes |
 
