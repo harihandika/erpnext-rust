@@ -4,6 +4,7 @@ resolver = "3"
 members = [
     "crates/frappe_meta",
     "crates/frappe_core",
+    "crates/frappe_http",
     "crates/erp_setup",
     "crates/erp_accounts_core",
     "crates/erp_stock_core",
@@ -60,3 +61,7 @@ sha1_smol = "1"
 postgres = "0.19"
 fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
 base64 = "0.22"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["rt", "net"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
+form_urlencoded = "1"

@@ -58,6 +58,14 @@ fn output<T: Controller>(ctx: &mut Ctx<'_>, doc: &T) -> Result<Row> {
     Ok(row)
 }
 
+/// Data permintaan ke struct controller. Tipe nilai yang salah adalah kesalahan pengguna (HTTP 417), bukan 500.
+fn doc_from<T: Controller>(row: Row) -> Result<T> {
+    from_row(row).map_err(|e| match e {
+        Error::Json(e) => Error::validation(e.to_string()),
+        e => e,
+    })
+}
+
 fn read<T: Controller>(ctx: &mut Ctx<'_>, name: &str) -> Result<Row> {
     let doc: T = document::get(ctx, name)?;
     permissions::check_doc(ctx, &doc, Perm::Read)?;
@@ -66,7 +74,7 @@ fn read<T: Controller>(ctx: &mut Ctx<'_>, name: &str) -> Result<Row> {
 
 fn insert<T: Controller>(ctx: &mut Ctx<'_>, mut data: Row) -> Result<Row> {
     data.remove("doctype");
-    let mut doc: T = from_row(data)?;
+    let mut doc: T = doc_from(data)?;
     document::insert(ctx, &mut doc)?;
     output(ctx, &doc)
 }
@@ -78,7 +86,7 @@ fn update<T: Controller>(ctx: &mut Ctx<'_>, name: &str, mut data: Row) -> Result
     data.remove("doctype");
     let mut row = to_row(&doc)?;
     row.extend(data);
-    let mut doc: T = from_row(row)?;
+    let mut doc: T = doc_from(row)?;
     document::save(ctx, &mut doc)?;
     output(ctx, &doc)
 }

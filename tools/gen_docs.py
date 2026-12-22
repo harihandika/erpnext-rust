@@ -19,6 +19,7 @@ SRC = r"C:\Users\danar\Project\2026\erpnext"
 CRATES = [
     ("frappe_meta", 0, []),
     ("frappe_core", 0, ["frappe_meta"]),
+    ("frappe_http", 0, ["frappe_core"]),
     ("erp_setup", 1, ["frappe_core"]),
     ("erp_accounts_core", 2, ["frappe_core", "erp_setup"]),
     ("erp_stock_core", 2, ["frappe_core", "erp_setup", "erp_accounts_core"]),
@@ -310,7 +311,7 @@ ORDER = sorted(MOD_INFO, key=lambda m: MOD_INFO[m]["no"])
 
 # Fase rewrite per crate. Sebuah crate hanya boleh bergantung pada crate di fase yang sama atau lebih awal.
 FASE = {
-    "frappe_meta": 0, "frappe_core": 0, "erp_quality": 0,
+    "frappe_meta": 0, "frappe_core": 0, "frappe_http": 0, "erp_quality": 0,
     "erp_setup": 1, "erp_accounts_core": 1, "erp_stock_core": 1,
     "erp_party": 2, "erp_transactions": 2, "erp_crm": 2,
     "erp_selling": 3, "erp_buying": 3, "erp_stock": 3, "erp_accounts": 3,
@@ -495,6 +496,7 @@ crate_desc = {
     "erp_party": "Master pihak: Customer dan Supplier, plus default pihak (port accounts/party.py). Dipakai Selling, Buying, Accounts, dan Stock.",
     "erp_transactions": "Mesin transaksi bersama (port erpnext/controllers): pajak dan total, pricing rule, retur, status updater, pemetaan dokumen.",
 }
+crate_desc["frappe_http"] = "Server HTTP REST API kompatibel Frappe v1 (/api/resource) di atas frappe_core."
 crate_desc["frappe_meta"] = ("Metadata DocType: parser JSON DocType Frappe, tipe field, dan codegen struct Rust. "
                              "Ringan, dipakai frappe_core dan build.rs crate ERP.")
 
@@ -584,6 +586,15 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 rust_decimal = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
 syn = { version = "2", features = ["full", "parsing"] }
+md5 = "0.7"
+sha1_smol = "1"
+postgres = "0.19"
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+base64 = "0.22"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["rt", "net"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
+form_urlencoded = "1"
 '''
 with open(os.path.join(out, "Cargo.toml"), "w", encoding="utf-8") as f:
     f.write("# Dibangkitkan tools/gen_docs.py: ubah daftar crate dan pengaturan workspace di sana.\n"

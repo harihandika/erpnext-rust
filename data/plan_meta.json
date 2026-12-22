@@ -185,6 +185,14 @@
    "fase": 0
   },
   {
+   "name": "frappe_http",
+   "layer": 2,
+   "deps": [
+    "frappe_core"
+   ],
+   "fase": 0
+  },
+  {
    "name": "erp_setup",
    "layer": 2,
    "deps": [
