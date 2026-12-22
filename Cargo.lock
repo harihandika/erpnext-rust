@@ -367,6 +367,7 @@ dependencies = [
  "erp-accounts-core",
  "erp-party",
  "erp-setup",
+ "erp-stock",
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",

@@ -1,0 +1,606 @@
+//! Sales Invoice (ACC-05-029, sebagian): penjualan biasa tanpa stok. Port bagian inti
+//! `accounts/doctype/sales_invoice/sales_invoice.py` dan `services/gl_composer.py`, dengan perhitungan dari
+//! `erp_transactions::taxes_and_totals`.
+//!
+//! Submit memposting piutang (debit), pendapatan dan pajak (kredit), dan selisih pembulatan; Payment Ledger
+//! menghitung `outstanding_amount`.
+//!
+//! Belum (ditolak atau tidak dikerjakan): `update_stock`, POS, retur, debit note, uang muka, loyalty, write off,
+//! deferred revenue, aset tetap, transfer internal, discount accounting, Pricing Rule, price list otomatis,
+//! payment schedule, Sales Order/Delivery Note, batas kredit, pemotongan pajak.
+
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::masters::validate_account_head;
+use erp_transactions::taxes_and_totals::{Document, Settings, calculate};
+use frappe_core::document::Controller;
+use frappe_core::format::money_in_words;
+use frappe_core::meta::DocStatus;
+use frappe_core::meta::serde_json::{self, Map, Value, json as object};
+use frappe_core::num::flt;
+use frappe_core::{Ctx, Result, single, store};
+
+use crate::SalesInvoice;
+use crate::common::{Money, Side, Voucher, decimal, flag, float, json, row_of, s, set, text, throw};
+
+/// Field item yang dibaca dan ditulis mesin perhitungan.
+macro_rules! item_fields {
+    ($apply:ident) => {
+        $apply!(
+            qty,
+            conversion_factor,
+            price_list_rate,
+            discount_percentage,
+            discount_amount,
+            margin_rate_or_amount,
+            rate_with_margin,
+            rate,
+            amount,
+            net_rate,
+            net_amount,
+            base_price_list_rate,
+            base_rate_with_margin,
+            base_rate,
+            base_net_rate,
+            base_amount,
+            base_net_amount,
+            distributed_discount_amount,
+            total_weight
+        )
+    };
+}
+
+/// Field total dokumen yang ditulis mesin perhitungan.
+macro_rules! total_fields {
+    ($apply:ident) => {
+        $apply!(
+            total_qty,
+            total,
+            base_total,
+            net_total,
+            base_net_total,
+            total_taxes_and_charges,
+            base_total_taxes_and_charges,
+            grand_total,
+            base_grand_total,
+            rounded_total,
+            base_rounded_total,
+            rounding_adjustment,
+            base_rounding_adjustment,
+            total_net_weight,
+            discount_amount,
+            base_discount_amount,
+            outstanding_amount
+        )
+    };
+}
+
+const TAX_FIELDS: &[&str] = &[
+    "tax_amount",
+    "tax_amount_after_discount_amount",
+    "net_amount",
+    "total",
+    "base_tax_amount",
+    "base_tax_amount_after_discount_amount",
+    "base_net_amount",
+    "base_total",
+];
+
+fn value_text<'v>(v: &'v Value, key: &str) -> &'v str {
+    v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn value_float(v: &Value, key: &str) -> f64 {
+    v.get(key).map_or(0.0, |n| float(flt(n)))
+}
+
+impl SalesInvoice {
+    fn reject_unsupported(&self) -> Result<()> {
+        for (used, what) in [
+            (self.update_stock, "Update Stock"),
+            (self.is_pos, "POS"),
+            (self.is_return, "Return / Credit Note"),
+            (self.is_debit_note, "Debit Note"),
+            (self.redeem_loyalty_points, "Loyalty Points"),
+            (!self.advances.is_empty(), "Advances"),
+            (!self.write_off_amount.is_zero(), "Write Off"),
+            (self.is_cash_or_non_trade_discount, "Cash Discount"),
+            (
+                self.items.iter().any(|i| i.enable_deferred_revenue),
+                "Deferred Revenue",
+            ),
+        ] {
+            if used {
+                return throw(format!("{what} is not supported yet for Sales Invoice"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Nilai bawaan dari Company dan akun piutang.
+    fn set_defaults(&mut self, ctx: &mut Ctx<'_>) -> Result<String> {
+        let Some(company_name) = set(&self.company).map(str::to_string) else {
+            return throw("Company is required");
+        };
+        let company = row_of(ctx, "Company", &company_name)?;
+        let company_currency = text(&company, "default_currency").to_string();
+        if set(&self.customer).is_none() {
+            return throw("Customer is required");
+        }
+        if self.items.is_empty() {
+            return throw("Items table cannot be empty");
+        }
+        let default = |field: &str| Some(text(&company, field).to_string()).filter(|v| !v.is_empty());
+        if set(&self.currency).is_none() {
+            self.currency = Some(company_currency.clone());
+        }
+        if s(&self.currency) == company_currency {
+            self.conversion_rate = 1.into();
+        } else if self.conversion_rate.is_zero() {
+            return throw("Conversion Rate is required");
+        }
+        // price list bawaan; harga dari price list belum diisi otomatis
+        if set(&self.selling_price_list).is_none() && ctx.registry.has("Selling Settings") {
+            let list = single::get_value(ctx, "Selling Settings", "selling_price_list")?;
+            self.selling_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
+        }
+        if set(&self.price_list_currency).is_none() {
+            self.price_list_currency.clone_from(&self.currency);
+        }
+        if self.plc_conversion_rate.is_zero() {
+            self.plc_conversion_rate = 1.into();
+        }
+        if !self.set_posting_time || self.posting_date.is_none() {
+            let now = ctx.now();
+            if self.posting_date.is_none() {
+                self.posting_date = Some(now.date());
+            }
+            self.posting_time = Some(now.time());
+        }
+        if self.due_date.is_none() {
+            self.due_date = self.posting_date;
+        }
+        if self.due_date < self.posting_date {
+            return throw("Due Date cannot be before Posting Date");
+        }
+        if set(&self.is_opening).is_none() {
+            self.is_opening = Some("No".into());
+        }
+        if set(&self.debit_to).is_none() {
+            self.debit_to = default("default_receivable_account");
+        }
+        if set(&self.cost_center).is_none() {
+            self.cost_center = default("cost_center");
+        }
+        let Some(debit_to) = set(&self.debit_to) else {
+            return throw("Debit To account is required");
+        };
+        // validate_debit_to_acc
+        let account = row_of(ctx, "Account", debit_to)?;
+        if text(&account, "company") != company_name {
+            return throw(format!(
+                "Debit To account {debit_to} does not belong to company {company_name}"
+            ));
+        }
+        if text(&account, "report_type") != "Balance Sheet" {
+            return throw("Please ensure Debit To account is a Balance Sheet account.");
+        }
+        if text(&account, "account_type") != "Receivable" || flag(&account, "is_group") {
+            return throw("Please ensure Debit To account is a Receivable account.");
+        }
+        let party_currency = match text(&account, "account_currency") {
+            "" => company_currency.clone(),
+            c => c.to_string(),
+        };
+        if party_currency != company_currency && party_currency != s(&self.currency) {
+            return throw(format!(
+                "Party Account {debit_to} currency ({party_currency}) and document currency ({}) should be same",
+                s(&self.currency)
+            ));
+        }
+        self.party_account_currency = Some(party_currency);
+        if ctx.registry.has("Customer") {
+            if let Some(customer) = store::get(ctx.store, "Customer", s(&self.customer))? {
+                self.customer_name = Some(text(&customer, "customer_name").to_string());
+            }
+        }
+        let income = default("default_income_account");
+        let cost_center = self.cost_center.clone();
+        for (i, item) in self.items.iter_mut().enumerate() {
+            if let Some(code) = set(&item.item_code) {
+                let Some(row) = store::get(ctx.store, "Item", code)? else {
+                    return throw(format!("Row #{}: Item {code} not found.", i + 1));
+                };
+                if set(&item.item_name).is_none() {
+                    item.item_name = Some(text(&row, "item_name").to_string());
+                }
+                if set(&item.stock_uom).is_none() {
+                    item.stock_uom = Some(text(&row, "stock_uom").to_string()).filter(|v| !v.is_empty());
+                }
+            }
+            if set(&item.uom).is_none() {
+                item.uom.clone_from(&item.stock_uom);
+            }
+            if item.conversion_factor.is_zero() {
+                item.conversion_factor = 1.into();
+            }
+            item.stock_qty = item.qty * item.conversion_factor;
+            if item.qty.is_zero() {
+                return throw(format!("Row #{}: Quantity cannot be zero", i + 1));
+            }
+            if item.qty.is_sign_negative() {
+                return throw(format!("Row #{}: Quantity must be positive", i + 1));
+            }
+            if set(&item.income_account).is_none() {
+                item.income_account.clone_from(&income);
+            }
+            if set(&item.cost_center).is_none() {
+                item.cost_center.clone_from(&cost_center);
+            }
+            let Some(account) = set(&item.income_account) else {
+                return throw(format!("Row #{}: Income Account is required", i + 1));
+            };
+            validate_account_head(ctx, i + 1, account, &company_name, "Income")?;
+        }
+        for (i, tax) in self.taxes.iter().enumerate() {
+            validate_account_head(
+                ctx,
+                i + 1,
+                value_text(tax, "account_head"),
+                &company_name,
+                "Taxes and Charges",
+            )?;
+        }
+        Ok(company_currency)
+    }
+
+    /// Jalankan `calculate_taxes_and_totals` dan salin hasilnya ke dokumen.
+    fn calculate(&mut self, ctx: &mut Ctx<'_>, company_currency: &str) -> Result<()> {
+        let mut settings = Settings {
+            company_currency: company_currency.to_string(),
+            rounding: ctx.numbers.rounding,
+            currency_precision: Money::of(ctx).precision,
+            float_precision: ctx.numbers.float_precision.filter(|p| *p > 0).unwrap_or(3),
+            saving: true,
+            ..Settings::default()
+        };
+        if ctx.registry.has("Accounts Settings") {
+            let row_wise = single::get_value(ctx, "Accounts Settings", "round_row_wise_tax")?;
+            settings.round_row_wise_tax = frappe_core::num::cint(&row_wise, 0) != 0;
+        }
+        if ctx.registry.has("Currency") {
+            let currency = row_of(ctx, "Currency", s(&self.currency))?;
+            settings.smallest_currency_fraction_value = currency
+                .get("smallest_currency_fraction_value")
+                .map_or(0.0, |v| float(flt(v)));
+        }
+
+        let mut items = Vec::new();
+        for item in &self.items {
+            let mut row = Map::new();
+            macro_rules! read {
+                ($($field:ident),*) => {$( row.insert(stringify!($field).into(), json(float(item.$field))); )*};
+            }
+            item_fields!(read);
+            row.insert("margin_type".into(), Value::from(s(&item.margin_type)));
+            if let Some(rates) = set(&item.item_tax_rate) {
+                row.insert("item_tax_rate".into(), serde_json::from_str(rates)?);
+            }
+            items.push(Value::Object(row));
+        }
+        let taxes: Vec<Value> = self
+            .taxes
+            .iter()
+            .map(|tax| {
+                let charge = value_text(tax, "charge_type");
+                let row_id = tax.get("row_id").map_or(0, |v| frappe_core::num::cint(v, 0));
+                object!({
+                    "charge_type": if charge.is_empty() { "Actual" } else { charge },
+                    "row_id": (row_id > 0).then_some(row_id),
+                    "account_head": value_text(tax, "account_head"),
+                    "rate": value_float(tax, "rate"),
+                    "tax_amount": value_float(tax, "tax_amount"),
+                    "included_in_print_rate": tax.get("included_in_print_rate")
+                        .is_some_and(|v| frappe_core::num::cint(v, 0) != 0),
+                    "dont_recompute_tax": tax.get("dont_recompute_tax")
+                        .is_some_and(|v| frappe_core::num::cint(v, 0) != 0),
+                })
+            })
+            .collect();
+        let mut document: Document = serde_json::from_value(object!({
+            "doctype": "Sales Invoice",
+            "currency": s(&self.currency),
+            "party_account_currency": s(&self.party_account_currency),
+            "conversion_rate": float(self.conversion_rate),
+            "items": items,
+            "taxes": taxes,
+            "apply_discount_on": s(&self.apply_discount_on),
+            "additional_discount_percentage": float(self.additional_discount_percentage),
+            "discount_amount": float(self.discount_amount),
+            "disable_rounded_total": self.disable_rounded_total,
+        }))?;
+        calculate(&mut document, &settings)?;
+
+        for (item, out) in self.items.iter_mut().zip(&document.items) {
+            macro_rules! write {
+                ($($field:ident),*) => {$( item.$field = decimal(out.$field); )*};
+            }
+            item_fields!(write);
+        }
+        for (tax, out) in self.taxes.iter_mut().zip(&document.taxes) {
+            let out = serde_json::to_value(out)?;
+            if let Some(row) = tax.as_object_mut() {
+                for field in TAX_FIELDS {
+                    row.insert(
+                        (*field).into(),
+                        out.get(*field).cloned().unwrap_or(Value::from(0)),
+                    );
+                }
+            }
+        }
+        macro_rules! write_totals {
+            ($($field:ident),*) => {$( self.$field = decimal(document.$field); )*};
+        }
+        total_fields!(write_totals);
+        Ok(())
+    }
+
+    /// `build_gl_map`: piutang, pajak, pendapatan per item, dan pembulatan.
+    pub fn gl_map(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Posting>> {
+        let company = s(&self.company).to_string();
+        let company_row = row_of(ctx, "Company", &company)?;
+        let company_currency = text(&company_row, "default_currency").to_string();
+        let money = Money::of(ctx);
+        let currency = s(&self.currency).to_string();
+        let rate = float(self.conversion_rate);
+        let customer = s(&self.customer).to_string();
+        let remarks = set(&self.remarks).unwrap_or("No Remarks").to_string();
+        let voucher = Voucher {
+            doctype: "Sales Invoice",
+            name: &self.base.name,
+            company: &company,
+            posting_date: self.posting_date.unwrap_or_else(|| ctx.now().date()),
+            remarks: &remarks,
+            is_opening: set(&self.is_opening).unwrap_or("No"),
+        };
+        let transaction = (currency.as_str(), rate);
+        let pick = |account_currency: &str, base: f64, amount: f64| {
+            if account_currency == company_currency {
+                base
+            } else {
+                amount
+            }
+        };
+        let account_currency = |ctx: &mut Ctx<'_>, account: &str| -> Result<String> {
+            let row = row_of(ctx, "Account", account)?;
+            let own = match text(&row, "account_currency") {
+                "" => company_currency.clone(),
+                c => c.to_string(),
+            };
+            if own != company_currency && own != currency {
+                return throw(format!(
+                    "Account: {account} with currency: {own} can not be selected"
+                ));
+            }
+            Ok(own)
+        };
+        let mut gl_map: Vec<Posting> = Vec::new();
+
+        // make_customer_gl_entry
+        let rounded = !self.rounding_adjustment.is_zero() && !self.rounded_total.is_zero();
+        let grand = float(if rounded {
+            self.rounded_total
+        } else {
+            self.grand_total
+        });
+        let base_rounded = !self.base_rounding_adjustment.is_zero() && !self.base_rounded_total.is_zero();
+        let base_grand = money.flt(float(if base_rounded {
+            self.base_rounded_total
+        } else {
+            self.base_grand_total
+        }));
+        let debit_to = s(&self.debit_to);
+        let against_income = s(&self.against_income_account);
+        if grand != 0.0 {
+            let party_currency = s(&self.party_account_currency);
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: debit_to,
+                    against: against_income,
+                    account_currency: party_currency,
+                    base: base_grand,
+                    in_account: pick(party_currency, base_grand, grand),
+                    in_transaction: grand,
+                },
+                transaction,
+            )?;
+            entry.party_type = Some("Customer".into());
+            entry.party = Some(customer.clone());
+            entry.due_date = self.due_date;
+            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher_type = Some("Sales Invoice".into());
+            entry.cost_center.clone_from(&self.cost_center);
+            gl_map.push(entry.into());
+        }
+        // make_tax_gl_entries
+        for tax in &self.taxes {
+            let base = money.flt(value_float(tax, "base_tax_amount_after_discount_amount"));
+            if value_float(tax, "base_tax_amount_after_discount_amount") == 0.0 {
+                continue;
+            }
+            let amount = money.flt(value_float(tax, "tax_amount_after_discount_amount"));
+            let account = value_text(tax, "account_head");
+            let own = account_currency(ctx, account)?;
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account,
+                    against: &customer,
+                    account_currency: &own,
+                    base: -base,
+                    in_account: -pick(&own, base, amount),
+                    in_transaction: -amount,
+                },
+                transaction,
+            )?;
+            entry.cost_center = Some(value_text(tax, "cost_center").to_string())
+                .filter(|c| !c.is_empty())
+                .or_else(|| self.cost_center.clone());
+            gl_map.push(entry.into());
+        }
+        // make_item_gl_entries
+        for item in &self.items {
+            let base = money.flt(float(item.base_net_amount));
+            if base == 0.0 {
+                continue;
+            }
+            let amount = money.flt(float(item.net_amount));
+            let account = s(&item.income_account);
+            let own = account_currency(ctx, account)?;
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account,
+                    against: &customer,
+                    account_currency: &own,
+                    base: -base,
+                    in_account: -pick(&own, base, amount),
+                    in_transaction: -amount,
+                },
+                transaction,
+            )?;
+            entry.cost_center.clone_from(&item.cost_center);
+            gl_map.push(entry.into());
+        }
+        // make_gle_for_rounding_adjustment
+        let adjustment = money.flt(float(self.rounding_adjustment));
+        if adjustment != 0.0 && !self.base_rounding_adjustment.is_zero() {
+            let base = money.flt(float(self.base_rounding_adjustment));
+            let account = text(&company_row, "round_off_account").to_string();
+            let center = text(&company_row, "round_off_cost_center").to_string();
+            if account.is_empty() {
+                return throw(format!(
+                    "Please mention 'Round Off Account' in Company: {company}"
+                ));
+            }
+            let own = account_currency(ctx, &account)?;
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: &account,
+                    against: &customer,
+                    account_currency: &own,
+                    base: -base,
+                    in_account: -pick(&own, base, adjustment),
+                    in_transaction: -adjustment,
+                },
+                transaction,
+            )?;
+            entry.cost_center = set(&self.cost_center)
+                .map(str::to_string)
+                .or_else(|| Some(center).filter(|c| !c.is_empty()));
+            gl_map.push(entry.into());
+        }
+        Ok(gl_map)
+    }
+
+    fn set_status(&mut self, ctx: &Ctx<'_>) {
+        self.status = Some(
+            match self.base.docstatus {
+                DocStatus::Draft => "Draft",
+                DocStatus::Cancelled => "Cancelled",
+                DocStatus::Submitted => invoice_status(
+                    float(self.outstanding_amount),
+                    float(if self.rounded_total.is_zero() {
+                        self.grand_total
+                    } else {
+                        self.rounded_total
+                    }),
+                    self.due_date,
+                    ctx.now().date(),
+                ),
+            }
+            .to_string(),
+        );
+    }
+}
+
+/// Status invoice yang sudah submit (`set_status`).
+pub(crate) fn invoice_status(
+    outstanding: f64,
+    total: f64,
+    due_date: Option<frappe_core::meta::chrono::NaiveDate>,
+    today: frappe_core::meta::chrono::NaiveDate,
+) -> &'static str {
+    if outstanding <= 0.0 {
+        "Paid"
+    } else if due_date.is_some_and(|d| d < today) {
+        "Overdue"
+    } else if outstanding < total {
+        "Partly Paid"
+    } else {
+        "Unpaid"
+    }
+}
+
+impl Controller for SalesInvoice {
+    fn ignore_linked_doctypes(&self) -> &[&str] {
+        &["GL Entry", "Payment Ledger Entry", "Stock Ledger Entry"]
+    }
+
+    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.reject_unsupported()?;
+        let company_currency = self.set_defaults(ctx)?;
+        self.calculate(ctx, &company_currency)?;
+        let mut against: Vec<&str> = Vec::new();
+        for item in &self.items {
+            if let Some(account) = set(&item.income_account) {
+                if !against.contains(&account) {
+                    against.push(account);
+                }
+            }
+        }
+        self.against_income_account = Some(against.join(","));
+        let shown = if self.rounded_total.is_zero() {
+            self.grand_total
+        } else {
+            self.rounded_total
+        };
+        self.in_words = Some(money_in_words(ctx, shown, self.currency.as_deref())?);
+        self.set_status(ctx);
+        Ok(())
+    }
+
+    fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let gl_map = self.gl_map(ctx)?;
+        make_gl_entries(ctx, gl_map, PostingOptions::default())?;
+        refresh_status(ctx, "Sales Invoice", &self.base.name)
+    }
+
+    fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        reverse_gl_entries(ctx, "Sales Invoice", &self.base.name, PostingOptions::default())?;
+        store::set_value(
+            ctx.store,
+            "Sales Invoice",
+            &self.base.name,
+            &[("status", Value::from("Cancelled"))],
+        )
+    }
+}
+
+/// Samakan `status` invoice dengan `outstanding_amount` hasil Payment Ledger.
+pub(crate) fn refresh_status(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<()> {
+    let row = row_of(ctx, doctype, name)?;
+    if row.get("docstatus").map_or(0, |v| frappe_core::num::cint(v, 0)) != 1 {
+        return Ok(());
+    }
+    let number = |key: &str| row.get(key).map_or(0.0, |v| float(flt(v)));
+    let due = frappe_core::meta::chrono::NaiveDate::parse_from_str(text(&row, "due_date"), "%Y-%m-%d").ok();
+    let total = if number("rounded_total") == 0.0 {
+        number("grand_total")
+    } else {
+        number("rounded_total")
+    };
+    let status = invoice_status(number("outstanding_amount"), total, due, ctx.now().date());
+    store::set_value(ctx.store, doctype, name, &[("status", Value::from(status))])
+}

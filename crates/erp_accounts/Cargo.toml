@@ -23,4 +23,5 @@ erp-party = { path = "../erp_party" }
 frappe-meta = { path = "../frappe_meta" }
 
 [dev-dependencies]
+erp-stock = { path = "../erp_stock" }
 frappe-core = { path = "../frappe_core", features = ["postgres"] }

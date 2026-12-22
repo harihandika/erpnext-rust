@@ -9,7 +9,10 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+mod common;
 pub mod journal_entry;
+pub mod payment_entry;
+pub mod sales_invoice;
 
 pub use doctypes::*;
 
@@ -18,7 +21,10 @@ use frappe_core::{Registry, Result};
 /// Mendaftarkan DocType dokumen akuntansi dan controllernya. DocType Setup dan akuntansi inti didaftarkan
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
-    reg.load_json(DOCTYPE_JSON)?.controller::<JournalEntry>();
+    reg.load_json(DOCTYPE_JSON)?
+        .controller::<JournalEntry>()
+        .controller::<PaymentEntry>()
+        .controller::<SalesInvoice>();
     Ok(reg)
 }
 
@@ -26,4 +32,3 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
 extern crate erp_party as _;
 extern crate erp_setup as _;
 extern crate erp_stock_core as _;
-extern crate erp_transactions as _;

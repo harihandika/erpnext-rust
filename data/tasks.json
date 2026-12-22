@@ -4387,9 +4387,9 @@
   "bergantung_pada": "ACC-01-004, TRX-04-001",
   "catatan": "869 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "GL piutang, pajak, item, pembulatan di erp_accounts::sales_invoice. Belum: aset, internal transfer, diskon akuntansi, POS, loyalty, write off, SDBNB."
  },
  {
   "id": "ACC-04-007",
@@ -5431,9 +5431,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001",
   "catatan": "4037 baris controller, 4288 baris tes; posting GL; child: Advance Taxes and Charges, Payment Entry Deduction, Payment Entry Reference, Tax Withholding Entry",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_accounts::payment_entry: Receive/Pay mata uang company dengan alokasi invoice, GL, outstanding/status, cancel; tests/invoice_payment.rs. Belum: Internal Transfer, valuta asing, deduction/pajak, order/JE, payment term."
  },
  {
   "id": "ACC-05-018",
@@ -5647,9 +5647,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-005",
   "catatan": "1552 baris controller, 8125 baris tes; posting GL, posting stok, update status dokumen sumber; child: Item Wise Tax Detail, Packed Item, Payment Schedule, Pricing Rule Detail, Sales Invoice Advance, Sales Invoice Item, Sales Invoice Payment, Sales Invoice Timesheet, Sales Taxes and Charges, Sales Team, Tax Withholding Entry",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_accounts::sales_invoice: penjualan tanpa stok, taxes_and_totals, GL piutang/pajak/pendapatan/pembulatan, outstanding dan status, cancel; tests/invoice_payment.rs (memory+PG). Belum: update_stock, POS, retur, uang muka, write off, price list otomatis, payment schedule, SO/DN, differential test dengan Python."
  },
  {
   "id": "ACC-05-030",

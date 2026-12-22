@@ -1,0 +1,136 @@
+//! Bantuan bersama dokumen akuntansi.
+
+use erp_accounts_core::GlEntry;
+use erp_accounts_core::controllers::get_fiscal_year;
+use frappe_core::float::rounded;
+use frappe_core::meta::chrono::NaiveDate;
+use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
+use frappe_core::meta::serde_json::{Number, Value};
+use frappe_core::num::{Rounding, cint};
+use frappe_core::store::{self, Row};
+use frappe_core::{Ctx, Error, Result};
+
+pub(crate) fn set(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|v| !v.is_empty())
+}
+
+pub(crate) fn s(value: &Option<String>) -> &str {
+    value.as_deref().unwrap_or("")
+}
+
+pub(crate) fn throw<T>(message: impl Into<String>) -> Result<T> {
+    Err(Error::validation(message))
+}
+
+pub(crate) fn text<'r>(row: &'r Row, key: &str) -> &'r str {
+    row.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+pub(crate) fn flag(row: &Row, key: &str) -> bool {
+    row.get(key).is_some_and(|v| cint(v, 0) != 0)
+}
+
+pub(crate) fn float(value: Decimal) -> f64 {
+    value.to_f64().unwrap_or(0.0)
+}
+
+pub(crate) fn decimal(value: f64) -> Decimal {
+    Decimal::from_f64(value).map_or(Decimal::ZERO, |d| d.round_dp(9).normalize())
+}
+
+pub(crate) fn json(value: f64) -> Value {
+    Number::from_f64(value).map_or(Value::from(0), Value::Number)
+}
+
+pub(crate) fn row_of(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Row> {
+    Ok(store::get(ctx.store, doctype, name)?.unwrap_or_default())
+}
+
+/// Presisi mata uang dengan metode pembulatan sistem.
+#[derive(Clone, Copy)]
+pub(crate) struct Money {
+    pub precision: u32,
+    pub rounding: Rounding,
+}
+
+impl Money {
+    pub(crate) fn of(ctx: &Ctx<'_>) -> Money {
+        Money {
+            precision: ctx
+                .numbers
+                .currency_precision
+                .unwrap_or(ctx.numbers.number_format_precision),
+            rounding: ctx.numbers.rounding,
+        }
+    }
+
+    pub(crate) fn flt(self, value: f64) -> f64 {
+        rounded(value, self.precision, self.rounding)
+    }
+}
+
+/// Voucher yang diposting ke GL.
+pub(crate) struct Voucher<'a> {
+    pub doctype: &'a str,
+    pub name: &'a str,
+    pub company: &'a str,
+    pub posting_date: NaiveDate,
+    pub remarks: &'a str,
+    pub is_opening: &'a str,
+}
+
+/// Satu baris GL: nilai positif = debit, negatif = kredit.
+pub(crate) struct Side<'a> {
+    pub account: &'a str,
+    pub against: &'a str,
+    pub account_currency: &'a str,
+    /// Nilai dalam mata uang company.
+    pub base: f64,
+    /// Nilai dalam mata uang akun.
+    pub in_account: f64,
+    /// Nilai dalam mata uang transaksi.
+    pub in_transaction: f64,
+}
+
+impl Voucher<'_> {
+    pub(crate) fn entry(
+        &self,
+        ctx: &mut Ctx<'_>,
+        side: &Side<'_>,
+        transaction: (&str, f64),
+    ) -> Result<GlEntry> {
+        let fiscal_year = get_fiscal_year(ctx, self.posting_date, Some(self.company))?.0;
+        let split = |v: f64| {
+            if v >= 0.0 {
+                (decimal(v), Decimal::ZERO)
+            } else {
+                (Decimal::ZERO, decimal(-v))
+            }
+        };
+        let (debit, credit) = split(side.base);
+        let (debit_account, credit_account) = split(side.in_account);
+        let (debit_transaction, credit_transaction) = split(side.in_transaction);
+        Ok(GlEntry {
+            company: Some(self.company.into()),
+            posting_date: Some(self.posting_date),
+            fiscal_year: Some(fiscal_year),
+            voucher_type: Some(self.doctype.into()),
+            voucher_no: Some(self.name.into()),
+            account: Some(side.account.into()),
+            against: Some(side.against.into()),
+            account_currency: Some(side.account_currency.into()),
+            remarks: Some(self.remarks.into()),
+            is_opening: Some(self.is_opening.into()),
+            debit,
+            credit,
+            debit_in_account_currency: debit_account,
+            credit_in_account_currency: credit_account,
+            transaction_currency: Some(transaction.0.into()),
+            transaction_exchange_rate: decimal(transaction.1),
+            debit_in_transaction_currency: debit_transaction,
+            credit_in_transaction_currency: credit_transaction,
+            ..GlEntry::default()
+        })
+    }
+}
