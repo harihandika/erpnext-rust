@@ -38,12 +38,12 @@ Fase (0-5)
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
 | 0 | `erp_quality`, `frappe_core` | 68 | 37 | 243 | 124 |
-| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 27 | 873 | 51 |
+| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 39 | 873 | 69 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **64** | **4654** | **175** |
+| **Total** | | **1517** | **76** | **4654** | **193** |
 
 ## Progres
 
@@ -154,7 +154,22 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | SET-02-025 | selesai | 2026-12-22 | Master: Vehicle | Validasi tanggal asuransi dan cek karbon diport dan diuji. |
 | STK-01-001 | selesai | 2026-12-22 | Model 40 DocType (12 child table) untuk `erp_stock_core` | 40 DocType dibangkitkan di erp_stock_core; round-trip tests/models.rs (memory+PG). |
 | STK-02-002 | dikerjakan | 2026-12-22 | Master: Bin | Bin: get_or_make_bin, projected_qty, saldo dari ledger. Belum: reserved qty dari order/produksi/subkontrak. |
+| STK-02-003 | selesai | 2026-12-22 | Master: Customs Tariff Number | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-006 | selesai | 2026-12-22 | Master: Item Alternative | Validasi Item Alternative: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-007 | dikerjakan | 2026-12-22 | Master: Item Attribute | Validasi numeric/duplikat, propagasi disabled: masters.rs, tests/masters.rs (memory+PG). Belum: dampak ke item varian. |
+| STK-02-008 | selesai | 2026-12-22 | Master: Item Lead Time | Kapasitas per hari dan supplier: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-009 | selesai | 2026-12-22 | Master: Item Manufacturer | Duplikat dan default manufacturer di Item: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-010 | selesai | 2026-12-22 | Master: Item Price | Validasi, detail price list/item, duplikat: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-011 | dikerjakan | 2026-12-22 | Master: Manufacturer | CRUD diuji: masters.rs, tests/masters.rs (memory+PG). Belum: onload address/contact. |
+| STK-02-012 | selesai | 2026-12-22 | Master: Price List | Validasi, default di Settings (bila ada), sinkron Item Price: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-014 | selesai | 2026-12-22 | Master: Quality Inspection Parameter | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-015 | selesai | 2026-12-22 | Master: Quality Inspection Parameter Group | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-016 | selesai | 2026-12-22 | Master: Quality Inspection Template | Parameter ganda dan kriteria: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-018 | selesai | 2026-12-22 | Master: Shipment Parcel Template | Dimensi harus > 0: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-020 | dikerjakan | 2026-12-22 | Master: Stock Entry Type | Validasi Stock Entry Type: masters.rs, tests/masters.rs (memory+PG). Belum: ManufactureEntry (bersama Stock Entry). |
+| STK-02-021 | selesai | 2026-12-22 | Master: UOM Category | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-022 | dikerjakan | 2026-12-22 | Master (pohon): Warehouse | Warehouse: autoname, pohon, larangan hapus bila ada stok/ledger/anak. Belum: konversi grup/ledger, akun inventory, onload address. |
+| STK-02-023 | selesai | 2026-12-22 | Master: Warehouse Type | Larangan hapus Transit: masters.rs, tests/masters.rs (memory+PG). |
 | STK-04-001 | dikerjakan | 2026-12-22 | Port `stock/stock_ledger.py` | balance.rs (process_sle tanpa serial/batch, identik Python pada 327.183 pergerakan acak) dan ledger.rs (make_sl_entries, batal, entri mundur, stok negatif, Bin); tests/balance.rs, tests/ledger.rs (memory+PG). Belum: serial/batch, Standard Cost, dimensi, stok cadangan, repost antar gudang, GL perpetual. |
 | STK-04-042 | selesai | 2026-12-22 | Port `stock/valuation.py` | erp_stock_core/src/valuation.rs (FIFO/LIFO, f64); 281.079 operasi acak identik bit-per-bit dengan Python, 400 kasus di-commit. |
 | STK-05-015 | dikerjakan | 2026-12-22 | Transaksi: Stock Ledger Entry | Controller SLE: wajib, gudang, tahun buku, pembekuan; tests/ledger.rs. Belum: batch kedaluwarsa, dimensi, role transaksi mundur, serial/batch bundle. |

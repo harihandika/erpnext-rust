@@ -5,7 +5,7 @@ Crate: `erp_setup` (fase 1), `erp_stock_core` (fase 1), `erp_party` (fase 2), `e
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_crm`.
 
 **Jumlah tugas:** 294  
-**Selesai:** 2 tugas, 11 dari 1012 poin  
+**Selesai:** 14 tugas, 29 dari 1012 poin  
 **Total poin relatif:** 1012  
 **Sebaran ukuran:** S 146, M 102, L 30, XL 16
 
@@ -42,27 +42,27 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 |---|---|---|---|---|---|---|---|
 | STK-02-001 | - | Master: Batch | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 562 baris controller, 1285 baris tes |
 | STK-02-002 | dikerjakan | Master: Bin | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Bin: get_or_make_bin, projected_qty, saldo dari ledger. Belum: reserved qty dari order/produksi/subkontrak. |
-| STK-02-003 | - | Master: Customs Tariff Number | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 21 baris controller, 8 baris tes |
+| STK-02-003 | selesai | Master: Customs Tariff Number | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-004 | - | Master: Inventory Dimension | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 594 baris controller, 1295 baris tes |
 | STK-02-005 | - | Master: Item | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 2170 baris controller, 2486 baris tes; child: Company Restriction, Item Barcode, Item Customer Detail, Item Default, Item Reorder, Item Supplier, Item Tax, I... |
-| STK-02-006 | - | Master: Item Alternative | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 139 baris controller, 605 baris tes |
-| STK-02-007 | - | Master: Item Attribute | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 136 baris controller, 134 baris tes; child: Item Attribute Value |
-| STK-02-008 | - | Master: Item Lead Time | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 83 baris controller, 98 baris tes; child: Item Lead Time Supplier |
-| STK-02-009 | - | Master: Item Manufacturer | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 94 baris controller, 123 baris tes |
-| STK-02-010 | - | Master: Item Price | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 136 baris controller, 314 baris tes |
-| STK-02-011 | - | Master: Manufacturer | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 28 baris controller, 8 baris tes |
-| STK-02-012 | - | Master: Price List | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 177 baris controller, 140 baris tes; child: Price List Country |
+| STK-02-006 | selesai | Master: Item Alternative | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Item Alternative: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-007 | dikerjakan | Master: Item Attribute | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi numeric/duplikat, propagasi disabled: masters.rs, tests/masters.rs (memory+PG). Belum: dampak ke item varian. |
+| STK-02-008 | selesai | Master: Item Lead Time | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Kapasitas per hari dan supplier: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-009 | selesai | Master: Item Manufacturer | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Duplikat dan default manufacturer di Item: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-010 | selesai | Master: Item Price | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi, detail price list/item, duplikat: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-011 | dikerjakan | Master: Manufacturer | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | CRUD diuji: masters.rs, tests/masters.rs (memory+PG). Belum: onload address/contact. |
+| STK-02-012 | selesai | Master: Price List | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi, default di Settings (bila ada), sinkron Item Price: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-013 | - | Master: Putaway Rule | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 573 baris controller, 880 baris tes |
-| STK-02-014 | - | Master: Quality Inspection Parameter | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 23 baris controller, 9 baris tes |
-| STK-02-015 | - | Master: Quality Inspection Parameter Group | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 21 baris controller, 9 baris tes |
-| STK-02-016 | - | Master: Quality Inspection Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 90 baris controller, 62 baris tes; child: Item Quality Inspection Parameter |
+| STK-02-014 | selesai | Master: Quality Inspection Parameter | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-015 | selesai | Master: Quality Inspection Parameter Group | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
+| STK-02-016 | selesai | Master: Quality Inspection Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Parameter ganda dan kriteria: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-017 | - | Master: Serial No | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 327 baris controller, 578 baris tes |
-| STK-02-018 | - | Master: Shipment Parcel Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 32 baris controller, 27 baris tes |
+| STK-02-018 | selesai | Master: Shipment Parcel Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Dimensi harus > 0: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-019 | - | Master: Stock Closing Balance | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 36 baris controller, 115 baris tes |
-| STK-02-020 | - | Master: Stock Entry Type | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 382 baris controller, 371 baris tes |
-| STK-02-021 | - | Master: UOM Category | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 20 baris controller, 37 baris tes |
+| STK-02-020 | dikerjakan | Master: Stock Entry Type | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Stock Entry Type: masters.rs, tests/masters.rs (memory+PG). Belum: ManufactureEntry (bersama Stock Entry). |
+| STK-02-021 | selesai | Master: UOM Category | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-022 | dikerjakan | Master (pohon): Warehouse | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, FRM-03-005 | Warehouse: autoname, pohon, larangan hapus bila ada stok/ledger/anak. Belum: konversi grup/ledger, akun inventory, onload address. |
-| STK-02-023 | - | Master: Warehouse Type | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 26 baris controller, 15 baris tes |
+| STK-02-023 | selesai | Master: Warehouse Type | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Larangan hapus Transit: masters.rs, tests/masters.rs (memory+PG). |
 
 ## STK-03 Settings
 

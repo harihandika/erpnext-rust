@@ -12,6 +12,7 @@ pub mod doctypes {
 pub mod balance;
 pub mod controllers;
 pub mod ledger;
+pub mod masters;
 pub mod valuation;
 
 pub use doctypes::*;
@@ -22,7 +23,22 @@ use frappe_core::{Registry, Result};
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<Bin>()
+        .controller::<CustomsTariffNumber>()
+        .controller::<ItemAlternative>()
+        .controller::<ItemAttribute>()
+        .controller::<ItemLeadTime>()
+        .controller::<ItemManufacturer>()
+        .controller::<ItemPrice>()
+        .controller::<Manufacturer>()
+        .controller::<PriceList>()
+        .controller::<QualityInspectionParameter>()
+        .controller::<QualityInspectionParameterGroup>()
+        .controller::<QualityInspectionTemplate>()
+        .controller::<ShipmentParcelTemplate>()
+        .controller::<StockEntryType>()
         .controller::<StockLedgerEntry>()
-        .controller::<Warehouse>();
+        .controller::<UomCategory>()
+        .controller::<Warehouse>()
+        .controller::<WarehouseType>();
     Ok(reg)
 }

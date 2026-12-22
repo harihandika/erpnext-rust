@@ -4,6 +4,37 @@
 **Lokasi:** `C:\Users\danar\Project\2026\erpnext-rust`, repo GitHub privat [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust) (branch `main`). Di laptop lain: `gh repo clone harihandika/erpnext-rust`.  
 **Sumber acuan:** `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`). Kode Frappe acuan diambil dari frappe/frappe `develop`.
 
+## Sesi malam 22-23 Des 2026 (cloud, tanpa pengawasan)
+
+Status per tugas ada di [status.json](rencana-kerja/status.json); ringkasannya:
+
+| Bagian | Yang ditambahkan | Bukti |
+|---|---|---|
+| Framework | cek back-link, Version, opsi Data, DocType inti (FRM-10), Custom Field/Property Setter, rename/merge, komentar/assignment/tag, `search_link`, login password + sesi, antrian job, Script Report, lampiran File, format uang/terbilang | tes `frappe_core`, `frappe_http` |
+| Mesin transaksi | `erp_transactions`: `taxes_and_totals`, `status_updater` | dibandingkan dengan Python asli (`tools/golden/`) |
+| Setup | model 40 DocType, controller 21 master | `crates/erp_setup/tests` |
+| Accounts | model 98 DocType, master (Account, Cost Center, Fiscal Year, Accounting Period, template pajak, dsb.), posting General Ledger + Payment Ledger | `crates/erp_accounts_core/tests` |
+| Stock | model 40 DocType, valuasi FIFO/LIFO, posting Stock Ledger (FIFO/LIFO/Moving Average) + Bin, master stok | `crates/erp_stock_core/tests` |
+
+Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **200 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
+
+Menyiapkan PostgreSQL di lingkungan cloud baru:
+
+```bash
+pg_ctlcluster 16 main start
+sudo -u postgres psql -c "create role erprust_test login password 'erprust_test'" -c "create database erprust_test owner erprust_test"
+export FRAPPE_TEST_PG_URL=postgres://erprust_test:erprust_test@localhost:5432/erprust_test
+```
+
+Golden test (angka harus identik dengan Python) dibuat ulang dengan skrip di `tools/golden/` memakai sumber `frappe/frappe` dan `frappe/erpnext`; lihat baris "Pemakaian" di tiap skrip.
+
+**Menunggu keputusan pemilik:**
+
+- [ADR-004](keputusan/ADR-004-float-perhitungan.md): perhitungan pajak/total (dan valuasi stok) memakai `f64` dengan pembulatan persis Python.
+- FRM-01-003 (frontend). Tugas UI dan FRM-06-004 dilewati.
+
+**Dilewati karena butuh pemilik:** uji dengan database produksi, deploy, dan pengecualian antivirus laptop.
+
 ## Tujuan
 
 Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](keputusan/ADR-001-database.md): Rust memakai database yang sama dengan ERPNext, dan skema baru menyusul setelah Python dimatikan. Fase 0 membangun inti framework (`frappe_meta`, `frappe_core`) dan membuktikannya di modul pilot `erp_quality`.
@@ -112,8 +143,8 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
   - Driver `postgres` sinkron panik bila dipakai atau di-drop di thread async. Semua akses store harus lewat `spawn_blocking`, termasuk saat membuang `App`/`SharedStore` yang memegang `PgStore`.
 - `users::add_*` menulis baris langsung tanpa controller User/User Permission (validasi duplikat default dan sebagainya belum ada).
 - `ignore_permissions` berlaku untuk seluruh `Ctx`, jadi simpan bertingkat di hook ikut dilewati. Di Python flag ini per dokumen.
-- Belum ada di pipeline: cek back-link saat delete, Version log, unique (dibebankan ke index DB), `set_only_once`, naming autoincrement/UUID/Document Naming Rule.
-- Laporan Review belum diport (menunggu FRM-08-001).
+- Belum ada di pipeline: naming autoincrement/UUID/Document Naming Rule.
+- Laporan Review belum diport (kerangka Script Report FRM-08-001 sudah ada).
 - Single DocType belum punya cache nilai per request (`frappe.db.value_cache`), dan Single tidak bisa dihapus lewat `document::delete`.
 - **Scheduler: Rust satu-satunya scheduler** ([ADR-003](keputusan/ADR-003-scheduler-transisi.md), diterima). Proses `bench schedule` Python dimatikan, dan job Python diteruskan lewat `BenchForwarder`.
   - Satu putaran per site memakai `scheduler::tick`; `run_pending` saja tidak mengecek scheduler aktif.
@@ -152,7 +183,8 @@ Aturan:
 
 ## Langkah berikutnya (urut)
 
-1. Sisa FRM-03-001: `Store` MariaDB bila dibutuhkan (ERPNext bawaan memakai MariaDB).
-2. Uji `erpnext-server` di salinan database produksi ERPNext (data dan custom field), dengan nginx `/api` diarahkan ke Rust. Ini butuh pemilik (site dan password database).
-3. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
-4. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru. Ini menentukan FRM-06-004 dan login dengan sesi.
+1. Stock: sisa STK-02 (Item, Batch, Serial No, Putaway Rule), Stock Settings (STK-03-005), `stock/utils.py`, serial/batch bundle.
+2. Repost antar gudang dan GL perpetual inventory (STK-04-001 lanjutan), lalu dokumen transaksi stok (butuh TRX-04-001).
+3. Mesin transaksi: `accounts_controller`, `stock_controller`, `selling/buying_controller` (TRX), lalu invoice dan payment (`erp_accounts`).
+4. Accounts: sisa `accounts/utils.py`, bagan akun standar (ACC-04-016/019).
+5. Uji `erpnext-server` di salinan database produksi (butuh pemilik), dan keputusan frontend (FRM-01-003).

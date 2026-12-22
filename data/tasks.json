@@ -10057,9 +10057,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "21 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-03-001",
@@ -10129,9 +10129,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "139 baris controller, 605 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi Item Alternative: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-007",
@@ -10147,9 +10147,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "136 baris controller, 134 baris tes; child: Item Attribute Value",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi numeric/duplikat, propagasi disabled: masters.rs, tests/masters.rs (memory+PG). Belum: dampak ke item varian."
  },
  {
   "id": "STK-02-008",
@@ -10165,9 +10165,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "83 baris controller, 98 baris tes; child: Item Lead Time Supplier",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Kapasitas per hari dan supplier: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-009",
@@ -10183,9 +10183,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "94 baris controller, 123 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Duplikat dan default manufacturer di Item: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-010",
@@ -10201,9 +10201,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "136 baris controller, 314 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi, detail price list/item, duplikat: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-03-002",
@@ -10237,9 +10237,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "28 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "CRUD diuji: masters.rs, tests/masters.rs (memory+PG). Belum: onload address/contact."
  },
  {
   "id": "STK-02-012",
@@ -10255,9 +10255,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "177 baris controller, 140 baris tes; child: Price List Country",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi, default di Settings (bila ada), sinkron Item Price: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-013",
@@ -10291,9 +10291,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "23 baris controller, 9 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-015",
@@ -10309,9 +10309,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "21 baris controller, 9 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-016",
@@ -10327,9 +10327,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "90 baris controller, 62 baris tes; child: Item Quality Inspection Parameter",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Parameter ganda dan kriteria: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-03-003",
@@ -10381,9 +10381,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "32 baris controller, 27 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Dimensi harus > 0: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-019",
@@ -10417,9 +10417,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "382 baris controller, 371 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi Stock Entry Type: masters.rs, tests/masters.rs (memory+PG). Belum: ManufactureEntry (bersama Stock Entry)."
  },
  {
   "id": "STK-03-004",
@@ -10471,9 +10471,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "20 baris controller, 37 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-02-022",
@@ -10507,9 +10507,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "26 baris controller, 15 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Larangan hapus Transit: masters.rs, tests/masters.rs (memory+PG)."
  },
  {
   "id": "STK-04-001",
