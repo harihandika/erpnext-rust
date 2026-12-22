@@ -247,9 +247,9 @@
   "bergantung_pada": "FRM-03-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Store::find_for_update (PgStore select ... for update) dipakai saat simpan dan hapus dokumen (load_doc_before_save/delete_doc for_update); ListQuery/StoreQuery.lock (for update, nowait, skip locked); Error::Deadlock (40P01/40001, QueryDeadlockError) dan Error::LockTimeout (55P03/57014, QueryTimeoutError); Ctx::transaction_with_retry seperti execute_job (5 ulang, jeda retry+1 detik) dipakai job scheduler Rust. Tes: retry di memori, nowait/skip locked/deadlock nyata di PostgreSQL, simpan Quality Goal serentak dua koneksi. CI b212c01 145 tes. Belum: kunci file dokumen (doc.lock untuk queue_action), for update Single."
  },
  {
   "id": "FRM-04-001",

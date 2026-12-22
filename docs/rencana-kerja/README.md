@@ -37,13 +37,13 @@ Fase (0-5)
 
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
-| 0 | `erp_quality`, `frappe_core` | 68 | 20 | 243 | 52 |
+| 0 | `erp_quality`, `frappe_core` | 68 | 21 | 243 | 55 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 0 | 873 | 0 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **20** | **4654** | **52** |
+| **Total** | | **1517** | **21** | **4654** | **55** |
 
 ## Progres
 
@@ -62,6 +62,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-03-003 | selesai | 2026-12-22 | Query builder generik: get_all, get_value, get_list dengan filter, urutan, paging | frappe_core::query: get_all/get_list/get_value/get_values/exists/count, Filter dengan operator Frappe (=, !=, <, >, <=, >=, like/ILIKE, not like, in, not in, between, is set/not set) dan aturan IFNULL db_query_compat, or_filters, alias, urutan bawaan; Store::query (memori dan SQL PgStore); get_list memotong halaman setelah saringan permission. Dipakai /api/resource dan Quality Procedure get_children. Tes query_api (memori dan PostgreSQL sama), CI 141 tes. Belum: timespan, descendants of, filter bertingkat, field anak/link, group_by, distinct. |
 | FRM-03-004 | dikerjakan | 2026-12-22 | Single DocType (settings) dan cache nilai | Store::singles/set_singles (MemoryStore, PgStore tabSingles), frappe_core::single (get_doc, get_value dengan cast ala Frappe, set_value), pipeline dokumen membaca/menulis Single otomatis termasuk tabel anak; nilai tulisan Python dinormalkan, custom field dipertahankan. 7 tes port test_db.py/test_document.py lulus di CI (memori dan PostgreSQL 18, commit c038b3e). Belum: cache nilai per request. |
 | FRM-03-005 | selesai | 2026-12-22 | Nested set untuk DocType pohon (lft/rgt, rebuild, pindah node) | frappe_core::nestedset: update_nsm (tambah/pindah node, algoritma sama dengan nestedset.py), on_update/on_trash/validate_parent/validate_ledger, ancestors_of, descendants_of, rebuild_tree; dipakai Quality Procedure, lulus di memori dan PostgreSQL. Belum: remove_subtree, hook rename/merge, get_root_of, validate_one_root, pembersihan User Permission saat hapus node. |
+| FRM-03-006 | selesai | 2026-12-22 | Locking baris dan penanganan konkurensi (for update, retry deadlock) | Store::find_for_update (PgStore select ... for update) dipakai saat simpan dan hapus dokumen (load_doc_before_save/delete_doc for_update); ListQuery/StoreQuery.lock (for update, nowait, skip locked); Error::Deadlock (40P01/40001, QueryDeadlockError) dan Error::LockTimeout (55P03/57014, QueryTimeoutError); Ctx::transaction_with_retry seperti execute_job (5 ulang, jeda retry+1 detik) dipakai job scheduler Rust. Tes: retry di memori, nowait/skip locked/deadlock nyata di PostgreSQL, simpan Quality Goal serentak dua koneksi. CI b212c01 145 tes. Belum: kunci file dokumen (doc.lock untuk queue_action), for update Single. |
 | FRM-04-001 | selesai | 2026-12-22 | Trait DocController dengan hook validate, before_save, on_update, on_submit, on_cancel, on_trash, dll. | frappe_core::document::Controller: 17 hook default kosong, urutan sama dengan frappe/model/document.py (diuji). |
 | FRM-04-002 | dikerjakan | 2026-12-22 | Pipeline insert/save/submit/cancel/amend/delete dalam satu transaksi DB | insert/save/submit/cancel/amend/delete dalam satu transaksi, cek timestamp, sinkron tabel anak; permission (FRM-05) dicek; diuji di memori dan PostgreSQL. Belum: cek back-link saat delete, Version log. |
 | FRM-04-003 | dikerjakan | 2026-12-22 | Validasi generik: mandatory, Link ada, Select valid, fetch_from, allow_on_submit, unique | frappe_core::validate: mandatory, Link/Dynamic Link + dokumen batal, Select, fetch_from, non_negative, panjang, allow_on_submit. Belum: unique (dibebankan ke index DB), set_only_once, opsi Data (Email/Phone/URL). |
