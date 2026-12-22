@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 10 tugas, 40 dari 217 poin  
+**Selesai:** 11 tugas, 43 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -45,7 +45,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 |---|---|---|---|---|---|---|---|
 | FRM-03-001 | dikerjakan | Lapisan database (sqlx) untuk MariaDB dan PostgreSQL, transaksi, pool koneksi | L | 0 | `frappe_core` | FRM-01-001 | frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes wo... |
 | FRM-03-002 | dikerjakan | Pembuatan/sinkronisasi tabel tab<DocType> dan kolom standar (name, owner, creation, modified, docstatus, idx, parent*) | L | 0 | `frappe_core` | FRM-02-002, FRM-03-001 | frappe_core::schema: DDL MariaDB dan PostgreSQL sama dengan frappe/database/{mariadb,postgres}/schema.py (tipe kolom, kolom standar/anak, index, nama index P... |
-| FRM-03-003 | - | Query builder generik: get_all, get_value, get_list dengan filter, urutan, paging | M | 0 | `frappe_core` | FRM-03-001 | - |
+| FRM-03-003 | selesai | Query builder generik: get_all, get_value, get_list dengan filter, urutan, paging | M | 0 | `frappe_core` | FRM-03-001 | frappe_core::query: get_all/get_list/get_value/get_values/exists/count, Filter dengan operator Frappe (=, !=, <, >, <=, >=, like/ILIKE, not like, in, not in,... |
 | FRM-03-004 | dikerjakan | Single DocType (settings) dan cache nilai | S | 0 | `frappe_core` | FRM-03-002 | Store::singles/set_singles (MemoryStore, PgStore tabSingles), frappe_core::single (get_doc, get_value dengan cast ala Frappe, set_value), pipeline dokumen me... |
 | FRM-03-005 | selesai | Nested set untuk DocType pohon (lft/rgt, rebuild, pindah node) | M | 0 | `frappe_core` | FRM-03-002 | frappe_core::nestedset: update_nsm (tambah/pindah node, algoritma sama dengan nestedset.py), on_update/on_trash/validate_parent/validate_ledger, ancestors_of... |
 | FRM-03-006 | - | Locking baris dan penanganan konkurensi (for update, retry deadlock) | M | 0 | `frappe_core` | FRM-03-001 | - |

@@ -5,6 +5,7 @@ use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::nestedset::{self, TreeNode};
 use frappe_core::num::cint;
+use frappe_core::query::{self, Filter, ListQuery};
 use frappe_core::{Ctx, Error, Perm, Result, Row, permissions};
 
 use crate::*;
@@ -210,10 +211,10 @@ impl QualityProcedure {
     pub fn get_children(ctx: &mut Ctx<'_>, parent: Option<&str>) -> Result<Vec<TreeNode>> {
         let is_group = |r: &Row| cint(r.get("is_group").unwrap_or(&Value::Null), 0) != 0;
         let Some(parent) = parent.filter(|p| !p.is_empty() && *p != "All Quality Procedures") else {
-            let mut roots = permissions::get_list(ctx, Self::DOCTYPE, &[])?;
-            roots.retain(|r| Self::text(r, "parent_quality_procedure").is_empty());
-            roots.sort_by_key(|r| Self::text(r, "name"));
-            return Ok(roots
+            let roots = ListQuery::filtered(vec![Filter::eq("parent_quality_procedure", "")])
+                .fields(&["name", "is_group"])
+                .order_by("name");
+            return Ok(query::get_list(ctx, Self::DOCTYPE, &roots)?
                 .iter()
                 .map(|r| TreeNode {
                     value: Self::text(r, "name"),
