@@ -291,7 +291,7 @@ fn round_off(
 
     let p = precision(ctx);
     let (mut diff, mut transaction) = (diff, transaction);
-    let existing = gl_map.iter().position(|g| s(&g.entry.account) == account);
+    let existing = gl_map.iter().rposition(|g| s(&g.entry.account) == account); // Python: baris terakhir
     if voucher_type != "Period Closing Voucher" {
         for posting in gl_map.iter().filter(|g| s(&g.entry.account) == account) {
             let e = &posting.entry;
@@ -358,7 +358,7 @@ fn round_off(
 }
 
 /// `process_debit_credit_difference`.
-fn balance(ctx: &mut Ctx<'_>, gl_map: &mut Vec<Posting>) -> Result<()> {
+pub fn balance_gl_map(ctx: &mut Ctx<'_>, gl_map: &mut Vec<Posting>) -> Result<()> {
     let p = precision(ctx);
     let (voucher_type, voucher_no) = voucher(&gl_map[0].entry);
     let allowance = if matches!(voucher_type.as_str(), "Journal Entry" | "Payment Entry") {
@@ -640,7 +640,7 @@ pub fn make_gl_entries(ctx: &mut Ctx<'_>, gl_map: Vec<Posting>, options: Posting
             let entries: Vec<GlEntry> = gl_map.iter().map(|p| p.entry.clone()).collect();
             payment_ledger(ctx, &entries, false)?;
         }
-        balance(ctx, &mut gl_map)?;
+        balance_gl_map(ctx, &mut gl_map)?;
         let head = gl_map[0].entry.clone();
         check_freezing_date(ctx, head.posting_date, s(&head.company), options.adv_adj)?;
         if s(&head.voucher_type) != "Period Closing Voucher" {

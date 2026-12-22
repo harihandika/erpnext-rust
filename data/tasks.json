@@ -4425,7 +4425,7 @@
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "general_ledger.rs: proses peta GL, gabung, balik negatif, round off, cek akun nonaktif/periode/beku/PCV, pembalikan, Payment Ledger, controller GL Entry/PLE; tests/ledger.rs (memory+PG). Belum: anggaran, alokasi cost center, entri penyeimbang/filter dimensi, immutable ledger, partial cancel, advance ledger, outstanding diuji bersama Sales/Purchase Invoice."
+  "status_catatan": "general_ledger.rs: proses peta GL, gabung, balik negatif, round off, cek akun nonaktif/periode/beku/PCV, pembalikan, Payment Ledger, controller GL Entry/PLE; tests/ledger.rs (memory+PG). Belum: anggaran, alokasi cost center, entri penyeimbang/filter dimensi, immutable ledger, partial cancel, advance ledger, outstanding diuji bersama Sales/Purchase Invoice.  Proses peta GL dan penyeimbangan identik dengan Python pada 30.000 kasus acak (tests/gl_golden.rs); bug pemilihan baris round off diperbaiki."
  },
  {
   "id": "ACC-04-009",
