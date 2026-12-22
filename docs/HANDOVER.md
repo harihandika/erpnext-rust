@@ -12,11 +12,19 @@ Status per tugas ada di [status.json](rencana-kerja/status.json); ringkasannya:
 |---|---|---|
 | Framework | cek back-link, Version, opsi Data, DocType inti (FRM-10), Custom Field/Property Setter, rename/merge, komentar/assignment/tag, `search_link`, login password + sesi, antrian job, Script Report, lampiran File, format uang/terbilang | tes `frappe_core`, `frappe_http` |
 | Mesin transaksi | `erp_transactions`: `taxes_and_totals`, `status_updater` | dibandingkan dengan Python asli (`tools/golden/`) |
-| Setup | model 40 DocType, controller 21 master | `crates/erp_setup/tests` |
-| Accounts | model 98 DocType, master (Account, Cost Center, Fiscal Year, Accounting Period, template pajak, dsb.), posting General Ledger + Payment Ledger | `crates/erp_accounts_core/tests` |
-| Stock | model 40 DocType, valuasi FIFO/LIFO, posting Stock Ledger (FIFO/LIFO/Moving Average) + Bin, master stok | `crates/erp_stock_core/tests` |
+| Model | struct DocType **semua modul** (`tools/sync_models.py`) | `tests/models.rs` di tiap crate (memori + PostgreSQL) |
+| Setup | controller 21 master | `crates/erp_setup/tests` |
+| Accounts | master, bagan akun standar, General Ledger + Payment Ledger, Journal Entry, Sales Invoice, Purchase Invoice, Payment Entry | `crates/erp_accounts_core/tests`, `crates/erp_accounts/tests` |
+| Stock | valuasi FIFO/LIFO/Moving Average, Stock Ledger + Bin, master stok, Stock Entry (receipt/issue/transfer), Stock Reconciliation, GL perpetual inventory | `crates/erp_stock_core/tests`, `crates/erp_stock/tests` |
 
-Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **200 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
+Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **230 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
+
+**Yang perlu diperhatikan sebelum dipakai sungguhan:**
+
+- Dokumen transaksi (Journal Entry, Sales/Purchase Invoice, Payment Entry, Stock Entry, Stock Reconciliation) baru diuji dengan skenario buatan sendiri, **belum** dibandingkan dengan ERPNext Python yang berjalan. Yang sudah dibandingkan bit-per-bit dengan Python: `taxes_and_totals`, `status_updater`, FIFO/LIFO, saldo stok, pembulatan, bagan akun standar.
+- `erpnext-server` **belum** mendaftarkan crate modul baru, jadi endpoint HTTP untuk dokumen-dokumen itu masih diteruskan ke Python. Jangan didaftarkan sebelum differential test.
+- Fitur yang belum ada ditolak dengan pesan "not supported yet" (mis. update stok di invoice, retur, POS, serial/batch).
+- Entri stok bertanggal mundur atau pembatalan yang mengubah nilai transaksi sesudahnya **ditolak** bila company memakai perpetual inventory, karena repost GL belum ada.
 
 Menyiapkan PostgreSQL di lingkungan cloud baru:
 
@@ -183,8 +191,8 @@ Aturan:
 
 ## Langkah berikutnya (urut)
 
-1. Stock: sisa STK-02 (Item, Batch, Serial No, Putaway Rule), Stock Settings (STK-03-005), `stock/utils.py`, serial/batch bundle.
-2. Repost antar gudang dan GL perpetual inventory (STK-04-001 lanjutan), lalu dokumen transaksi stok (butuh TRX-04-001).
-3. Mesin transaksi: `accounts_controller`, `stock_controller`, `selling/buying_controller` (TRX), lalu invoice dan payment (`erp_accounts`).
-4. Accounts: sisa `accounts/utils.py`, bagan akun standar (ACC-04-016/019).
+1. Differential test ujung ke ujung (FRM-11-001): jalankan skenario invoice/pembayaran/stok yang sama di bench ERPNext dan Rust, bandingkan GL, SLE, dan outstanding.
+2. Repost GL untuk entri stok mundur, lalu repost antar gudang.
+3. Mesin transaksi: `accounts_controller`, `stock_controller`, `get_item_details`, `selling/buying_controller`; lalu `update_stock` di invoice, Delivery Note, Purchase Receipt, Sales/Purchase Order.
+4. Stock: sisa STK-02 (Item, Batch, Serial No, Putaway Rule), Stock Settings, serial/batch bundle.
 5. Uji `erpnext-server` di salinan database produksi (butuh pemilik), dan keputusan frontend (FRM-01-003).
