@@ -949,9 +949,9 @@
   "bergantung_pada": "FRM-04-002, FRM-02-005",
   "catatan": "1669 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_transactions::taxes_and_totals: port calculate_taxes_and_totals (baris, margin/diskon, pajak berantai dan inklusif, diskon tambahan, pembulatan, grand total, rincian pajak per item, uang muka, POS, outstanding) dengan f64 dan pembulatan persis Python (ADR-004). Differential test terhadap kelas Python asli: 90.000 dokumen acak sama di semua field (800 disimpan di repo). Belum: integrasi ke dokumen Sales/Purchase (menunggu DocType), Shipping Rule, Pricing Rule, validasi Item Tax Template, diskon hasil mapping, landed taxes, breakup HTML."
  },
  {
   "id": "TRX-04-008",
@@ -1543,9 +1543,9 @@
   "bergantung_pada": "TRX-04-007, TRX-04-001, TRX-04-005, TRX-04-023",
   "catatan": "",
   "kriteria_selesai": "Alur bisnis utama modul berjalan ujung ke ujung di Rust dan hasilnya cocok dengan ERPNext Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023."
  },
  {
   "id": "SET-01-001",

@@ -588,6 +588,7 @@ dependencies = [
  "erp-setup",
  "erp-stock-core",
  "frappe-core",
+ "serde_json",
 ]
 
 [[package]]

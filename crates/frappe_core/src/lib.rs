@@ -29,6 +29,7 @@ pub mod doctypes {
 pub mod document;
 pub mod error;
 pub mod files;
+pub mod float;
 pub mod format;
 pub mod links;
 pub mod logging;

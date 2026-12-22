@@ -27,7 +27,7 @@ Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada
 | TRX-04-004 | - | Port `sales_and_purchase_return.py`: Retur penjualan/pembelian, credit/debit note | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 2066 baris Python |
 | TRX-04-005 | - | Port `stock_controller.py`: StockController: posting SLE, GL perpetual inventory, serial/batch, Quality Inspection | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 1821 baris Python |
 | TRX-04-006 | - | Port `selling_controller.py`: SellingController: validasi penjualan, harga di bawah valuasi, Sales Team | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005, TRX-04-005 | 1692 baris Python |
-| TRX-04-007 | - | Port `taxes_and_totals.py`: Hitung baris, diskon, pajak berantai, pembulatan, grand total (juga dipakai frontend) | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 1669 baris Python |
+| TRX-04-007 | dikerjakan | Port `taxes_and_totals.py`: Hitung baris, diskon, pajak berantai, pembulatan, grand total (juga dipakai frontend) | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | erp_transactions::taxes_and_totals: port calculate_taxes_and_totals (baris, margin/diskon, pajak berantai dan inklusif, diskon tambahan, pembulatan, grand to... |
 | TRX-04-008 | - | Port `queries.py`: Query pencarian Link field (item, customer, batch, akun, dll.) | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 1566 baris Python |
 | TRX-04-009 | - | Port `subcontracting_inward_controller.py`: Subkontrak masuk (bahan dari pelanggan) | L | 4 | `erp_subcontracting` | FRM-04-002, FRM-02-005 | 1441 baris Python |
 | TRX-04-010 | - | Port `status_updater.py`: StatusUpdater berbasis konfigurasi: per_billed, per_delivered, per_received | L | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 1075 baris Python |
@@ -88,4 +88,4 @@ Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| TRX-11-001 | - | Golden test taxes_and_totals dan pricing: skenario diskon, pajak inklusif, multi-mata uang, pembulatan | L | 2 | `erp_transactions` | TRX-04-007, TRX-04-001, TRX-04-005, TRX-04-023 | - |
+| TRX-11-001 | dikerjakan | Golden test taxes_and_totals dan pricing: skenario diskon, pajak inklusif, multi-mata uang, pembulatan | L | 2 | `erp_transactions` | TRX-04-007, TRX-04-001, TRX-04-005, TRX-04-023 | Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023. |

@@ -1,4 +1,3 @@
-# scaffold: dibangkitkan tools/gen_docs.py (hapus baris ini untuk mengedit manual)
 [package]
 name = "erp-transactions"
 version.workspace = true
@@ -16,3 +15,6 @@ erp-setup = { path = "../erp_setup" }
 erp-accounts-core = { path = "../erp_accounts_core" }
 erp-stock-core = { path = "../erp_stock_core" }
 erp-party = { path = "../erp_party" }
+
+[dev-dependencies]
+serde_json.workspace = true
