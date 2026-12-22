@@ -1,16 +1,24 @@
-# scaffold: dibangkitkan tools/gen_docs.py (hapus baris ini untuk mengedit manual)
 [package]
 name = "erp-stock-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Lapisan 4"
+description = "Master stok dan ledger"
+build = "build.rs"
 
 [lints]
 workspace = true
 
 [dependencies]
+frappe-meta = { path = "../frappe_meta" }
 frappe-core = { path = "../frappe_core" }
 erp-setup = { path = "../erp_setup" }
 erp-accounts-core = { path = "../erp_accounts_core" }
+
+[build-dependencies]
+frappe-meta = { path = "../frappe_meta" }
+
+[dev-dependencies]
+frappe-core = { path = "../frappe_core", features = ["postgres"] }
+serde_json.workspace = true

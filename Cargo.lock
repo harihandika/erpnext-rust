@@ -552,6 +552,8 @@ dependencies = [
  "erp-accounts-core",
  "erp-setup",
  "frappe-core",
+ "frappe-meta",
+ "serde_json",
 ]
 
 [[package]]

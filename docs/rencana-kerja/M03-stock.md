@@ -5,7 +5,7 @@ Crate: `erp_setup` (fase 1), `erp_stock_core` (fase 1), `erp_party` (fase 2), `e
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_crm`.
 
 **Jumlah tugas:** 294  
-**Selesai:** 0 tugas, 0 dari 1012 poin  
+**Selesai:** 1 tugas, 8 dari 1012 poin  
 **Total poin relatif:** 1012  
 **Sebaran ukuran:** S 146, M 102, L 30, XL 16
 
@@ -29,7 +29,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| STK-01-001 | - | Model 40 DocType (12 child table) untuk `erp_stock_core` | L | 1 | `erp_stock_core` | FRM-02-002, FRM-03-002 | 698 field |
+| STK-01-001 | selesai | Model 40 DocType (12 child table) untuk `erp_stock_core` | L | 1 | `erp_stock_core` | FRM-02-002, FRM-03-002 | 40 DocType dibangkitkan di erp_stock_core; round-trip tests/models.rs (memory+PG). |
 | STK-01-002 | - | Model 1 DocType (1 child table) untuk `erp_setup` | S | 1 | `erp_setup` | FRM-02-002, FRM-03-002 | 54 field |
 | STK-01-003 | - | Model 1 DocType (1 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | 1 field |
 | STK-01-004 | - | Model 36 DocType (19 child table) untuk `erp_stock` | L | 3 | `erp_stock` | FRM-02-002, FRM-03-002 | 1361 field |
