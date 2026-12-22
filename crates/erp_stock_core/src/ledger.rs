@@ -226,6 +226,8 @@ fn recompute(
     company: &str,
     from: &str,
     allow_negative_stock: bool,
+    current: (&str, &str),
+    revalued: &mut Vec<(String, String)>,
 ) -> Result<()> {
     let rules = rules(ctx, item_code, company, allow_negative_stock)?;
     let rows = entries(ctx, item_code, warehouse)?;
@@ -297,6 +299,18 @@ fn recompute(
                 continue;
             }
         };
+        // `repost_affected_transaction`: voucher lain yang nilai stoknya berubah (GL-nya perlu di-repost)
+        let changed = (number(row, "stock_value_difference") - outcome.stock_value_difference).abs()
+            >= 0.5 / 10f64.powi(i32::try_from(rules.currency_precision).unwrap_or(2));
+        let other = (voucher_type.as_str(), voucher_no.as_str()) != current;
+        if changed
+            && other
+            && !revalued
+                .iter()
+                .any(|(t, n)| *t == voucher_type && *n == voucher_no)
+        {
+            revalued.push((voucher_type.clone(), voucher_no.clone()));
+        }
         let queue = serde_json::to_string(&balance.queue)?;
         store::set_value(
             ctx.store,
@@ -379,13 +393,16 @@ pub fn posting_datetime(date: NaiveDate, time: Option<NaiveTime>) -> NaiveDateTi
 
 /// `make_sl_entries` untuk satu voucher. Entri dengan `is_cancelled` membatalkan entri voucher itu: entri asli
 /// ditandai batal dan entri pembalik ditulis.
+///
+/// Mengembalikan voucher **lain** yang `stock_value_difference`-nya berubah (entri mundur atau pembatalan). Bila
+/// company memakai perpetual inventory, General Ledger voucher itu harus di-repost oleh pemanggil.
 pub fn make_sl_entries(
     ctx: &mut Ctx<'_>,
     sl_entries: Vec<StockLedgerEntry>,
     allow_negative_stock: bool,
-) -> Result<()> {
+) -> Result<Vec<(String, String)>> {
     let Some(first) = sl_entries.first() else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let cancelled = first.is_cancelled;
     let (voucher_type, voucher_no) = (
@@ -470,10 +487,20 @@ pub fn make_sl_entries(
                 at,
             );
         }
+        let mut revalued = Vec::new();
         for ((item_code, warehouse, company), from) in affected {
-            recompute(ctx, &item_code, &warehouse, &company, &from, allow_negative_stock)?;
+            recompute(
+                ctx,
+                &item_code,
+                &warehouse,
+                &company,
+                &from,
+                allow_negative_stock,
+                (&voucher_type, &voucher_no),
+                &mut revalued,
+            )?;
         }
-        Ok(())
+        Ok(revalued)
     })
 }
 

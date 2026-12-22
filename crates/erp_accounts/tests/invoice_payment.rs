@@ -176,6 +176,12 @@ fn invoice_then_payments() -> Result<()> {
     let mut current: SalesInvoice = document::get(&mut ctx, &si.base.name)?;
     let blocked = message(document::cancel(&mut ctx, &mut current));
     assert!(blocked.contains("is linked with Payment Entry"), "{blocked}");
+    // pembatalan yang ditolak tidak meninggalkan entri pembalik
+    let filters = [
+        ("voucher_no", Value::from(si.base.name.as_str())),
+        ("is_cancelled", Value::from(1)),
+    ];
+    assert!(ctx.store.find("GL Entry", &filters)?.is_empty());
     ctx.flags.ignore_links = true;
 
     for name in [&second.base.name, &first.base.name] {

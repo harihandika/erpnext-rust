@@ -21,7 +21,8 @@ use frappe_core::{Ctx, Result};
 
 use crate::StockEntry;
 use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, number, row_of, s, set, stock_gl_map, text, throw,
+    Line, Precision, Voucher, decimal, flag, float, number, reject_revaluation, row_of, s, set, stock_gl_map,
+    text, throw,
 };
 
 impl StockEntry {
@@ -232,7 +233,7 @@ impl StockEntry {
 
     /// `update_stock_ledger` saat submit: sumber dulu, lalu rate keluar sebenarnya dipakai untuk tujuan.
     fn post_stock(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        make_sl_entries(ctx, self.sources(), false)?;
+        let mut revalued = make_sl_entries(ctx, self.sources(), false)?;
         let p = Precision::of(ctx);
         let posted = self.ledger(ctx)?;
         for row in &mut self.items {
@@ -271,7 +272,8 @@ impl StockEntry {
                 ("total_amount", number(self.total_amount)),
             ],
         )?;
-        make_sl_entries(ctx, self.targets(), false)
+        revalued.extend(make_sl_entries(ctx, self.targets(), false)?);
+        reject_revaluation(ctx, s(&self.company), &revalued)
     }
 
     /// GL perpetual inventory: akun persediaan lawan akun selisih, sebesar `stock_value_difference`.
@@ -355,7 +357,8 @@ impl Controller for StockEntry {
         let mut entries = self.sources();
         entries.extend(self.targets());
         entries.reverse();
-        make_sl_entries(ctx, entries, false)?;
+        let revalued = make_sl_entries(ctx, entries, false)?;
+        reject_revaluation(ctx, s(&self.company), &revalued)?;
         reverse_gl_entries(ctx, "Stock Entry", &self.base.name, PostingOptions::default())
     }
 }

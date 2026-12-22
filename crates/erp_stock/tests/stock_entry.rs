@@ -222,3 +222,44 @@ fn validation() -> Result<()> {
     }
     Ok(())
 }
+
+/// Entri mundur yang mengubah nilai transaksi sesudahnya ditolak bila perpetual inventory (GL belum di-repost).
+#[test]
+fn backdated_revaluation_is_rejected() -> Result<()> {
+    setup!(ctx);
+    let on = |purpose: &str, day: u32, item: Value| -> Result<StockEntry> {
+        let mut doc = entry(purpose, item)?;
+        doc.set_posting_time = true;
+        doc.posting_date = NaiveDate::from_ymd_opt(2026, 6, day);
+        doc.posting_time = Some(Default::default());
+        Ok(doc)
+    };
+    let post = |ctx: &mut Ctx<'_>, mut doc: StockEntry| -> Result<StockEntry> {
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    let receipt =
+        |rate: i64| json!({"item_code": "A", "qty": 10, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+    let mut first = post(&mut ctx, on("Material Receipt", 10, receipt(100))?)?;
+    let issue = json!({"item_code": "A", "qty": 5, "s_warehouse": "Gudang - C"});
+    post(&mut ctx, on("Material Issue", 20, issue)?)?;
+
+    // penerimaan lebih murah bertanggal sebelumnya mengubah harga pokok pengeluaran
+    let error = post(&mut ctx, on("Material Receipt", 5, receipt(50))?).expect_err("mengubah nilai");
+    assert!(
+        error
+            .to_string()
+            .contains("reposting their General Ledger is not supported"),
+        "{error}"
+    );
+    let error = document::cancel(&mut ctx, &mut first).expect_err("pengeluaran bergantung pada penerimaan");
+    assert!(error.to_string().contains("units of Item A needed"), "{error}");
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(5), dec(500)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(500));
+
+    // entri mundur dengan rate sama tidak mengubah apa pun dan diterima
+    post(&mut ctx, on("Material Receipt", 6, receipt(100))?)?;
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(15), dec(1500)));
+    Ok(())
+}

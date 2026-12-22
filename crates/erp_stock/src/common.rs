@@ -50,6 +50,23 @@ pub(crate) fn row_of(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Row
     Ok(store::get(ctx.store, doctype, name)?.unwrap_or_default())
 }
 
+/// GL voucher lain belum bisa di-repost, jadi perubahan nilainya ditolak bila company memakai perpetual
+/// inventory (agar General Ledger tidak menyimpang dari Stock Ledger).
+pub(crate) fn reject_revaluation(
+    ctx: &mut Ctx<'_>,
+    company: &str,
+    revalued: &[(String, String)],
+) -> Result<()> {
+    if revalued.is_empty() || !flag(&row_of(ctx, "Company", company)?, "enable_perpetual_inventory") {
+        return Ok(());
+    }
+    let names: Vec<String> = revalued.iter().map(|(t, n)| format!("{t} {n}")).collect();
+    throw(format!(
+        "This entry changes the stock value of later transactions ({}), and reposting their General Ledger is not supported yet",
+        names.join(", ")
+    ))
+}
+
 /// Voucher yang diposting.
 pub(crate) struct Voucher<'a> {
     pub doctype: &'a str,

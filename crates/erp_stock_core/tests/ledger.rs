@@ -93,7 +93,7 @@ fn sle(item: &str, voucher: &str, day: u32, qty: i64, rate: i64) -> StockLedgerE
 
 fn post(ctx: &mut Ctx<'_>, entry: StockLedgerEntry) -> Result<()> {
     ctx.flags.ignore_links = true; // voucher contoh tidak benar-benar ada
-    make_sl_entries(ctx, vec![entry], false)
+    make_sl_entries(ctx, vec![entry], false).map(drop)
 }
 
 fn number(row: &Row, key: &str) -> f64 {

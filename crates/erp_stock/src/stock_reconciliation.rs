@@ -18,7 +18,8 @@ use frappe_core::{Ctx, Error, Result};
 
 use crate::StockReconciliation;
 use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, row_of, s, set, stock_gl_map, text, throw,
+    Line, Precision, Voucher, decimal, flag, float, reject_revaluation, row_of, s, set, stock_gl_map, text,
+    throw,
 };
 
 const OPENING: &str = "Opening Stock";
@@ -182,7 +183,8 @@ impl Controller for StockReconciliation {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        make_sl_entries(ctx, self.entries(), false)?;
+        let revalued = make_sl_entries(ctx, self.entries(), false)?;
+        reject_revaluation(ctx, s(&self.company), &revalued)?;
         if !flag(
             &row_of(ctx, "Company", s(&self.company))?,
             "enable_perpetual_inventory",
@@ -225,7 +227,8 @@ impl Controller for StockReconciliation {
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        make_sl_entries(ctx, self.entries(), false)?;
+        let revalued = make_sl_entries(ctx, self.entries(), false)?;
+        reject_revaluation(ctx, s(&self.company), &revalued)?;
         reverse_gl_entries(
             ctx,
             "Stock Reconciliation",
