@@ -26,7 +26,7 @@ use crate::links::{self, LinkCheck};
 use crate::permissions::{self, Perm};
 use crate::store::{self, Row};
 use crate::validate::{self, is_blank};
-use crate::{Error, Result, naming, single, version};
+use crate::{Error, Result, files, naming, single, version};
 
 macro_rules! hooks {
     ($($(#[$doc:meta])* $name:ident => $event:ident),* $(,)?) => {
@@ -700,6 +700,7 @@ fn delete_with<T: Controller>(ctx: &mut Ctx<'_>, name: &str, force: bool) -> Res
             ctx.store.delete(child, &filters)?;
         }
         ctx.store.delete(&meta.name, &[("name", Value::from(name))])?;
+        files::remove_all(ctx, &meta.name, name)?;
         // `delete_dynamic_links`: share dan riwayat dokumen ikut dihapus.
         for (table, type_field, name_field) in [
             ("DocShare", "share_doctype", "share_name"),

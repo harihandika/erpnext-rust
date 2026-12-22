@@ -253,6 +253,9 @@ pub fn system_now() -> NaiveDateTime {
 /// Jumlah ulang maksimum [`Ctx::transaction_with_retry`] (`retry < 5` di `execute_job`).
 pub const TRANSACTION_RETRIES: u32 = 5;
 
+/// Aksi setelah commit atau rollback.
+type Callback = Box<dyn FnOnce()>;
+
 /// Konteks satu operasi: database, metadata, pengguna, dan setting. Setara `frappe.local` di Python,
 /// tetapi diteruskan secara eksplisit.
 pub struct Ctx<'a> {
@@ -278,6 +281,10 @@ pub struct Ctx<'a> {
     pub commit: bool,
     /// Jeda sebelum mengulang transaksi ([`Ctx::transaction_with_retry`]); ganti di tes agar tidak menunggu.
     pub sleep: fn(std::time::Duration),
+    /// Folder site (`frappe-bench/sites/<site>`), untuk penyimpanan file.
+    pub site_path: Option<std::path::PathBuf>,
+    after_commit: Vec<Callback>,
+    after_rollback: Vec<Callback>,
     depth: u32,
 }
 
@@ -320,6 +327,9 @@ impl<'a> Ctx<'a> {
             before_save: HashMap::new(),
             commit: false,
             sleep: std::thread::sleep,
+            site_path: None,
+            after_commit: Vec::new(),
+            after_rollback: Vec::new(),
             depth: 0,
         }
     }
@@ -354,6 +364,16 @@ impl<'a> Ctx<'a> {
         self.transaction_with(true, f)
     }
 
+    /// `frappe.db.after_commit.add`: dijalankan setelah transaksi terluar disimpan.
+    pub fn after_commit(&mut self, callback: impl FnOnce() + 'static) {
+        self.after_commit.push(Box::new(callback));
+    }
+
+    /// `frappe.db.after_rollback.add`: dijalankan bila transaksi terluar dibatalkan.
+    pub fn after_rollback(&mut self, callback: impl FnOnce() + 'static) {
+        self.after_rollback.push(Box::new(callback));
+    }
+
     /// [`Ctx::transaction`] yang diulang bila database membatalkannya karena deadlock atau lock timeout
     /// ([`Error::is_retryable`]), seperti `execute_job` di `frappe/utils/background_jobs.py`: rollback, tunggu
     /// `retry + 1` detik, paling banyak [`TRANSACTION_RETRIES`] kali ulang. Di dalam transaksi lain tidak diulang
@@ -383,9 +403,20 @@ impl<'a> Ctx<'a> {
         let out = f(self);
         self.depth -= 1;
         if self.depth == 0 {
-            match &out {
-                Ok(_) if commit || self.commit => self.store.commit()?,
-                _ => self.store.rollback()?,
+            let callbacks = match &out {
+                Ok(_) if commit || self.commit => {
+                    self.store.commit()?;
+                    self.after_rollback.clear();
+                    std::mem::take(&mut self.after_commit)
+                }
+                _ => {
+                    self.store.rollback()?;
+                    self.after_commit.clear();
+                    std::mem::take(&mut self.after_rollback)
+                }
+            };
+            for callback in callbacks {
+                callback();
             }
         }
         out

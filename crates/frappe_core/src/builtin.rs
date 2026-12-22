@@ -16,7 +16,7 @@ use crate::{Error, Result, defaults, naming, store, users};
 
 use crate::doctypes::{
     ActivityLog, Address, Comment, Contact, Country, Currency, CustomField, DOCTYPE_JSON, DynamicLink,
-    ErrorLog, Event, Gender, Language, ModuleDef, PropertySetter, Salutation, Tag, TagLink, ToDo,
+    ErrorLog, Event, File, Gender, Language, ModuleDef, PropertySetter, Salutation, Tag, TagLink, ToDo,
     UtmCampaign, UtmMedium, UtmSource,
 };
 
@@ -39,6 +39,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PropertySetter>()
         .controller::<ErrorLog>()
         .controller::<Event>()
+        .controller::<File>()
         .controller::<Gender>()
         .controller::<Language>()
         .controller::<ModuleDef>()

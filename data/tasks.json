@@ -643,9 +643,9 @@
   "bergantung_pada": "FRM-06-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::files: DocType File, unggah ke public/private files (nama aman, dedup content_hash, ukuran dan jumlah lampiran maksimum, konten aktif publik dibatasi), baca dengan cek hak, hapus setelah commit, lampiran ikut terhapus dengan dokumen. Ctx::after_commit/after_rollback. Belum: folder, thumbnail, EXIF, File Blob/penyimpanan objek, endpoint upload_file (multipart)."
  },
  {
   "id": "FRM-09-004",

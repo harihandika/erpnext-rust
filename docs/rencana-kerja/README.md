@@ -37,13 +37,13 @@ Fase (0-5)
 
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
-| 0 | `erp_quality`, `frappe_core` | 68 | 36 | 243 | 121 |
+| 0 | `erp_quality`, `frappe_core` | 68 | 37 | 243 | 124 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 0 | 873 | 0 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **36** | **4654** | **121** |
+| **Total** | | **1517** | **37** | **4654** | **124** |
 
 ## Progres
 
@@ -82,6 +82,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-08-001 | selesai | 2026-12-22 | Kerangka laporan: Script Report, Query Report, Report Builder; filter dan ekspor | frappe_core::report: registri Script Report (kolom, data, filter), role dan permission report, saringan User Permission kolom Link, baris total, ekspor CSV (permission export, aman dari rumus spreadsheet), /api/method/frappe.desk.query_report.run. Belum: Query Report SQL, Report Builder, Custom/Prepared Report, Excel. |
 | FRM-09-001 | selesai | 2026-12-22 | Version (riwayat perubahan field), Comment, Activity log | Version log (frappe_core::version), Comment (frappe_core::collab::add_comment, cache _comments, sanitasi HTML ketat; rename menambah komentar Edit), DocType Activity Log terdaftar. Belum: entri Activity Log otomatis (menunggu login), mention/notifikasi, get_formatted pada Version. |
 | FRM-09-002 | dikerjakan | 2026-12-22 | Assignment (ToDo), Tag, Auto Repeat (dokumen berulang) | Penugasan ToDo (assign/close/cancel seperti assign_to.py, _assign, komentar Assigned, share otomatis) dan Tag (add_tag/remove_tag, _user_tags, Tag Link) di frappe_core::collab. Belum: Auto Repeat (butuh pemetaan dokumen dan job), Assignment Rule, notifikasi. |
+| FRM-09-003 | selesai | 2026-12-22 | File attachment dan penyimpanan file | frappe_core::files: DocType File, unggah ke public/private files (nama aman, dedup content_hash, ukuran dan jumlah lampiran maksimum, konten aktif publik dibatasi), baca dengan cek hak, hapus setelah commit, lampiran ikut terhapus dengan dokumen. Ctx::after_commit/after_rollback. Belum: folder, thumbnail, EXIF, File Blob/penyimpanan objek, endpoint upload_file (multipart). |
 | FRM-09-005 | selesai | 2026-12-22 | Rename dokumen dan pembaruan semua Link yang merujuk | frappe_core::rename::rename (rename dan merge): cek seperti validate_rename, hook before_rename/after_rename, pembaruan Link (Single dan baris anak), Dynamic Link, field autoname, parent baris anak, Version; Store::rename (SQL update di PostgreSQL). Belum: rename DocType, File, ToDo, user settings, __Auth. Tes rename. |
 | FRM-10-001 | selesai | 2026-12-22 | DocType bawaan: Currency, Country, Language, Gender, Salutation | frappe_core::doctypes (codegen dari JSON frappe/frappe) + builtin::register: Currency, Country (kode ISO alpha-2), Language (regex, default pengguna), Gender, Salutation. Belum: impor data negara/mata uang/bahasa bawaan. Tes builtin. |
 | FRM-10-002 | selesai | 2026-12-22 | DocType bawaan: Address, Contact, Dynamic Link (relasi ke Customer/Supplier/Lead) | Address (autoname, link dari kontak pemilik, alamat utama/pengiriman tunggal), Contact (nama lengkap, email/telepon utama, tautan User, kontak utama tunggal), Dynamic Link (link_title, dedup). Belum: template alamat Jinja, API get_default_address/address_query. |
