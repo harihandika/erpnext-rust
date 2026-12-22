@@ -17,6 +17,19 @@ use crate::{Error, Result};
 /// Satu baris dokumen: nama kolom -> nilai dalam format API Frappe.
 pub type Row = Map<String, Value>;
 
+/// Satu baris `tabSessions`; `sid` sudah di-hash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionRow {
+    /// SHA-256 heksadesimal dari `sid`.
+    pub sid: String,
+    /// Pengguna.
+    pub user: String,
+    /// `sessiondata` (JSON).
+    pub data: String,
+    /// `lastupdate`, `YYYY-MM-DD HH:MM:SS.ffffff`.
+    pub lastupdate: String,
+}
+
 /// Filter kesamaan sederhana: semua pasangan `(kolom, nilai)` harus cocok.
 pub type Filters<'a> = &'a [(&'a str, Value)];
 
@@ -70,6 +83,20 @@ pub trait Store: Send {
     /// Tulis field Single DocType sebagai teks ([`single_text`]). Field di `values` diganti (`set_single_value`);
     /// dengan `replace`, semua field DocType itu dihapus dulu (`update_single`).
     fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()>;
+    /// Hash password di `__Auth` (`encrypted` = 0).
+    fn password_hash(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>>;
+    /// Simpan atau ganti hash password di `__Auth` dengan `encrypted` = 0.
+    fn set_password_hash(&mut self, doctype: &str, name: &str, fieldname: &str, value: &str) -> Result<()>;
+    /// Sisipkan sesi ke `tabSessions`.
+    fn session_insert(&mut self, row: SessionRow) -> Result<()>;
+    /// Sesi dengan `sid` (sudah di-hash).
+    fn session_get(&mut self, sid: &str) -> Result<Option<SessionRow>>;
+    /// Perbarui `sessiondata` dan `lastupdate`.
+    fn session_update(&mut self, sid: &str, data: &str, lastupdate: &str) -> Result<()>;
+    /// Hapus sesi.
+    fn session_delete(&mut self, sid: &str) -> Result<()>;
+    /// `(sid, lastupdate)` semua sesi pengguna.
+    fn session_list(&mut self, user: &str) -> Result<Vec<(String, String)>>;
     /// Nilai terenkripsi di `__Auth` (`get_decrypted_password` sebelum dekripsi): baris dengan `encrypted` = 1.
     fn encrypted_password(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>>;
     /// Simpan atau ganti nilai terenkripsi di `__Auth` dengan `encrypted` = 1 (`set_encrypted_password`).
@@ -84,6 +111,27 @@ pub trait Store: Send {
 
 /// `Box<dyn Store>` (mis. hasil [`test_store`]) bisa dipakai langsung sebagai store.
 impl<S: Store + ?Sized> Store for Box<S> {
+    fn password_hash(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        (**self).password_hash(doctype, name, fieldname)
+    }
+    fn set_password_hash(&mut self, doctype: &str, name: &str, fieldname: &str, value: &str) -> Result<()> {
+        (**self).set_password_hash(doctype, name, fieldname, value)
+    }
+    fn session_insert(&mut self, row: SessionRow) -> Result<()> {
+        (**self).session_insert(row)
+    }
+    fn session_get(&mut self, sid: &str) -> Result<Option<SessionRow>> {
+        (**self).session_get(sid)
+    }
+    fn session_update(&mut self, sid: &str, data: &str, lastupdate: &str) -> Result<()> {
+        (**self).session_update(sid, data, lastupdate)
+    }
+    fn session_delete(&mut self, sid: &str) -> Result<()> {
+        (**self).session_delete(sid)
+    }
+    fn session_list(&mut self, user: &str) -> Result<Vec<(String, String)>> {
+        (**self).session_list(user)
+    }
     fn begin(&mut self) -> Result<()> {
         (**self).begin()
     }
@@ -208,6 +256,10 @@ struct Data {
     singles: BTreeMap<String, Row>,
     /// `(doctype, name, fieldname)` -> nilai terenkripsi (`__Auth`).
     auth: BTreeMap<(String, String, String), String>,
+    /// `(doctype, name, fieldname)` -> hash password.
+    hashes: BTreeMap<(String, String, String), String>,
+    /// `tabSessions`, per `sid` ter-hash.
+    sessions: BTreeMap<String, SessionRow>,
 }
 
 /// Penyimpanan di memori untuk tes. Transaksi disimulasikan dengan salinan data.
@@ -238,6 +290,49 @@ fn matches(row: &Row, filters: Filters<'_>) -> bool {
 }
 
 impl Store for MemoryStore {
+    fn password_hash(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        let key = (doctype.into(), name.into(), fieldname.into());
+        Ok(self.data.hashes.get(&key).cloned())
+    }
+
+    fn set_password_hash(&mut self, doctype: &str, name: &str, fieldname: &str, value: &str) -> Result<()> {
+        let key = (doctype.into(), name.into(), fieldname.into());
+        self.data.hashes.insert(key, value.to_string());
+        Ok(())
+    }
+
+    fn session_insert(&mut self, row: SessionRow) -> Result<()> {
+        self.data.sessions.insert(row.sid.clone(), row);
+        Ok(())
+    }
+
+    fn session_get(&mut self, sid: &str) -> Result<Option<SessionRow>> {
+        Ok(self.data.sessions.get(sid).cloned())
+    }
+
+    fn session_update(&mut self, sid: &str, data: &str, lastupdate: &str) -> Result<()> {
+        if let Some(row) = self.data.sessions.get_mut(sid) {
+            row.data = data.to_string();
+            row.lastupdate = lastupdate.to_string();
+        }
+        Ok(())
+    }
+
+    fn session_delete(&mut self, sid: &str) -> Result<()> {
+        self.data.sessions.remove(sid);
+        Ok(())
+    }
+
+    fn session_list(&mut self, user: &str) -> Result<Vec<(String, String)>> {
+        Ok(self
+            .data
+            .sessions
+            .values()
+            .filter(|s| s.user == user)
+            .map(|s| (s.sid.clone(), s.lastupdate.clone()))
+            .collect())
+    }
+
     fn begin(&mut self) -> Result<()> {
         self.snapshot = Some(Box::new(self.data.clone()));
         Ok(())

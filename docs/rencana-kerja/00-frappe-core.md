@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 23 tugas, 85 dari 217 poin  
+**Selesai:** 24 tugas, 93 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -64,7 +64,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| FRM-05-001 | dikerjakan | User, Role, sesi login, token API, password hashing | L | 0 | `frappe_core` | FRM-03-002 | frappe_core::users: DocType inti (User, User Type, Role, Has Role, User Permission, DocShare; subset field Frappe), add_user (user_type dari desk_access role... |
+| FRM-05-001 | selesai | User, Role, sesi login, token API, password hashing | L | 0 | `frappe_core` | FRM-03-002 | frappe_core::users: DocType inti (User, User Type, Role, Has Role, User Permission, DocShare; subset field Frappe), add_user (user_type dari desk_access role... |
 | FRM-05-002 | selesai | Role permission per DocType (read/write/create/submit/cancel/amend/report/export/print/share) | M | 0 | `frappe_core` | FRM-05-001, FRM-02-001 | frappe_core::permissions: Perm, role_permissions (termasuk if_owner), has_permission level DocType dan dokumen, child table lewat induk, check/check_doc; dic... |
 | FRM-05-003 | selesai | User Permission (pembatasan record) dan filter permission_query_conditions/has_permission | L | 0 | `frappe_core` | FRM-05-002, FRM-03-003 | user_permissions (turunan pohon kecuali hide_descendants), has_user_permission (dokumen, Link, baris anak, strict), get_list dengan syarat add_permission_con... |
 | FRM-05-004 | dikerjakan | Permission level per field (permlevel) dan share dokumen | M | 0 | `frappe_core` | FRM-05-002 | Reset field permlevel > 0 saat insert/save (validate_higher_perm_levels), permlevel_access, share (users::add_share, hak read/write/submit/share, everyone, d... |

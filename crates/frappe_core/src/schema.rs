@@ -543,6 +543,21 @@ pub fn auth_table(dialect: Dialect) -> String {
     }
 }
 
+/// Tabel `tabSessions` (`frappe/database/*/framework_*.sql`).
+pub fn sessions_table(dialect: Dialect) -> String {
+    match dialect {
+        Dialect::MariaDb => "create table `tabSessions` (`user` varchar(255), `sid` varchar(255), \
+                             `sessiondata` longtext, `ipaddress` varchar(16), `lastupdate` datetime(6), \
+                             `status` varchar(20), index (`sid`)) ENGINE=InnoDB CHARACTER SET=utf8mb4 \
+                             COLLATE=utf8mb4_unicode_ci"
+            .into(),
+        Dialect::Postgres => "create table \"tabSessions\" (\"user\" varchar(255), \"sid\" varchar(255), \
+                              \"sessiondata\" text, \"ipaddress\" varchar(16), \"lastupdate\" timestamp(6), \
+                              \"status\" varchar(20)); create index on \"tabSessions\" (\"sid\")"
+            .into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use frappe_meta::serde_json::{from_value, json};

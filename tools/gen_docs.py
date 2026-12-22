@@ -600,6 +600,11 @@ tower = { version = "0.5", default-features = false, features = ["util"] }
 form_urlencoded = "1"
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 chrono-tz = "0.10"
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha2 = "0.10"
+getrandom = "0.3"
+unicode-normalization = "0.1"
 '''
 with open(os.path.join(out, "Cargo.toml"), "w", encoding="utf-8") as f:
     f.write("# Dibangkitkan tools/gen_docs.py: ubah daftar crate dan pengaturan workspace di sana.\n"

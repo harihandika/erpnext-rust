@@ -124,6 +124,62 @@
    "label": "API Secret",
    "permlevel": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "last_name",
+   "fieldtype": "Data",
+   "label": "Last Name"
+  },
+  {
+   "fieldname": "username",
+   "fieldtype": "Data",
+   "label": "Username"
+  },
+  {
+   "fieldname": "mobile_no",
+   "fieldtype": "Data",
+   "label": "Mobile No",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "last_login",
+   "fieldtype": "Read Only",
+   "label": "Last Login",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_ip",
+   "fieldtype": "Read Only",
+   "label": "Last IP",
+   "read_only": 1
+  },
+  {
+   "fieldname": "login_before",
+   "fieldtype": "Int",
+   "label": "Login Before"
+  },
+  {
+   "fieldname": "login_after",
+   "fieldtype": "Int",
+   "label": "Login After"
+  },
+  {
+   "fieldname": "last_password_reset_date",
+   "fieldtype": "Date",
+   "label": "Last Password Reset Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "simultaneous_sessions",
+   "fieldtype": "Int",
+   "label": "Simultaneous Sessions",
+   "default": "2"
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Link",
+   "label": "Language",
+   "options": "Language"
   }
  ]
 }

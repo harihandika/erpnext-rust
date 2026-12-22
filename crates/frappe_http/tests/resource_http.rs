@@ -550,3 +550,81 @@ fn unreachable_python_gives_bad_gateway() -> TestResult {
         TestResult::Ok(())
     })
 }
+
+#[test]
+fn login_session_cookie_and_csrf() -> TestResult {
+    let (app, db) = app()?;
+    {
+        let mut store = db.connect()?;
+        let mut ctx = Ctx::new(&mut *store, app.registry(), "Administrator");
+        frappe_core::password::update_password(&mut ctx, USER, "rahasia-123")?;
+    }
+    block_on(async {
+        let login = |pwd: &str| format!("usr={}&pwd={pwd}", USER.replace('@', "%40"));
+        let (status, body) = call("POST", "/api/method/login")
+            .auth(None)
+            .form(&login("salah"))
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/method/login")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(login("rahasia-123")))?;
+        let response = router(app.clone()).oneshot(request).await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let cookies: Vec<String> = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok().map(str::to_string))
+            .collect();
+        let sid = cookies
+            .iter()
+            .find(|c| c.starts_with("sid="))
+            .and_then(|c| c.split(';').next())
+            .unwrap_or_default()
+            .to_string();
+        assert!(sid.len() > 40, "{cookies:?}");
+        assert!(
+            cookies
+                .iter()
+                .any(|c| c.starts_with("sid=") && c.contains("HttpOnly"))
+        );
+
+        let logged = "/api/method/frappe.auth.get_logged_user";
+        let with_cookie = |method: &'static str, uri: &'static str| {
+            let mut c = call(method, uri).auth(None);
+            c.headers.push(("cookie", sid.as_str()));
+            c
+        };
+        let (status, body) = with_cookie("GET", logged).send(&app).await?;
+        assert_eq!(
+            (status, &body["message"]),
+            (StatusCode::OK, &json!(USER)),
+            "{body}"
+        );
+
+        // Permintaan dari asal lain tanpa token CSRF ditolak; dari asal sendiri diterima.
+        let goal = json!({"goal": "Dari sesi", "frequency": "None"});
+        let mut other = with_cookie("POST", GOALS).json(goal.clone());
+        other.headers.push(("sec-fetch-site", "cross-site"));
+        let (status, body) = other.send(&app).await?;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["exc_type"], json!("CSRFTokenError"));
+        let mut own = with_cookie("POST", GOALS).json(goal);
+        own.headers.push(("host", "erp.local"));
+        own.headers.push(("origin", "http://erp.local"));
+        let (status, body) = own.send(&app).await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["owner"], json!(USER));
+
+        let (status, _) = with_cookie("POST", "/api/method/logout").send(&app).await?;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = with_cookie("GET", logged).send(&app).await?;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        Ok(())
+    })
+}

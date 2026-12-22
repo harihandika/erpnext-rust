@@ -164,6 +164,8 @@ impl Database for PgDatabase {
 pub fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(frappe_core::CORE_DOCTYPE_JSON)?;
+    // Custom Field dan Property Setter site ikut berlaku untuk DocType yang dilayani Rust.
+    reg.load_json(frappe_core::custom::DOCTYPE_JSON)?;
     erp_quality::register(&mut reg)?;
     Ok(reg)
 }

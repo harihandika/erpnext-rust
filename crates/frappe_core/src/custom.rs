@@ -19,6 +19,13 @@ use crate::document::{self, Controller};
 use crate::store::{self, Row, Store};
 use crate::{Error, Result};
 
+/// JSON DocType Custom Field dan Property Setter, untuk server yang hanya perlu membaca penyesuaian (tanpa
+/// controller dan tanpa DocType bawaan lain).
+pub const DOCTYPE_JSON: &[&str] = &[
+    include_str!("../doctypes/custom_field.json"),
+    include_str!("../doctypes/property_setter.json"),
+];
+
 /// Penanda field yang berasal dari Custom Field (`is_custom_field`).
 const CUSTOM: &str = "is_custom_field";
 

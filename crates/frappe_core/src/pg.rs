@@ -25,9 +25,10 @@ use postgres::{Client, NoTls};
 use crate::conf::DbConfig;
 use crate::query::{Condition, Kind, Op, RowLock, StoreQuery};
 use crate::schema::{
-    CurrentColumn, Dialect, alter_table, auth_table, create_table, series_table, singles_table,
+    CurrentColumn, Dialect, alter_table, auth_table, create_table, series_table, sessions_table,
+    singles_table,
 };
-use crate::store::{Filters, Row, Store, single_text};
+use crate::store::{Filters, Row, SessionRow, Store, single_text};
 use crate::{Error, Registry, Result};
 
 /// `(nama kolom, udt_name)`, mis. `("qty", "numeric")`.
@@ -253,6 +254,7 @@ impl PgStore {
             series_table(Dialect::Postgres),
             singles_table(Dialect::Postgres),
             auth_table(Dialect::Postgres),
+            sessions_table(Dialect::Postgres),
         ];
         for dt in registry.doctypes().filter(|d| !d.issingle) {
             ddl.extend(create_table(dt, Dialect::Postgres));
@@ -601,6 +603,27 @@ impl Drop for PooledStore {
 }
 
 impl Store for PooledStore {
+    fn password_hash(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        self.conn()?.password_hash(doctype, name, fieldname)
+    }
+    fn set_password_hash(&mut self, doctype: &str, name: &str, fieldname: &str, value: &str) -> Result<()> {
+        self.conn()?.set_password_hash(doctype, name, fieldname, value)
+    }
+    fn session_insert(&mut self, row: SessionRow) -> Result<()> {
+        self.conn()?.session_insert(row)
+    }
+    fn session_get(&mut self, sid: &str) -> Result<Option<SessionRow>> {
+        self.conn()?.session_get(sid)
+    }
+    fn session_update(&mut self, sid: &str, data: &str, lastupdate: &str) -> Result<()> {
+        self.conn()?.session_update(sid, data, lastupdate)
+    }
+    fn session_delete(&mut self, sid: &str) -> Result<()> {
+        self.conn()?.session_delete(sid)
+    }
+    fn session_list(&mut self, user: &str) -> Result<Vec<(String, String)>> {
+        self.conn()?.session_list(user)
+    }
     fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
         self.conn()?.rename(doctype, old, new)
     }
@@ -671,6 +694,94 @@ impl Drop for PgStore {
 }
 
 impl Store for PgStore {
+    fn password_hash(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        let rows = self
+            .client
+            .query(
+                "select password::text from \"__Auth\" where doctype = $1::text and name = $2::text \
+                 and fieldname = $3::text and encrypted = 0 limit 1",
+                &[&doctype, &name, &fieldname],
+            )
+            .map_err(db)?;
+        Ok(rows.first().and_then(|r| r.get::<_, Option<String>>(0)))
+    }
+
+    fn set_password_hash(&mut self, doctype: &str, name: &str, fieldname: &str, value: &str) -> Result<()> {
+        self.client
+            .execute(
+                "insert into \"__Auth\" (doctype, name, fieldname, password, encrypted) \
+                 values ($1::text, $2::text, $3::text, $4::text, 0) \
+                 on conflict (doctype, name, fieldname) do update set password = excluded.password, encrypted = 0",
+                &[&doctype, &name, &fieldname, &value],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    fn session_insert(&mut self, row: SessionRow) -> Result<()> {
+        self.client
+            .execute(
+                "insert into \"tabSessions\" (\"user\", sid, sessiondata, lastupdate, status) \
+                 values ($1::text, $2::text, $3::text, $4::text::timestamp, 'Active')",
+                &[&row.user, &row.sid, &row.data, &row.lastupdate],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    fn session_get(&mut self, sid: &str) -> Result<Option<SessionRow>> {
+        let rows = self
+            .client
+            .query(
+                "select \"user\"::text, sessiondata::text, lastupdate::text from \"tabSessions\" \
+                 where sid = $1::text limit 1",
+                &[&sid],
+            )
+            .map_err(db)?;
+        let text = |r: &postgres::Row, i: usize| r.get::<_, Option<String>>(i).unwrap_or_default();
+        Ok(rows.first().map(|r| SessionRow {
+            sid: sid.to_string(),
+            user: text(r, 0),
+            data: text(r, 1),
+            lastupdate: text(r, 2),
+        }))
+    }
+
+    fn session_update(&mut self, sid: &str, data: &str, lastupdate: &str) -> Result<()> {
+        self.client
+            .execute(
+                "update \"tabSessions\" set sessiondata = $1::text, lastupdate = $2::text::timestamp \
+                 where sid = $3::text",
+                &[&data, &lastupdate, &sid],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    fn session_delete(&mut self, sid: &str) -> Result<()> {
+        self.client
+            .execute("delete from \"tabSessions\" where sid = $1::text", &[&sid])
+            .map_err(db)?;
+        Ok(())
+    }
+
+    fn session_list(&mut self, user: &str) -> Result<Vec<(String, String)>> {
+        let rows = self
+            .client
+            .query(
+                "select sid::text, lastupdate::text from \"tabSessions\" where \"user\" = $1::text",
+                &[&user],
+            )
+            .map_err(db)?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let text = |i: usize| r.get::<_, Option<String>>(i).unwrap_or_default();
+                (text(0), text(1))
+            })
+            .collect())
+    }
+
     fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
         let sql = format!(
             "update {} set \"name\" = $1::text where \"name\" = $2::text",
@@ -924,7 +1035,7 @@ impl Store for PgStore {
             .execute(
                 "insert into \"__Auth\" (doctype, name, fieldname, password, encrypted) \
                  values ($1::text, $2::text, $3::text, $4::text, 1) \
-                 on conflict (doctype, name, fieldname) do update set password = excluded.password",
+                 on conflict (doctype, name, fieldname) do update set password = excluded.password, encrypted = 1",
                 &[&doctype, &name, &fieldname, &value],
             )
             .map_err(db)?;

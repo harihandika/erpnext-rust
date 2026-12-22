@@ -355,9 +355,9 @@
   "bergantung_pada": "FRM-03-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "dikerjakan",
+  "status": "selesai",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::users: DocType inti (User, User Type, Role, Has Role, User Permission, DocShare; subset field Frappe), add_user (user_type dari desk_access role), add_role; permissions::roles (role otomatis All/Guest/Desk User). frappe_core::auth: token API (header token/Basic, api_secret Fernet di __Auth dengan encryption_key site config, sama dengan Python), restrict_ip dengan pengecualian 2FA, client_ip dari X-Forwarded-For lewat proxy tepercaya. Belum: controller User lengkap, login password dan sesi (sid), hashing password, OAuth, auth_hooks, log kegagalan ke Activity Log."
+  "status_catatan": "frappe_core::users: DocType inti (User, User Type, Role, Has Role, User Permission, DocShare; subset field Frappe), add_user (user_type dari desk_access role), add_role; permissions::roles (role otomatis All/Guest/Desk User). frappe_core::auth: token API (header token/Basic, api_secret Fernet di __Auth dengan encryption_key site config, sama dengan Python), restrict_ip dengan pengecualian 2FA, client_ip dari X-Forwarded-For lewat proxy tepercaya. Belum: controller User lengkap, login password dan sesi (sid), hashing password, OAuth, auth_hooks, log kegagalan ke Activity Log. 22 Des 2026 (malam): password pbkdf2_sha256/argon2 kompatibel passlib (frappe_core::password), login/sesi/logout di tabSessions dengan sid ter-hash (frappe_core::session: cek kredensial, penguncian percobaan gagal, jam login, restrict_ip, deny_multiple_sessions, kedaluwarsa), cookie sid + CSRF di frappe_http, /api/method/login dan logout bila tanpa upstream (dengan upstream Python yang login, Rust mengenali sesinya). Belum: 2FA (login password ditolak bila aktif), OAuth, auth_hooks, reset password, Activity Log, controller User lengkap."
  },
  {
   "id": "FRM-05-002",

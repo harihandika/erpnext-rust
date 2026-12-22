@@ -34,6 +34,7 @@ pub mod method;
 pub mod naming;
 pub mod nestedset;
 pub mod num;
+pub mod password;
 pub mod permissions;
 #[cfg(feature = "postgres")]
 pub mod pg;
@@ -44,6 +45,7 @@ mod sanitize;
 pub mod scheduler;
 pub mod schema;
 pub mod search;
+pub mod session;
 pub mod single;
 pub mod site;
 pub mod store;

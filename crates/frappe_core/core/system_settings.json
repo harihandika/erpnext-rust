@@ -82,6 +82,53 @@
    "fieldname": "bypass_restrict_ip_check_if_2fa_enabled",
    "fieldtype": "Check",
    "label": "Bypass restricted IP Address check If Two Factor Auth Enabled"
+  },
+  {
+   "fieldname": "disable_user_pass_login",
+   "fieldtype": "Check",
+   "label": "Disable Username/Password Login",
+   "default": "0"
+  },
+  {
+   "fieldname": "allow_consecutive_login_attempts",
+   "fieldtype": "Int",
+   "label": "Allow Consecutive Login Attempts",
+   "default": "10"
+  },
+  {
+   "fieldname": "allow_login_after_fail",
+   "fieldtype": "Int",
+   "label": "Allow Login After Fail",
+   "default": "60"
+  },
+  {
+   "fieldname": "force_user_to_reset_password",
+   "fieldtype": "Int",
+   "label": "Force User to Reset Password"
+  },
+  {
+   "fieldname": "deny_multiple_sessions",
+   "fieldtype": "Check",
+   "label": "Allow only one session per user",
+   "default": "0"
+  },
+  {
+   "fieldname": "session_expiry",
+   "fieldtype": "Data",
+   "label": "Session Expiry (idle timeout)",
+   "default": "170:00"
+  },
+  {
+   "fieldname": "allow_login_using_mobile_number",
+   "fieldtype": "Check",
+   "label": "Allow Login using Mobile Number",
+   "default": "0"
+  },
+  {
+   "fieldname": "allow_login_using_user_name",
+   "fieldtype": "Check",
+   "label": "Allow Login using User Name",
+   "default": "0"
   }
  ]
 }

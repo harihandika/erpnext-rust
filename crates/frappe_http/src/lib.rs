@@ -33,12 +33,15 @@ use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::permissions::GUEST;
 use frappe_core::query::StoreQuery;
 use frappe_core::resource::{self, ListArgs};
-use frappe_core::store::Filters;
+use frappe_core::session::{self, Client, LoginTracker};
+use frappe_core::store::{Filters, SessionRow};
 use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, custom, method, site};
 use proxy::Proxy;
 
 /// Batas ukuran body permintaan.
 const MAX_BODY: usize = 10 * 1024 * 1024;
+
+const LOGGED_USER: &str = "frappe.auth.get_logged_user";
 
 /// Sumber koneksi database: satu store untuk setiap permintaan.
 pub trait Database: Send + Sync + 'static {
@@ -51,6 +54,7 @@ struct Inner {
     conf: SiteConfig,
     db: Box<dyn Database>,
     proxy: Option<Proxy>,
+    logins: LoginTracker,
 }
 
 /// State server: registri app, site config (untuk `encryption_key`), dan database.
@@ -71,6 +75,7 @@ impl App {
             conf,
             db: Box::new(db),
             proxy: None,
+            logins: LoginTracker::default(),
         }))
     }
 
@@ -87,6 +92,7 @@ impl App {
             conf,
             db: Box::new(db),
             proxy: Some(Proxy::new(upstream)?),
+            logins: LoginTracker::default(),
         })))
     }
 
@@ -159,6 +165,35 @@ struct Req {
     client_ip: Option<String>,
     form: Row,
     body: Bytes,
+    headers: axum::http::HeaderMap,
+}
+
+impl Req {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|v| v.to_str().ok())
+    }
+
+    fn cookie(&self, name: &str) -> Option<&str> {
+        self.headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(';'))
+            .filter_map(|pair| pair.trim().split_once('='))
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v)
+    }
+
+    fn client(&self) -> Client<'_> {
+        Client {
+            ip: self.client_ip.as_deref(),
+            user_agent: self.header("user-agent"),
+        }
+    }
+
+    fn unsafe_method(&self) -> bool {
+        matches!(self.method.as_str(), "POST" | "PUT" | "DELETE" | "PATCH")
+    }
 }
 
 /// Parameter `a=1&b=2` sebagai teks. Untuk nama yang berulang dipakai nilai pertama (`dict.update(MultiDict)`).
@@ -236,6 +271,7 @@ async fn read_request(request: Request) -> Result<Req> {
         client_ip,
         form,
         body,
+        headers: parts.headers,
     })
 }
 
@@ -258,6 +294,185 @@ fn form_data(req: &Req) -> Result<Row> {
     }
 }
 
+/// Host dan port dari `Origin`/`Host`, dengan port bawaan skema.
+fn authority(url: &str, default_port: Option<u16>) -> Option<(String, Option<u16>)> {
+    let uri: Uri = url.parse().ok()?;
+    let host = uri.host()?.to_ascii_lowercase();
+    let port = uri.port_u16().or(match uri.scheme_str() {
+        Some("http") => Some(80),
+        Some("https") => Some(443),
+        _ => default_port,
+    });
+    Some((host, port))
+}
+
+/// `is_from_other_origin`: browser menandai permintaan dari halaman asal lain.
+fn from_other_origin(req: &Req) -> bool {
+    if let Some(site) = req.header("sec-fetch-site").filter(|s| !s.is_empty()) {
+        return !matches!(site, "same-origin" | "none");
+    }
+    let Some(origin) = req.header("origin").filter(|o| !o.is_empty()) else {
+        return false;
+    };
+    let host = req.header("host").unwrap_or_default();
+    match (
+        authority(origin, None),
+        authority(&format!("//{host}"), None).or_else(|| authority(&format!("http://{host}"), None)),
+    ) {
+        (Some(origin), Some((name, port))) => {
+            let explicit = host
+                .rsplit_once(':')
+                .is_some_and(|(_, p)| p.parse::<u16>().is_ok());
+            origin.0 != name || (explicit && origin.1 != port)
+        }
+        _ => true,
+    }
+}
+
+/// `validate_csrf_token`: permintaan yang mengubah data dari asal lain dengan cookie sesi harus membawa token.
+fn check_csrf(conf: &SiteConfig, req: &Req, token: Option<&str>) -> Result<()> {
+    if !req.unsafe_method() || conf.is_set("ignore_csrf") || !from_other_origin(req) {
+        return Ok(());
+    }
+    let sent = req
+        .header("x-frappe-csrf-token")
+        .or_else(|| req.form.get("csrf_token").and_then(Value::as_str));
+    if token.is_some() && sent == token {
+        return Ok(());
+    }
+    Err(Error::validation_kind("CSRFTokenError", "Invalid Request"))
+}
+
+/// Pengguna permintaan (`validate_auth`, atau sesi dari cookie `sid`) dan registri dengan Custom Field.
+fn identify(
+    store: &mut dyn Store,
+    registry: &Registry,
+    conf: &SiteConfig,
+    req: &Req,
+) -> Result<(String, Option<Registry>)> {
+    // Custom Field dan Property Setter dibaca setiap permintaan, seperti meta Frappe setelah cache dibuang.
+    let custom = custom::apply(store, registry)?;
+    let mut ctx = Ctx::new(store, custom.as_ref().unwrap_or(registry), GUEST);
+    if req.authorization.is_some() {
+        let user = auth::validate_auth(
+            &mut ctx,
+            conf,
+            req.authorization.as_deref(),
+            req.client_ip.as_deref(),
+        )?;
+        if user != GUEST {
+            return Ok((user, custom));
+        }
+    }
+    let Some(sid) = req.cookie("sid").filter(|s| *s != GUEST) else {
+        return Ok((GUEST.to_string(), custom));
+    };
+    site::apply_system_settings(&mut ctx)?;
+    let session = ctx.transaction(|ctx| session::resume(ctx, sid, &req.client()))?;
+    match session {
+        Some(s) => {
+            check_csrf(conf, req, s.csrf_token())?;
+            Ok((s.user, custom))
+        }
+        None => Ok((GUEST.to_string(), custom)),
+    }
+}
+
+fn cookie(name: &str, value: &str, max_age: i64, http_only: bool, secure: bool) -> Option<HeaderValue> {
+    let value: String = form_urlencoded::byte_serialize(value.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20");
+    let mut out = format!("{name}={value}; Path=/; Max-Age={max_age}; SameSite=Lax");
+    if http_only {
+        out.push_str("; HttpOnly");
+    }
+    if secure {
+        out.push_str("; Secure");
+    }
+    HeaderValue::from_str(&out).ok()
+}
+
+const SESSION_COOKIES: &[&str] = &["sid", "system_user", "full_name", "user_id", "user_image"];
+
+/// `/api/method/login` dan `logout` (hanya tanpa upstream; dengan upstream, Python yang membuat sesi karena
+/// cache sesinya di Redis).
+async fn login_or_logout(app: App, login: bool, request: Request) -> Response {
+    let secure = request
+        .headers()
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|p| p.eq_ignore_ascii_case("https"));
+    let task = async move {
+        let req = read_request(request).await?;
+        tokio::task::spawn_blocking(move || -> Result<(Value, Vec<HeaderValue>)> {
+            let Inner {
+                registry, db, logins, ..
+            } = &*app.0;
+            let mut store = db.connect()?;
+            let mut ctx = Ctx::new(&mut *store, registry, GUEST);
+            site::apply_system_settings(&mut ctx)?;
+            if !login {
+                if let Some(sid) = req.cookie("sid") {
+                    ctx.transaction(|ctx| session::logout(ctx, sid))?;
+                }
+                let cookies = SESSION_COOKIES
+                    .iter()
+                    .filter_map(|name| cookie(name, "", 0, *name == "sid", secure))
+                    .collect();
+                return Ok((json!({}), cookies));
+            }
+            if !matches!(req.method.as_str(), "POST" | "GET") {
+                return Err(Error::PermissionDenied("Not permitted".into()));
+            }
+            let text = |k: &str| req.form.get(k).and_then(Value::as_str).unwrap_or_default();
+            let (usr, pwd) = (text("usr"), text("pwd"));
+            let session = ctx.transaction(|ctx| session::login(ctx, logins, usr, pwd, &req.client()))?;
+            let data = |k: &str| {
+                session
+                    .data
+                    .get(k)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            let website = data("user_type") == "Website User";
+            let age = session.expiry_seconds();
+            let cookies = [
+                ("sid", session.sid.clone(), true),
+                (
+                    "system_user",
+                    if website { "no" } else { "yes" }.to_string(),
+                    false,
+                ),
+                ("full_name", data("full_name"), false),
+                ("user_id", session.user.clone(), false),
+                ("user_image", String::new(), false),
+            ]
+            .iter()
+            .filter_map(|(name, value, http_only)| cookie(name, value, age, *http_only, secure))
+            .collect();
+            let body = if website {
+                json!({"message": "No App", "home_page": "/", "full_name": data("full_name")})
+            } else {
+                json!({"message": "Logged In", "home_page": "/desk", "full_name": data("full_name")})
+            };
+            Ok((body, cookies))
+        })
+        .await
+        .map_err(|e| Error::Database(format!("request task failed: {e}")))?
+    };
+    match task.await {
+        Ok((body, cookies)) => {
+            let mut response = json_response(StatusCode::OK, &body);
+            for c in cookies {
+                response.headers_mut().append(header::SET_COOKIE, c);
+            }
+            response
+        }
+        Err(e) => error_response(&e),
+    }
+}
+
 /// Operasi satu permintaan di thread blocking: koneksi, autentikasi, lalu `op` di dalam satu transaksi yang
 /// disimpan hanya untuk metode yang mengubah data (`sync_database`).
 async fn run<F>(app: App, request: Request, op: F) -> Result<Value>
@@ -270,18 +485,10 @@ where
             registry, conf, db, ..
         } = &*app.0;
         let mut store = db.connect()?;
-        let user = auth::validate_auth(
-            &mut Ctx::new(&mut *store, registry, GUEST),
-            conf,
-            req.authorization.as_deref(),
-            req.client_ip.as_deref(),
-        )?;
-        let commit = matches!(req.method.as_str(), "POST" | "PUT" | "DELETE" | "PATCH");
-        // Custom Field dan Property Setter dibaca setiap permintaan, seperti meta Frappe setelah cache dibuang.
-        let custom = custom::apply(&mut *store, registry)?;
+        let (user, custom) = identify(&mut *store, registry, conf, &req)?;
         let mut ctx = Ctx::new(&mut *store, custom.as_ref().unwrap_or(registry), user);
         site::apply_system_settings(&mut ctx)?;
-        ctx.transaction_with(commit, |ctx| op(ctx, &req))
+        ctx.transaction_with(req.unsafe_method(), |ctx| op(ctx, &req))
     });
     task.await
         .map_err(|e| Error::Database(format!("request task failed: {e}")))?
@@ -340,15 +547,22 @@ async fn fallback(State(app): State<App>, request: Request) -> Response {
 /// `{"message": ...}`, atau `{}` bila fungsi tidak mengembalikan nilai.
 async fn call_method(State(app): State<App>, Path(path): Path<String>, request: Request) -> Response {
     let path = path.split('/').next().unwrap_or_default().to_string();
-    if let Some(proxy) = app
-        .0
-        .proxy
-        .as_ref()
-        .filter(|_| app.0.registry.method(&path).is_none())
-    {
+    if app.0.proxy.is_none() && matches!(path.as_str(), "login" | "logout") {
+        return login_or_logout(app, path == "login", request).await;
+    }
+    let known = app.0.registry.method(&path).is_some() || path == LOGGED_USER;
+    if let Some(proxy) = app.0.proxy.as_ref().filter(|_| !known) {
         return proxy.forward(request).await;
     }
     let result = run(app, request, move |ctx, req| {
+        if path == LOGGED_USER {
+            // `get_logged_user` tidak `allow_guest`.
+            return if ctx.user == GUEST {
+                Err(Error::PermissionDenied("Not permitted".into()))
+            } else {
+                Ok(Value::from(ctx.user.clone()))
+            };
+        }
         method::execute(ctx, &path, &req.method, req.form.clone())
     });
     match result.await {
@@ -503,6 +717,33 @@ impl Drop for Lease {
 }
 
 impl Store for Lease {
+    fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
+        self.inner()?.rename(doctype, old, new)
+    }
+    fn sync_doctype(&mut self, dt: &frappe_core::meta::DocType) -> Result<()> {
+        self.inner()?.sync_doctype(dt)
+    }
+    fn password_hash(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        self.inner()?.password_hash(doctype, name, fieldname)
+    }
+    fn set_password_hash(&mut self, doctype: &str, name: &str, fieldname: &str, value: &str) -> Result<()> {
+        self.inner()?.set_password_hash(doctype, name, fieldname, value)
+    }
+    fn session_insert(&mut self, row: SessionRow) -> Result<()> {
+        self.inner()?.session_insert(row)
+    }
+    fn session_get(&mut self, sid: &str) -> Result<Option<SessionRow>> {
+        self.inner()?.session_get(sid)
+    }
+    fn session_update(&mut self, sid: &str, data: &str, lastupdate: &str) -> Result<()> {
+        self.inner()?.session_update(sid, data, lastupdate)
+    }
+    fn session_delete(&mut self, sid: &str) -> Result<()> {
+        self.inner()?.session_delete(sid)
+    }
+    fn session_list(&mut self, user: &str) -> Result<Vec<(String, String)>> {
+        self.inner()?.session_list(user)
+    }
     fn begin(&mut self) -> Result<()> {
         self.inner()?.begin()
     }
