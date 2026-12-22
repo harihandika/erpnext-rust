@@ -159,7 +159,7 @@
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes workspace (termasuk 22 tes Python Quality dan siklus submit/cancel/amend) lulus di PostgreSQL 18.7 lokal. Belum: pool koneksi, Store MariaDB, Single (FRM-03-004)."
+  "status_catatan": "frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes workspace (termasuk 22 tes Python Quality dan siklus submit/cancel/amend) lulus di PostgreSQL 18.7 lokal. Single DocType di tabSingles (FRM-03-004). Belum: pool koneksi, Store MariaDB."
  },
  {
   "id": "FRM-03-002",
@@ -211,9 +211,9 @@
   "bergantung_pada": "FRM-03-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Store::singles/set_singles (MemoryStore, PgStore tabSingles), frappe_core::single (get_doc, get_value dengan cast ala Frappe, set_value), pipeline dokumen membaca/menulis Single otomatis termasuk tabel anak; nilai tulisan Python dinormalkan, custom field dipertahankan. 7 tes port test_db.py/test_document.py lulus di CI (memori dan PostgreSQL 18, commit c038b3e). Belum: cache nilai per request."
  },
  {
   "id": "FRM-03-005",
@@ -501,7 +501,7 @@
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "belum",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "scheduler::run_pending menjalankan job langsung di proses (satu transaksi per job). Antrian persisten (enqueue, retry, timeout, short/default/long) belum; bentuknya tergantung ADR-003."
+  "status_catatan": "ADR-003 diterima: job Python tetap memakai antrian RQ Frappe lewat BenchForwarder. Job Rust masih dijalankan langsung oleh run_pending (satu transaksi per job); antrian Rust (retry, timeout, short/default/long) belum."
  },
  {
   "id": "FRM-07-002",
@@ -517,9 +517,9 @@
   "bergantung_pada": "FRM-07-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "selesai",
+  "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration. Belum: proses loop (bersama FRM-06), enable_scheduler/maintenance_mode/dormant. Aturan transisi Python-Rust: ADR-003 (menunggu keputusan)."
+  "status_catatan": "frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration, Forwarder/BenchForwarder untuk job Python (ADR-003 opsi 1). CI GitHub (c038b3e): fmt, clippy --all-features, 86 tes lulus di memori dan PostgreSQL 18. Tertunda: cek is_scheduler_inactive (maintenance_mode, pause_scheduler, disable_scheduler dari site config, plus System Settings.enable_scheduler, dibaca dengan single::get_value) dan is_dormant; proses loop (bersama FRM-06)."
  },
  {
   "id": "FRM-07-003",
@@ -25431,7 +25431,7 @@
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
   "status": "selesai",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "erp_quality::register mendaftarkan jobs::review sebagai daily_maintenance dengan method Python yang sama; diuji lewat scheduler (offset site, sekali sehari, log Complete) dan tes Python. Jangan dijalankan bersamaan dengan scheduler Python sampai ADR-003 diputuskan."
+  "status_catatan": "erp_quality::register mendaftarkan jobs::review sebagai daily_maintenance dengan method Python yang sama; diuji lewat scheduler (offset site, sekali sehari, log Complete) dan tes Python. Menurut ADR-003 job ini dijalankan Rust setelah proses bench schedule Python dimatikan."
  },
  {
   "id": "QMS-09-001",

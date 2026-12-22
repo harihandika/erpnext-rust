@@ -2,7 +2,7 @@
 
 Analisis modul: [../modules/12-maintenance.md](../modules/12-maintenance.md).  
 Crate: `erp_maintenance` (fase 5).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`.
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 9  
 **Selesai:** 0 tugas, 0 dari 22 poin  

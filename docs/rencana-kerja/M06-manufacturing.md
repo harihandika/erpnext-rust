@@ -2,7 +2,7 @@
 
 Analisis modul: [../modules/06-manufacturing.md](../modules/06-manufacturing.md).  
 Crate: `erp_manufacturing` (fase 4).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`, `erp_accounts_core`, `erp_transactions`, `erp_stock`.
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_stock`.
 
 **Jumlah tugas:** 151  
 **Selesai:** 0 tugas, 0 dari 535 poin  

@@ -1,8 +1,8 @@
 # M05. Buying
 
 Analisis modul: [../modules/05-buying.md](../modules/05-buying.md).  
-Crate: `erp_party` (fase 2), `erp_stock` (fase 3), `erp_selling` (fase 3), `erp_buying` (fase 3), `erp_accounts` (fase 3), `erp_subcontracting` (fase 4).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`, `erp_accounts_core`, `erp_transactions`, `erp_crm`, `erp_manufacturing`.
+Crate: `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_buying` (fase 3), `erp_selling` (fase 3), `erp_stock` (fase 3), `erp_subcontracting` (fase 4).  
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_crm`, `erp_transactions`, `erp_manufacturing`.
 
 **Jumlah tugas:** 64  
 **Selesai:** 0 tugas, 0 dari 155 poin  

@@ -552,8 +552,8 @@ for modul in sorted(MODMETA, key=lambda m: MODMETA[m]["no"]):
     mm = MODMETA[modul]
     rows = [t for t in tasks if t["modul"] == modul]
     fn = f"M{mm['no']:02d}-{modul.lower().replace(' ', '-')}.md"
-    crates = sorted({t["crate"] for t in rows}, key=lambda c: FASE[c])
-    deps = sorted({d for c in crates for d in CRATE_DEPS[c]} - set(crates), key=lambda c: FASE[c])
+    crates = sorted({t["crate"] for t in rows}, key=lambda c: (FASE[c], c))
+    deps = sorted({d for c in crates for d in CRATE_DEPS[c]} - set(crates), key=lambda c: (FASE[c], c))
     intro = (f"Analisis modul: [../modules/{os.path.basename(mm['doc'])}](../modules/{os.path.basename(mm['doc'])}).  \n"
              f"Crate: {', '.join(f'`{c}` (fase {FASE[c]})' for c in crates)}.  \n"
              f"Butuh crate lain selesai lebih dulu: {', '.join(f'`{c}`' for c in deps) or '-'}.")

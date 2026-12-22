@@ -1,8 +1,8 @@
 # M04. Selling
 
 Analisis modul: [../modules/04-selling.md](../modules/04-selling.md).  
-Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_stock` (fase 3), `erp_selling` (fase 3), `erp_buying` (fase 3), `erp_accounts` (fase 3), `erp_subcontracting` (fase 4), `erp_projects` (fase 4), `erp_maintenance` (fase 5).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`, `erp_accounts_core`, `erp_transactions`, `erp_manufacturing`.
+Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_buying` (fase 3), `erp_selling` (fase 3), `erp_stock` (fase 3), `erp_projects` (fase 4), `erp_subcontracting` (fase 4), `erp_maintenance` (fase 5).  
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_manufacturing`.
 
 **Jumlah tugas:** 90  
 **Selesai:** 0 tugas, 0 dari 243 poin  

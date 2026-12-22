@@ -2,7 +2,7 @@
 
 Analisis modul: [../modules/07-projects.md](../modules/07-projects.md).  
 Crate: `erp_projects` (fase 4).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_accounts_core`, `erp_party`.
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_party`.
 
 **Jumlah tugas:** 52  
 **Selesai:** 0 tugas, 0 dari 124 poin  

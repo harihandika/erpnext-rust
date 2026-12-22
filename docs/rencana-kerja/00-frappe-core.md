@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 11 tugas, 43 dari 217 poin  
+**Selesai:** 10 tugas, 40 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -46,7 +46,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 | FRM-03-001 | dikerjakan | Lapisan database (sqlx) untuk MariaDB dan PostgreSQL, transaksi, pool koneksi | L | 0 | `frappe_core` | FRM-01-001 | frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes wo... |
 | FRM-03-002 | dikerjakan | Pembuatan/sinkronisasi tabel tab<DocType> dan kolom standar (name, owner, creation, modified, docstatus, idx, parent*) | L | 0 | `frappe_core` | FRM-02-002, FRM-03-001 | frappe_core::schema: DDL MariaDB dan PostgreSQL sama dengan frappe/database/{mariadb,postgres}/schema.py (tipe kolom, kolom standar/anak, index, nama index P... |
 | FRM-03-003 | - | Query builder generik: get_all, get_value, get_list dengan filter, urutan, paging | M | 0 | `frappe_core` | FRM-03-001 | - |
-| FRM-03-004 | - | Single DocType (settings) dan cache nilai | S | 0 | `frappe_core` | FRM-03-002 | - |
+| FRM-03-004 | dikerjakan | Single DocType (settings) dan cache nilai | S | 0 | `frappe_core` | FRM-03-002 | Store::singles/set_singles (MemoryStore, PgStore tabSingles), frappe_core::single (get_doc, get_value dengan cast ala Frappe, set_value), pipeline dokumen me... |
 | FRM-03-005 | selesai | Nested set untuk DocType pohon (lft/rgt, rebuild, pindah node) | M | 0 | `frappe_core` | FRM-03-002 | frappe_core::nestedset: update_nsm (tambah/pindah node, algoritma sama dengan nestedset.py), on_update/on_trash/validate_parent/validate_ledger, ancestors_of... |
 | FRM-03-006 | - | Locking baris dan penanganan konkurensi (for update, retry deadlock) | M | 0 | `frappe_core` | FRM-03-001 | - |
 
@@ -82,8 +82,8 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| FRM-07-001 | - | Antrian job latar belakang persisten (enqueue, retry, timeout, antrian short/long) | L | 0 | `frappe_core` | FRM-03-001 | scheduler::run_pending menjalankan job langsung di proses (satu transaksi per job). Antrian persisten (enqueue, retry, timeout, short/default/long) belum; be... |
-| FRM-07-002 | selesai | Scheduler cron (all, hourly, daily, weekly, monthly, versi _long, cron kustom) | M | 0 | `frappe_core` | FRM-07-001 | frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1... |
+| FRM-07-001 | - | Antrian job latar belakang persisten (enqueue, retry, timeout, antrian short/long) | L | 0 | `frappe_core` | FRM-03-001 | ADR-003 diterima: job Python tetap memakai antrian RQ Frappe lewat BenchForwarder. Job Rust masih dijalankan langsung oleh run_pending (satu transaksi per jo... |
+| FRM-07-002 | dikerjakan | Scheduler cron (all, hourly, daily, weekly, monthly, versi _long, cron kustom) | M | 0 | `frappe_core` | FRM-07-001 | frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1... |
 | FRM-07-003 | - | Realtime (WebSocket) untuk notifikasi dan progress | M | 0 | `frappe_core` | FRM-06-001 | - |
 
 ## FRM-08 Laporan, cetak, email

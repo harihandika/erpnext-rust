@@ -1,7 +1,7 @@
 # M03. Stock
 
 Analisis modul: [../modules/03-stock.md](../modules/03-stock.md).  
-Crate: `erp_stock_core` (fase 1), `erp_setup` (fase 1), `erp_transactions` (fase 2), `erp_party` (fase 2), `erp_stock` (fase 3), `erp_selling` (fase 3), `erp_buying` (fase 3), `erp_accounts` (fase 3), `erp_manufacturing` (fase 4).  
+Crate: `erp_setup` (fase 1), `erp_stock_core` (fase 1), `erp_party` (fase 2), `erp_transactions` (fase 2), `erp_accounts` (fase 3), `erp_buying` (fase 3), `erp_selling` (fase 3), `erp_stock` (fase 3), `erp_manufacturing` (fase 4).  
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_crm`.
 
 **Jumlah tugas:** 294  

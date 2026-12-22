@@ -2,7 +2,7 @@
 
 Analisis modul: [../modules/21-utilities.md](../modules/21-utilities.md).  
 Crate: `erp_party` (fase 2), `erp_utilities` (fase 5).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`, `erp_accounts_core`.
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 21  
 **Selesai:** 0 tugas, 0 dari 31 poin  

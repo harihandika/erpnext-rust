@@ -2,7 +2,7 @@
 
 Analisis modul: [../modules/01-setup.md](../modules/01-setup.md).  
 Crate: `erp_setup` (fase 1), `erp_selling` (fase 3).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_accounts_core`, `erp_transactions`, `erp_crm`, `erp_party`.
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_stock_core`, `erp_crm`, `erp_party`, `erp_transactions`.
 
 **Jumlah tugas:** 86  
 **Selesai:** 0 tugas, 0 dari 191 poin  

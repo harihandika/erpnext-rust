@@ -2,7 +2,7 @@
 
 Analisis modul: [../modules/10-subcontracting.md](../modules/10-subcontracting.md).  
 Crate: `erp_stock` (fase 3), `erp_subcontracting` (fase 4).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`, `erp_accounts_core`, `erp_transactions`, `erp_party`, `erp_buying`, `erp_manufacturing`.
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_party`, `erp_transactions`, `erp_buying`, `erp_manufacturing`.
 
 **Jumlah tugas:** 27  
 **Selesai:** 0 tugas, 0 dari 105 poin  

@@ -2,7 +2,7 @@
 
 Analisis modul: [../modules/09-assets.md](../modules/09-assets.md).  
 Crate: `erp_assets` (fase 4).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`, `erp_accounts_core`, `erp_transactions`.
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 54  
 **Selesai:** 0 tugas, 0 dari 145 poin  

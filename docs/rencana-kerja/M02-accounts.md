@@ -1,7 +1,7 @@
 # M02. Accounts
 
 Analisis modul: [../modules/02-accounts.md](../modules/02-accounts.md).  
-Crate: `erp_setup` (fase 1), `erp_accounts_core` (fase 1), `erp_party` (fase 2), `erp_stock` (fase 3), `erp_accounts` (fase 3), `erp_assets` (fase 4), `erp_regional` (fase 5), `erp_maintenance` (fase 5).  
+Crate: `erp_accounts_core` (fase 1), `erp_setup` (fase 1), `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_stock` (fase 3), `erp_assets` (fase 4), `erp_maintenance` (fase 5), `erp_regional` (fase 5).  
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 380  

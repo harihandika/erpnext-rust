@@ -1,8 +1,8 @@
 # M08. CRM
 
 Analisis modul: [../modules/08-crm.md](../modules/08-crm.md).  
-Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_selling` (fase 3), `erp_buying` (fase 3).  
-Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_setup`, `erp_accounts_core`, `erp_transactions`.
+Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_buying` (fase 3), `erp_selling` (fase 3).  
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 78  
 **Selesai:** 0 tugas, 0 dari 137 poin  
