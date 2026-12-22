@@ -13,6 +13,8 @@ pub mod sales_order;
 
 mod plain;
 
+mod settings;
+
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
@@ -20,6 +22,8 @@ use frappe_core::{Registry, Result};
 /// Mendaftarkan DocType modul ini dan controllernya. DocType Setup, akuntansi, dan stok didaftarkan terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<PartySpecificItem>()
+        .controller::<SellingSettings>()
         .controller::<DeliveryScheduleItem>()
         .controller::<IndustryType>()
         .controller::<SalesPartnerType>()

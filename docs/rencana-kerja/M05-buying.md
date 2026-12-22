@@ -51,7 +51,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| BUY-03-001 | - | Settings: Buying Settings | M | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 138 baris controller, 45 baris tes |
+| BUY-03-001 | dikerjakan | Settings: Buying Settings | M | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | Validasi: crates/erp_buying/src/settings.rs, tests/settings.rs (memory+PG). Belum: property setter naming series Supplier. |
 
 ## BUY-04 Logika inti (engine)
 

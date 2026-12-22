@@ -15331,9 +15331,9 @@
   "bergantung_pada": "SEL-01-002, FRM-04-002",
   "catatan": "319 baris controller, 350 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi unik: crates/erp_selling/src/settings.rs, tests/settings.rs (memory+PG). Belum: fungsi pencarian item per pihak."
  },
  {
   "id": "SEL-03-001",
@@ -15385,9 +15385,9 @@
   "bergantung_pada": "SEL-01-002, FRM-04-002",
   "catatan": "248 baris controller, 77 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Default global: crates/erp_selling/src/settings.rs, tests/settings.rs (memory+PG). Belum: property setter on_update dan peringatan price list."
  },
  {
   "id": "SEL-04-001",
@@ -16915,9 +16915,9 @@
   "bergantung_pada": "BUY-01-002, FRM-04-002",
   "catatan": "138 baris controller, 45 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi: crates/erp_buying/src/settings.rs, tests/settings.rs (memory+PG). Belum: property setter naming series Supplier."
  },
  {
   "id": "BUY-02-001",

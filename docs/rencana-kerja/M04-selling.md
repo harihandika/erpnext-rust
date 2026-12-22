@@ -41,7 +41,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | SEL-02-001 | dikerjakan | Master: Customer | L | 2 | `erp_party` | SEL-01-001, FRM-04-002 | Penamaan, grup, akun per company, limit kredit, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: konta... |
 | SEL-02-002 | selesai | Master: Delivery Schedule Item | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
 | SEL-02-003 | selesai | Master: Industry Type | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
-| SEL-02-004 | - | Master: Party Specific Item | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 319 baris controller, 350 baris tes |
+| SEL-02-004 | dikerjakan | Master: Party Specific Item | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Validasi unik: crates/erp_selling/src/settings.rs, tests/settings.rs (memory+PG). Belum: fungsi pencarian item per pihak. |
 | SEL-02-005 | selesai | Master: Sales Partner Type | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
 
 ## SEL-03 Settings
@@ -51,7 +51,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | SEL-03-001 | - | Settings: SMS Center | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 185 baris controller, 108 baris tes |
-| SEL-03-002 | - | Settings: Selling Settings | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 248 baris controller, 77 baris tes |
+| SEL-03-002 | dikerjakan | Settings: Selling Settings | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Default global: crates/erp_selling/src/settings.rs, tests/settings.rs (memory+PG). Belum: property setter on_update dan peringatan price list. |
 
 ## SEL-04 Logika inti (engine)
 
