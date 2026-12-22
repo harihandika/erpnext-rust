@@ -5,7 +5,7 @@ Crate: `erp_accounts_core` (fase 1), `erp_setup` (fase 1), `erp_party` (fase 2),
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 380  
-**Selesai:** 0 tugas, 0 dari 1250 poin  
+**Selesai:** 1 tugas, 8 dari 1250 poin  
 **Total poin relatif:** 1250  
 **Sebaran ukuran:** S 202, M 116, L 45, XL 17
 
@@ -29,7 +29,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| ACC-01-001 | - | Model 98 DocType (45 child table) untuk `erp_accounts_core` | L | 1 | `erp_accounts_core` | FRM-02-002, FRM-03-002 | 1225 field |
+| ACC-01-001 | selesai | Model 98 DocType (45 child table) untuk `erp_accounts_core` | L | 1 | `erp_accounts_core` | FRM-02-002, FRM-03-002 | erp_accounts_core: struct 98 DocType dibangkitkan; tabel PostgreSQL dan round-trip semua DocType non-Single lulus. Penamaan autoincrement belum didukung pipe... |
 | ACC-01-002 | - | Model 1 DocType (1 child table) untuk `erp_setup` | S | 1 | `erp_setup` | FRM-02-002, FRM-03-002 | 4 field |
 | ACC-01-003 | - | Model 2 DocType (2 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | 4 field |
 | ACC-01-004 | - | Model 85 DocType (47 child table) untuk `erp_accounts` | XL | 3 | `erp_accounts` | FRM-02-002, FRM-03-002 | 2176 field |

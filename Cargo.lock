@@ -378,6 +378,8 @@ version = "0.1.0"
 dependencies = [
  "erp-setup",
  "frappe-core",
+ "frappe-meta",
+ "serde_json",
 ]
 
 [[package]]
