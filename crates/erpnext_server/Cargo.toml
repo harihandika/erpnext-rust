@@ -1,0 +1,17 @@
+[package]
+name = "erpnext-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Binary server ERPNext Rust: site config Frappe, PostgreSQL, /api, scheduler, dan penerusan ke Python"
+
+[lints]
+workspace = true
+
+[dependencies]
+frappe-core = { path = "../frappe_core", features = ["postgres"] }
+frappe-http = { path = "../frappe_http" }
+erp-quality = { path = "../erp_quality" }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal", "macros"] }
+tracing.workspace = true

@@ -20,6 +20,7 @@ sha1_smol.workspace = true
 postgres = { workspace = true, optional = true }
 fernet.workspace = true
 base64.workspace = true
+chrono-tz.workspace = true
 
 [features]
 # `PgStore` untuk PostgreSQL (FRM-03-001). Mati secara default agar crate modul tetap ringan.

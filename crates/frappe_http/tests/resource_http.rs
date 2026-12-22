@@ -60,6 +60,11 @@ fn add_goal(ctx: &mut Ctx<'_>, args: Row) -> frappe_core::Result<Row> {
 
 /// App dengan user API ber-role Quality Manager; [`SharedStore`] ikut dikembalikan untuk mengubah data di tes.
 fn app() -> TestResult<(App, SharedStore)> {
+    app_with(None)
+}
+
+/// Seperti [`app`], dengan rute yang belum diport diteruskan ke `upstream`.
+fn app_with(upstream: Option<&str>) -> TestResult<(App, SharedStore)> {
     let mut reg = Registry::default();
     reg.load_json(frappe_core::CORE_DOCTYPE_JSON)?;
     erp_quality::register(&mut reg)?
@@ -75,7 +80,11 @@ fn app() -> TestResult<(App, SharedStore)> {
         store::set_value(&mut *admin.store, "User", USER, &[("api_key", Value::from(KEY))])?;
         auth::set_encrypted_password(&mut admin, &conf(), "User", USER, "api_secret", SECRET)?;
     }
-    Ok((App::new(reg, conf(), db.clone()), db))
+    let app = match upstream {
+        Some(upstream) => App::with_upstream(reg, conf(), db.clone(), &upstream.parse()?)?,
+        None => App::new(reg, conf(), db.clone()),
+    };
+    Ok((app, db))
 }
 
 /// Satu permintaan: header Authorization, body (content type dan isi), header lain, dan alamat koneksi.
@@ -447,6 +456,96 @@ fn quality_procedure_tree_over_http() -> TestResult {
         let (status, body) = call("GET", &children).send(&app).await?;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body, json!({"message": [{"value": "Root", "expandable": 1}]}));
+        TestResult::Ok(())
+    })
+}
+
+/// Server Python palsu: menjawab 418 dengan metode, URI, header `Host`/`X-Forwarded-For`, dan body yang diterima.
+async fn python_echo(request: axum::extract::Request) -> (StatusCode, String) {
+    let (parts, body) = request.into_parts();
+    let body = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
+    let header = |name: &str| {
+        parts
+            .headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let out = json!({"method": parts.method.as_str(), "uri": parts.uri.to_string(), "host": header("host"),
+        "xff": header("x-forwarded-for"), "body": String::from_utf8_lossy(&body)});
+    (StatusCode::IM_A_TEAPOT, out.to_string())
+}
+
+/// Rute yang belum diport diteruskan ke Python apa adanya; rute yang sudah diport tetap dilayani Rust.
+#[test]
+fn unported_routes_are_forwarded_to_python() -> TestResult {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let upstream = format!("http://{}", listener.local_addr()?);
+    let (app, _) = app_with(Some(&upstream))?;
+    block_on(async {
+        listener.set_nonblocking(true)?;
+        let listener = tokio::net::TcpListener::from_std(listener)?;
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, axum::Router::new().fallback(python_echo)).await;
+        });
+        let from_proxy = |method: &'static str, uri: &'static str| {
+            let mut c = call(method, uri);
+            c.peer = Some(SocketAddr::from(([127, 0, 0, 1], 4000)));
+            c.headers = vec![("host", "erp.local"), ("x-forwarded-for", "203.0.113.9")];
+            c
+        };
+
+        let (status, body) = from_proxy("GET", "/api/resource/ToDo?limit=5").send(&app).await?;
+        assert_eq!(status, StatusCode::IM_A_TEAPOT, "{body}");
+        assert_eq!(body["method"], json!("GET"));
+        assert_eq!(body["uri"], json!("/api/resource/ToDo?limit=5"));
+        assert_eq!(body["host"], json!("erp.local"), "Host menentukan site di Frappe");
+        assert_eq!(body["xff"], json!("203.0.113.9, 127.0.0.1"));
+
+        let (status, body) = from_proxy("POST", "/api/method/frappe.client.get_count")
+            .form("doctype=ToDo")
+            .send(&app)
+            .await?;
+        assert_eq!(
+            (status, &body["body"]),
+            (StatusCode::IM_A_TEAPOT, &json!("doctype=ToDo"))
+        );
+
+        let (status, body) = from_proxy("POST", "/api/resource/Quality%20Goal/G1?run_method=x")
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::IM_A_TEAPOT, "run_method belum diport: {body}");
+        let (status, body) = from_proxy("GET", "/app/quality-goal").send(&app).await?;
+        assert_eq!(
+            (status, &body["uri"]),
+            (StatusCode::IM_A_TEAPOT, &json!("/app/quality-goal"))
+        );
+
+        let (status, body) = call("GET", GOALS).send(&app).await?;
+        assert_eq!(
+            (status, body),
+            (StatusCode::OK, json!({"data": []})),
+            "DocType yang sudah diport"
+        );
+        let (status, body) = call("GET", "/api/method/frappe_http_test.echo?text=x")
+            .send(&app)
+            .await?;
+        assert_eq!((status, &body["message"]["text"]), (StatusCode::OK, &json!("x")));
+        TestResult::Ok(())
+    })
+}
+
+#[test]
+fn unreachable_python_gives_bad_gateway() -> TestResult {
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?;
+    let (app, _) = app_with(Some(&format!("http://{closed}")))?;
+    block_on(async {
+        let (status, body) = call("GET", "/api/resource/ToDo").send(&app).await?;
+        assert_eq!(
+            (status, body),
+            (StatusCode::BAD_GATEWAY, json!({"exc_type": "BadGatewayError"}))
+        );
         TestResult::Ok(())
     })
 }

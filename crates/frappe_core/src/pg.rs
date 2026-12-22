@@ -19,6 +19,7 @@ use postgres::error::SqlState;
 use postgres::types::ToSql;
 use postgres::{Client, NoTls};
 
+use crate::conf::DbConfig;
 use crate::schema::{Dialect, auth_table, create_table, series_table, singles_table};
 use crate::store::{Filters, Row, Store, single_text};
 use crate::{Error, Registry, Result};
@@ -120,6 +121,36 @@ impl PgStore {
     /// Sambungkan ke `url`, mis. `postgres://user:pass@localhost/erpnext`.
     pub fn connect(url: &str) -> Result<Self> {
         Ok(Self::new(Client::connect(url, NoTls).map_err(db)?))
+    }
+
+    /// Sambungkan ke database site seperti `PostgresDatabase.get_connection` Frappe: `search_path` ke `db_schema` dan
+    /// isolasi `REPEATABLE READ` untuk sesi ini. Hanya `db_type` `postgres`; tanpa TLS.
+    pub fn connect_site(site: &DbConfig) -> Result<Self> {
+        if site.db_type != "postgres" {
+            return Err(Error::Database(format!(
+                "db_type {} belum didukung; hanya postgres",
+                site.db_type
+            )));
+        }
+        let host = match site.socket.as_deref() {
+            Some(socket) if site.host.is_empty() => socket,
+            _ => site.host.as_str(),
+        };
+        let mut config = postgres::Config::new();
+        config
+            .host(host)
+            .port(site.port)
+            .user(&site.user)
+            .dbname(&site.name);
+        if let Some(password) = &site.password {
+            config.password(password);
+        }
+        let mut store = Self::new(config.connect(NoTls).map_err(db)?);
+        store.execute(&format!(
+            "set search_path to {}; set session characteristics as transaction isolation level repeatable read",
+            quote(&site.schema)
+        ))?;
+        Ok(store)
     }
 
     /// Bungkus koneksi yang sudah ada (mis. dari pool).

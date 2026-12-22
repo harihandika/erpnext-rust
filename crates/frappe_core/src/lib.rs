@@ -32,6 +32,7 @@ pub mod resource;
 pub mod scheduler;
 pub mod schema;
 pub mod single;
+pub mod site;
 pub mod store;
 pub mod users;
 pub mod validate;

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Server HTTP REST API kompatibel Frappe v1 (/api/resource) di atas frappe_core"
+description = "Server HTTP REST API kompatibel Frappe v1 (/api/resource, /api/method) di atas frappe_core"
 
 [lints]
 workspace = true
@@ -14,6 +14,7 @@ frappe-core = { path = "../frappe_core" }
 axum.workspace = true
 tokio.workspace = true
 form_urlencoded.workspace = true
+hyper-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

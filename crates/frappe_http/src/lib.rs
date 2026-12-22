@@ -9,9 +9,12 @@
 //! `_server_messages`), lihat [`error_response`].
 //!
 //! Hanya DocType dengan controller Rust ([`Registry::controller`]) dan fungsi yang didaftarkan
-//! ([`Registry::whitelist`]) yang dilayani. Belum: login dengan sesi (`sid`), `/api/v2`, `run_method`,
-//! `expand_links`, child table langsung, body `multipart/form-data`, log permintaan API, dan pool koneksi
-//! (FRM-03-001).
+//! ([`Registry::whitelist`]) yang dilayani. Sisanya mendapat 404, atau diteruskan ke server Python bila app dibuat
+//! dengan [`App::with_upstream`]. Setting site (zona waktu, angka) dibaca dari System Settings setiap permintaan
+//! ([`site::apply_system_settings`]). Belum: login dengan sesi (`sid`), `/api/v2`, `run_method`, `expand_links`,
+//! child table langsung, body `multipart/form-data`, log permintaan API, dan pool koneksi (FRM-03-001).
+
+mod proxy;
 
 use std::fmt;
 use std::hash::{BuildHasher, RandomState};
@@ -22,7 +25,7 @@ use std::time::SystemTime;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use frappe_core::conf::SiteConfig;
@@ -30,7 +33,8 @@ use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::permissions::GUEST;
 use frappe_core::resource::{self, ListArgs};
 use frappe_core::store::Filters;
-use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, method};
+use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, method, site};
+use proxy::Proxy;
 
 /// Batas ukuran body permintaan.
 const MAX_BODY: usize = 10 * 1024 * 1024;
@@ -45,6 +49,7 @@ struct Inner {
     registry: Registry,
     conf: SiteConfig,
     db: Box<dyn Database>,
+    proxy: Option<Proxy>,
 }
 
 /// State server: registri app, site config (untuk `encryption_key`), dan database.
@@ -64,11 +69,52 @@ impl App {
             registry,
             conf,
             db: Box::new(db),
+            proxy: None,
         }))
+    }
+
+    /// Seperti [`App::new`], tetapi DocType tanpa controller Rust, fungsi yang tidak didaftarkan, dan rute lain
+    /// diteruskan ke server Python di `upstream` (`http://host:port`).
+    pub fn with_upstream(
+        registry: Registry,
+        conf: SiteConfig,
+        db: impl Database,
+        upstream: &Uri,
+    ) -> Result<App> {
+        Ok(App(Arc::new(Inner {
+            registry,
+            conf,
+            db: Box::new(db),
+            proxy: Some(Proxy::new(upstream)?),
+        })))
+    }
+
+    /// Registri app.
+    pub fn registry(&self) -> &Registry {
+        &self.0.registry
+    }
+
+    /// Site config.
+    pub fn conf(&self) -> &SiteConfig {
+        &self.0.conf
+    }
+
+    /// Sumber koneksi database.
+    pub fn database(&self) -> &dyn Database {
+        &*self.0.db
+    }
+
+    /// Proxy ke Python bila DocType tidak dilayani Rust.
+    fn unported_doctype(&self, doctype: &str) -> Option<&Proxy> {
+        self.0
+            .proxy
+            .as_ref()
+            .filter(|_| self.0.registry.resource(doctype).is_none())
     }
 }
 
-/// Rute `/api/resource` dan `/api/method`, juga di bawah `/api/v1`. Rute lain mendapat 404 `DoesNotExistError`.
+/// Rute `/api/resource` dan `/api/method`, juga di bawah `/api/v1`. Rute lain (termasuk `run_method` lewat
+/// `POST /api/resource/<doctype>/<name>`) mendapat 404 `DoesNotExistError` atau diteruskan ke Python.
 pub fn router(app: App) -> Router {
     let mut router = Router::new();
     for prefix in ["/api", "/api/v1"] {
@@ -80,16 +126,29 @@ pub fn router(app: App) -> Router {
             )
             .route(
                 &format!("{prefix}/resource/{{doctype}}/{{*name}}"),
-                get(read_doc).put(update_doc).delete(delete_doc),
+                get(read_doc).put(update_doc).delete(delete_doc).post(fallback),
             );
     }
-    router.fallback(not_found).with_state(app)
+    router.fallback(fallback).with_state(app)
 }
 
 /// Menjalankan server di `listener`. Alamat peer dipakai untuk IP klien ([`auth::client_ip`]).
 pub async fn serve(listener: tokio::net::TcpListener, app: App) -> std::io::Result<()> {
     let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, service).await
+}
+
+/// Seperti [`serve`], tetapi berhenti menerima koneksi saat `signal` selesai, lalu menunggu permintaan yang sedang
+/// berjalan.
+pub async fn serve_with_shutdown(
+    listener: tokio::net::TcpListener,
+    app: App,
+    signal: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
+        .with_graceful_shutdown(signal)
+        .await
 }
 
 /// Bagian permintaan yang dipakai operasi: metode HTTP, header auth, IP klien, `frappe.form_dict`, dan body.
@@ -206,7 +265,9 @@ where
 {
     let req = read_request(request).await?;
     let task = tokio::task::spawn_blocking(move || {
-        let Inner { registry, conf, db } = &*app.0;
+        let Inner {
+            registry, conf, db, ..
+        } = &*app.0;
         let mut store = db.connect()?;
         let user = auth::validate_auth(
             &mut Ctx::new(&mut *store, registry, GUEST),
@@ -215,7 +276,9 @@ where
             req.client_ip.as_deref(),
         )?;
         let commit = matches!(req.method.as_str(), "POST" | "PUT" | "DELETE" | "PATCH");
-        Ctx::new(&mut *store, registry, user).transaction_with(commit, |ctx| op(ctx, &req))
+        let mut ctx = Ctx::new(&mut *store, registry, user);
+        site::apply_system_settings(&mut ctx)?;
+        ctx.transaction_with(commit, |ctx| op(ctx, &req))
     });
     task.await
         .map_err(|e| Error::Database(format!("request task failed: {e}")))?
@@ -262,14 +325,26 @@ pub fn error_response(err: &Error) -> Response {
     json_response(status, &body)
 }
 
-async fn not_found() -> Response {
-    json_response(StatusCode::NOT_FOUND, &json!({ "exc_type": "DoesNotExistError" }))
+/// Rute yang tidak dilayani Rust: diteruskan ke Python bila ada upstream, selain itu 404.
+async fn fallback(State(app): State<App>, request: Request) -> Response {
+    match &app.0.proxy {
+        Some(proxy) => proxy.forward(request).await,
+        None => json_response(StatusCode::NOT_FOUND, &json!({ "exc_type": "DoesNotExistError" })),
+    }
 }
 
 /// `/api/method/<path>` (`handle_rpc_call`, `execute_cmd`): bagian setelah `/` pertama diabaikan. Hasil
 /// `{"message": ...}`, atau `{}` bila fungsi tidak mengembalikan nilai.
 async fn call_method(State(app): State<App>, Path(path): Path<String>, request: Request) -> Response {
     let path = path.split('/').next().unwrap_or_default().to_string();
+    if let Some(proxy) = app
+        .0
+        .proxy
+        .as_ref()
+        .filter(|_| app.0.registry.method(&path).is_none())
+    {
+        return proxy.forward(request).await;
+    }
     let result = run(app, request, move |ctx, req| {
         method::execute(ctx, &path, &req.method, req.form.clone())
     });
@@ -282,6 +357,9 @@ async fn call_method(State(app): State<App>, Path(path): Path<String>, request: 
 
 /// `GET /api/resource/<doctype>` (`document_list`).
 async fn list_docs(State(app): State<App>, Path(doctype): Path<String>, request: Request) -> Response {
+    if let Some(proxy) = app.unported_doctype(&doctype) {
+        return proxy.forward(request).await;
+    }
     let result = run(app, request, move |ctx, req| {
         let args = ListArgs::from_form(&doctype, &req.form)?;
         Ok(Value::Array(resource::list_docs(ctx, &doctype, &args)?))
@@ -291,6 +369,9 @@ async fn list_docs(State(app): State<App>, Path(doctype): Path<String>, request:
 
 /// `POST /api/resource/<doctype>` (`create_doc`).
 async fn create_doc(State(app): State<App>, Path(doctype): Path<String>, request: Request) -> Response {
+    if let Some(proxy) = app.unported_doctype(&doctype) {
+        return proxy.forward(request).await;
+    }
     let result = run(app, request, move |ctx, req| {
         Ok(Value::Object(resource::create_doc(
             ctx,
@@ -307,6 +388,9 @@ async fn read_doc(
     Path((doctype, name)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    if let Some(proxy) = app.unported_doctype(&doctype) {
+        return proxy.forward(request).await;
+    }
     let result = run(app, request, move |ctx, _| {
         Ok(Value::Object(resource::read_doc(ctx, &doctype, &name)?))
     });
@@ -319,6 +403,9 @@ async fn update_doc(
     Path((doctype, name)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    if let Some(proxy) = app.unported_doctype(&doctype) {
+        return proxy.forward(request).await;
+    }
     let result = run(app, request, move |ctx, req| {
         Ok(Value::Object(resource::update_doc(
             ctx,
@@ -336,6 +423,9 @@ async fn delete_doc(
     Path((doctype, name)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    if let Some(proxy) = app.unported_doctype(&doctype) {
+        return proxy.forward(request).await;
+    }
     let result = run(app, request, move |ctx, _| {
         resource::delete_doc(ctx, &doctype, &name)?;
         Ok(Value::from("ok"))

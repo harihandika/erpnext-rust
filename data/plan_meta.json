@@ -451,6 +451,16 @@
     "frappe_core"
    ],
    "fase": 5
+  },
+  {
+   "name": "erpnext_server",
+   "layer": 3,
+   "deps": [
+    "frappe_core",
+    "frappe_http",
+    "erp_quality"
+   ],
+   "fase": 0
   }
  ],
  "doctype_crate": {

@@ -16,15 +16,16 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 use frappe_meta::chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use frappe_meta::serde_json::{Value, json};
 
 use crate::conf::{SiteConfig, truthy};
 use crate::permissions::ADMINISTRATOR;
-use crate::store::{Row, set_value};
+use crate::store::{Row, Store, set_value};
 use crate::users::insert_raw;
-use crate::{Ctx, Error, Result, defaults, single};
+use crate::{Ctx, Error, Registry, Result, defaults, single};
 
 const JOB_TYPE: &str = "Scheduled Job Type";
 const JOB_LOG: &str = "Scheduled Job Log";
@@ -547,6 +548,63 @@ pub fn sleep_duration(tick_secs: u64, now: NaiveDateTime) -> std::time::Duration
     (next - now).to_std().unwrap_or_default()
 }
 
+/// `get_scheduler_tick`: `scheduler_tick_interval` (detik) dari site config, bawaan 240.
+pub fn tick_secs(conf: &SiteConfig) -> u64 {
+    u64::try_from(conf.int("scheduler_tick_interval"))
+        .ok()
+        .filter(|s| *s > 0)
+        .unwrap_or(240)
+}
+
+/// Satu tick dengan koneksi baru dari `connect`: setting site dibaca dari System Settings
+/// ([`crate::site::apply_system_settings`]), lalu [`tick`].
+pub fn tick_site(
+    registry: &Registry,
+    settings: &SchedulerSettings,
+    connect: &dyn Fn() -> Result<Box<dyn Store>>,
+    forwarder: Option<&mut dyn Forwarder>,
+) -> Result<Vec<JobRun>> {
+    let mut store = connect()?;
+    let mut ctx = Ctx::new(&mut *store, registry, ADMINISTRATOR);
+    crate::site::apply_system_settings(&mut ctx)?;
+    tick(&mut ctx, settings, forwarder)
+}
+
+/// `start_scheduler` untuk satu site: [`sync_jobs`] sekali, lalu berulang tidur [`sleep_duration`] dan
+/// [`tick_site`] sampai `stop` menerima pesan atau pengirimnya di-drop. Error satu tick dicatat, loop tetap jalan.
+pub fn run_loop<F: Forwarder>(
+    registry: &Registry,
+    settings: &SchedulerSettings,
+    connect: &dyn Fn() -> Result<Box<dyn Store>>,
+    mut forwarder: Option<F>,
+    stop: &Receiver<()>,
+) {
+    let tick_secs = tick_secs(&settings.conf);
+    let synced = connect().and_then(|mut store| {
+        let mut ctx = Ctx::new(&mut *store, registry, ADMINISTRATOR);
+        ctx.transaction(sync_jobs)
+    });
+    if let Err(e) = synced {
+        tracing::error!(site = %settings.site, error = %e, "sync_jobs gagal");
+    }
+    tracing::info!(site = %settings.site, tick_secs, "scheduler berjalan");
+    loop {
+        let wait = sleep_duration(tick_secs, crate::context::system_now());
+        if !matches!(stop.recv_timeout(wait), Err(RecvTimeoutError::Timeout)) {
+            tracing::info!(site = %settings.site, "scheduler berhenti");
+            return;
+        }
+        let forwarder = forwarder.as_mut().map(|f| f as &mut dyn Forwarder);
+        match tick_site(registry, settings, connect, forwarder) {
+            Ok(runs) => {
+                let forwarded = runs.iter().filter(|r| r.outcome == Outcome::Forwarded).count();
+                tracing::debug!(site = %settings.site, jobs = runs.len(), forwarded, "tick scheduler");
+            }
+            Err(e) => tracing::error!(site = %settings.site, error = %e, "tick scheduler gagal"),
+        }
+    }
+}
+
 /// Ekspresi cron 5 field (menit jam tanggal bulan hari) dengan semantik `croniter`: `*`, `a`, `a-b`, `*/n`, `a/n`,
 /// `a-b/n`, daftar `a,b`, nama bulan/hari (`jan`, `mon`), makro `@daily` dst. Hari 0 dan 7 = Minggu. Bila tanggal
 /// dan hari sama-sama dibatasi, cukup salah satu yang cocok.
@@ -680,6 +738,22 @@ fn field(spec: &str, min: u32, max: u32, names: &[&str]) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loop_stops_when_sender_is_dropped() {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        drop(tx);
+        let connect = || -> Result<Box<dyn Store>> { Err(Error::Database("tidak ada database".into())) };
+        let settings = SchedulerSettings::new("erp.local");
+        run_loop::<BenchForwarder>(&Registry::default(), &settings, &connect, None, &rx);
+        let conf = |v: i64| SiteConfig {
+            values: json!({"scheduler_tick_interval": v})
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        };
+        assert_eq!((tick_secs(&conf(60)), tick_secs(&conf(0))), (60, 240));
+    }
 
     fn at(s: &str) -> NaiveDateTime {
         parse_datetime(s).unwrap_or_default()

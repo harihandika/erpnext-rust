@@ -30,6 +30,7 @@ members = [
     "crates/erp_bulk_transaction",
     "crates/erp_portal",
     "crates/erp_utilities",
+    "crates/erpnext_server",
 ]
 
 [workspace.package]
@@ -65,3 +66,5 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 tokio = { version = "1", features = ["rt", "net"] }
 tower = { version = "0.5", default-features = false, features = ["util"] }
 form_urlencoded = "1"
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+chrono-tz = "0.10"
