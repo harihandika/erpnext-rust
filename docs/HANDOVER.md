@@ -10,7 +10,7 @@ Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](
 
 ## Yang sudah jadi (terverifikasi)
 
-Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `0759065` (22 Des 2026) lulus: **131 tes, 0 gagal** di memori dan di PostgreSQL.
+Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `ef34333` (22 Des 2026) lulus: **135 tes, 0 gagal** di memori dan di PostgreSQL.
 
 **Bench ERPNext sungguhan** ([bench.yml](../.github/workflows/bench.yml), jalan saat file workflow atau `tools/bench/` berubah, atau manual dengan `gh workflow run bench.yml --repo harihandika/erpnext-rust`, sekitar 25 menit). Workflow ini membuat bench sekali pakai seperti CI ERPNext: `pilot`, Frappe `develop`, ERPNext `d3b730007`, dan site PostgreSQL dari `new-site` dengan password scram. Gunicorn dan worker Python ikut jalan. Lalu `erpnext-server` diuji dengan [smoke.py](../tools/bench/smoke.py) dan [prepare.py](../tools/bench/prepare.py). Run `51081233614` (commit `0759065`, dengan pool koneksi) lulus semua 34 pemeriksaan:
   - Penerusan ke Python berjalan: token API, body POST, error, dan desk.
@@ -45,7 +45,7 @@ Isi `frappe_core`:
 | `validate` | mandatory, Link/Dynamic Link, Select, fetch_from, non_negative, panjang, allow_on_submit | `base_document.py` |
 | `num` | `rounded` (3 metode), `flt`, `cint`, presisi field | `frappe/utils/data.py` |
 | `resource` | CRUD generik per DocType yang controllernya didaftarkan (`Registry::controller`): `read_doc`, `create_doc`, `update_doc`, `delete_doc`, `list_docs` + `ListArgs::from_form` (fields, filter `=`, order_by, limit, as_dict); hasil disaring `permlevel` | `frappe/api/v1.py`, `frappe/client.py` |
-| `schema` | `create_table(dt, Dialect)`, `series_table`, `singles_table`, `auth_table` untuk MariaDB dan PostgreSQL | `frappe/database/{mariadb,postgres}/schema.py` |
+| `schema` | `create_table(dt, Dialect)`, `series_table`, `singles_table`, `auth_table` untuk MariaDB dan PostgreSQL; `alter_table` (Postgres): kolom baru, tipe dengan `USING`, default, index, unique; dijalankan `PgStore::sync_table`/`sync_registry` | `frappe/database/{mariadb,postgres}/schema.py`, `frappe/database/schema.py` (`DBTable.sync`) |
 
 Crate `frappe_http` (axum 0.8): `router` untuk `/api/resource` (hasil `{"data": ...}`, delete 202 `"ok"`) dan `/api/method/<path>` (hasil `{"message": ...}`, `{}` bila kosong), keduanya juga di bawah `/api/v1`, `make_form_dict` (body JSON, atau query lalu form), `serve`, `error_response` dengan format Frappe v1 (`exc_type`, `_server_messages`; error 5xx tanpa pesan internal), trait `Database` (satu store per permintaan), `SharedStore` (satu store bergantian untuk tes dan pengembangan), `serve_with_shutdown`, dan `App::with_upstream` (DocType tanpa controller Rust, fungsi yang tidak didaftarkan, `run_method`, dan rute lain diteruskan ke gunicorn Python dengan `Host` asli dan `X-Forwarded-For`; 502 bila Python tidak bisa dihubungi). Setiap permintaan: `spawn_blocking`, `validate_auth`, setting site dari System Settings, lalu satu transaksi yang disimpan hanya untuk POST/PUT/DELETE (GET dibatalkan, seperti `sync_database`).
 
@@ -93,6 +93,7 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
     - Koneksi yang menganggur lebih dari 5 menit atau putus dibuang.
     - Bila pool penuh, permintaan menunggu sampai 30 detik, lalu gagal dengan error database.
     - Koneksi Python (gunicorn, worker) tetap terpisah, jadi `max_connections` PostgreSQL harus cukup untuk keduanya.
+  - Sinkron skema (`sync_table`) tidak dijalankan otomatis oleh `erpnext-server`: di database bersama skema milik `bench migrate` (ADR-001). Belum: perubahan nullability, primary key UUID, cek varchar yang mengecil, versi MariaDB.
   - Hanya PostgreSQL tanpa TLS. MariaDB `Store` belum ada; `db_type` lain ditolak saat start.
   - Satu site per proses; multi-tenant berdasarkan header `Host` belum ada. Websocket (`socket.io`) tetap diarahkan nginx ke Node, tidak lewat proxy Rust.
   - Zona waktu: Rust menulis waktu dalam `time_zone` System Settings (bawaan `Asia/Kolkata` seperti Frappe), dihitung per permintaan dengan DST.
@@ -147,6 +148,5 @@ Aturan:
 
 1. Sisa FRM-03-001: `Store` MariaDB bila dibutuhkan (ERPNext bawaan memakai MariaDB).
 2. Uji `erpnext-server` di salinan database produksi ERPNext (data dan custom field), dengan nginx `/api` diarahkan ke Rust. Ini butuh pemilik (site dan password database).
-3. FRM-03-002: sinkron kolom (ALTER) ke tabel yang sudah ada.
-4. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
-5. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru. Ini menentukan FRM-06-004 dan login dengan sesi.
+3. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
+4. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru. Ini menentukan FRM-06-004 dan login dengan sesi.

@@ -177,7 +177,7 @@
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::schema: DDL MariaDB dan PostgreSQL sama dengan frappe/database/{mariadb,postgres}/schema.py (tipe kolom, kolom standar/anak, index, nama index Postgres). DDL Postgres terbukti jalan di PostgreSQL 18.7 lewat PgStore::temp_schema. Belum: sinkron kolom (ALTER) ke tabel yang sudah ada."
+  "status_catatan": "frappe_core::schema: DDL MariaDB dan PostgreSQL sama dengan frappe/database/{mariadb,postgres}/schema.py (tipe kolom, kolom standar/anak, index, nama index Postgres). DDL Postgres terbukti jalan di PostgreSQL 18.7 lewat PgStore::temp_schema. 22 Des 2026: schema::alter_table (port PostgresTable.alter: kolom baru, tipe dengan USING, NOT NULL/default, index, unique tambah/lepas, index modified) + PgStore::table_columns_description/sync_table/sync_registry; tes unit dan PostgreSQL (create tidak perlu alter, sinkron idempoten), CI ef34333 135 tes. Belum: nullability, UUID, MariaDB."
  },
  {
   "id": "FRM-03-003",
