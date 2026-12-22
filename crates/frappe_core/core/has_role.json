@@ -1,0 +1,17 @@
+{
+ "doctype": "DocType",
+ "name": "Has Role",
+ "module": "Core",
+ "autoname": "hash",
+ "istable": 1,
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "role",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Role",
+   "options": "Role"
+  }
+ ]
+}

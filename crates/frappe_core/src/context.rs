@@ -1,0 +1,233 @@
+//! Konteks satu operasi ([`Ctx`]) dan registri app ([`Registry`]).
+
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use frappe_meta::DocType;
+use frappe_meta::chrono::{DateTime, Duration, NaiveDateTime};
+
+use crate::num::NumberSettings;
+use crate::permissions::{DocHook, PermissionSettings, QueryHook};
+use crate::scheduler::{Frequency, Job, ScheduledJob};
+use crate::store::{Row, Store};
+use crate::{Error, Result};
+
+/// Parser variabel naming series dari app (hook `naming_series_variables`), mis. `FY` atau `ABBR` di ERPNext.
+pub type NamingVar = fn(&mut Ctx<'_>, &Row, &str) -> Result<String>;
+
+/// Registri app: metadata DocType dan hook yang didaftarkan modul. Dibangun sekali saat startup.
+#[derive(Debug, Default)]
+pub struct Registry {
+    doctypes: HashMap<String, DocType>,
+    naming_vars: HashMap<String, NamingVar>,
+    doc_hooks: HashMap<String, Vec<DocHook>>,
+    query_hooks: HashMap<String, Vec<QueryHook>>,
+    jobs: Vec<ScheduledJob>,
+}
+
+impl Registry {
+    /// Mendaftarkan DocType dari teks JSON (mis. `erp_quality::DOCTYPE_JSON`).
+    pub fn load_json(&mut self, json: &[&str]) -> Result<&mut Self> {
+        for text in json {
+            self.add(DocType::from_json(text)?);
+        }
+        Ok(self)
+    }
+
+    /// Mendaftarkan atau mengganti satu DocType.
+    pub fn add(&mut self, dt: DocType) -> &mut Self {
+        self.doctypes.insert(dt.name.clone(), dt);
+        self
+    }
+
+    /// Metadata DocType; [`Error::NotFound`] bila belum didaftarkan.
+    pub fn get(&self, doctype: &str) -> Result<&DocType> {
+        self.doctypes
+            .get(doctype)
+            .ok_or_else(|| Error::not_found("DocType", doctype))
+    }
+
+    /// DocType sudah didaftarkan.
+    pub fn has(&self, doctype: &str) -> bool {
+        self.doctypes.contains_key(doctype)
+    }
+
+    /// Semua DocType terdaftar (urutan tidak tetap).
+    pub fn doctypes(&self) -> impl Iterator<Item = &DocType> {
+        self.doctypes.values()
+    }
+
+    /// Mendaftarkan parser variabel naming series, mis. `registry.naming_var("FY", fiscal_year)`.
+    pub fn naming_var(&mut self, variable: &str, parser: NamingVar) -> &mut Self {
+        self.naming_vars.insert(variable.to_string(), parser);
+        self
+    }
+
+    pub(crate) fn naming_var_for(&self, variable: &str) -> Option<NamingVar> {
+        self.naming_vars.get(variable).copied()
+    }
+
+    /// Hook `has_permission` untuk `doctype` (`"*"` = semua DocType). Hook hanya bisa menolak.
+    pub fn has_permission_hook(&mut self, doctype: &str, hook: DocHook) -> &mut Self {
+        self.doc_hooks.entry(doctype.to_string()).or_default().push(hook);
+        self
+    }
+
+    /// Hook `permission_query_conditions` untuk `doctype` (`"*"` = semua DocType): baris mana yang tampil di list.
+    pub fn permission_query_hook(&mut self, doctype: &str, hook: QueryHook) -> &mut Self {
+        self.query_hooks
+            .entry(doctype.to_string())
+            .or_default()
+            .push(hook);
+        self
+    }
+
+    /// Job terjadwal (`scheduler_events`). `method` = nama method Python yang digantikan, agar baris
+    /// `Scheduled Job Type`-nya sama dengan Frappe. Mendaftarkan method yang sama lagi mengganti yang lama.
+    pub fn scheduler_event(&mut self, frequency: Frequency, method: &str, job: Job) -> &mut Self {
+        self.jobs.retain(|j| j.method != method);
+        self.jobs.push(ScheduledJob {
+            method: method.to_string(),
+            frequency,
+            job,
+        });
+        self
+    }
+
+    /// Job terjadwal yang terdaftar.
+    pub fn scheduled_jobs(&self) -> &[ScheduledJob] {
+        &self.jobs
+    }
+
+    pub(crate) fn doc_hooks_for(&self, doctype: &str) -> Vec<DocHook> {
+        hooks_for(&self.doc_hooks, doctype)
+    }
+
+    pub(crate) fn query_hooks_for(&self, doctype: &str) -> Vec<QueryHook> {
+        hooks_for(&self.query_hooks, doctype)
+    }
+}
+
+fn hooks_for<H: Copy>(hooks: &HashMap<String, Vec<H>>, doctype: &str) -> Vec<H> {
+    [doctype, "*"]
+        .iter()
+        .filter_map(|k| hooks.get(*k))
+        .flatten()
+        .copied()
+        .collect()
+}
+
+/// Waktu sistem dalam UTC.
+pub fn system_now() -> NaiveDateTime {
+    let d = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let secs = i64::try_from(d.as_secs()).unwrap_or(i64::MAX);
+    DateTime::from_timestamp(secs, d.subsec_nanos())
+        .map(|t| t.naive_utc())
+        .unwrap_or_default()
+}
+
+/// Konteks satu operasi: database, metadata, pengguna, dan setting. Setara `frappe.local` di Python,
+/// tetapi diteruskan secara eksplisit.
+pub struct Ctx<'a> {
+    /// Penyimpanan (database).
+    pub store: &'a mut dyn Store,
+    /// Metadata dan hook app.
+    pub registry: &'a Registry,
+    /// Pengguna sesi (`frappe.session.user`).
+    pub user: String,
+    /// Setting angka sistem.
+    pub numbers: NumberSettings,
+    /// Sumber waktu UTC; ganti di tes agar hasil deterministik.
+    pub clock: fn() -> NaiveDateTime,
+    /// Selisih zona waktu site dari UTC dalam detik (`System Settings.time_zone`); Asia/Jakarta = 25200.
+    pub utc_offset_secs: i64,
+    /// Flag `doc.flags.ignore_*` yang berlaku untuk operasi ini.
+    pub flags: Flags,
+    /// Setting permission dari `System Settings`.
+    pub permission: PermissionSettings,
+    /// Versi database dokumen yang sedang disimpan, per `(doctype, name)` (`_doc_before_save`).
+    pub(crate) before_save: HashMap<(String, String), Row>,
+    depth: u32,
+}
+
+/// Flag untuk melewati validasi tertentu, seperti `doc.flags` di Frappe (dipakai data import dan tes).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Flags {
+    /// `ignore_links`: Link tidak dicek.
+    pub ignore_links: bool,
+    /// `ignore_mandatory`: field wajib tidak dicek.
+    pub ignore_mandatory: bool,
+    /// `ignore_validate`: hook `validate`/`before_*` controller tidak dijalankan.
+    pub ignore_validate: bool,
+    /// `ignore_permissions`: permission pengguna tidak dicek. Berlaku juga untuk simpan bertingkat di hook.
+    pub ignore_permissions: bool,
+}
+
+impl std::fmt::Debug for Ctx<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ctx")
+            .field("user", &self.user)
+            .field("depth", &self.depth)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Ctx<'a> {
+    /// Konteks baru untuk `user`.
+    pub fn new(store: &'a mut dyn Store, registry: &'a Registry, user: impl Into<String>) -> Self {
+        Ctx {
+            store,
+            registry,
+            user: user.into(),
+            numbers: NumberSettings::default(),
+            clock: system_now,
+            utc_offset_secs: 0,
+            flags: Flags::default(),
+            permission: PermissionSettings::default(),
+            before_save: HashMap::new(),
+            depth: 0,
+        }
+    }
+
+    /// Waktu sekarang di zona waktu site (`frappe.utils.now_datetime()`).
+    pub fn now(&self) -> NaiveDateTime {
+        (self.clock)() + Duration::seconds(self.utc_offset_secs)
+    }
+
+    /// Metadata DocType.
+    pub fn doctype(&self, doctype: &str) -> Result<&'a DocType> {
+        self.registry.get(doctype)
+    }
+
+    /// Menjalankan `f` dengan flag yang diubah `set`, lalu memulihkan flag semula, mis. setara
+    /// `doc.insert(ignore_permissions=True)`: `ctx.with_flags(|f| f.ignore_permissions = true, |ctx| insert(ctx, &mut d))`.
+    pub fn with_flags<R>(
+        &mut self,
+        set: impl FnOnce(&mut Flags),
+        f: impl FnOnce(&mut Self) -> Result<R>,
+    ) -> Result<R> {
+        let saved = self.flags;
+        set(&mut self.flags);
+        let out = f(self);
+        self.flags = saved;
+        out
+    }
+
+    /// Menjalankan `f` dalam satu transaksi. Panggilan bertingkat memakai transaksi terluar, sehingga error
+    /// di hook mana pun membatalkan seluruh operasi.
+    pub fn transaction<R>(&mut self, f: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
+        if self.depth == 0 {
+            self.store.begin()?;
+        }
+        self.depth += 1;
+        let out = f(self);
+        self.depth -= 1;
+        if self.depth == 0 {
+            match &out {
+                Ok(_) => self.store.commit()?,
+                Err(_) => self.store.rollback()?,
+            }
+        }
+        out
+    }
+}

@@ -1,0 +1,481 @@
+# M02. Accounts
+
+Analisis modul: [../modules/02-accounts.md](../modules/02-accounts.md).  
+Crate: `erp_setup` (fase 1), `erp_accounts_core` (fase 1), `erp_party` (fase 2), `erp_stock` (fase 3), `erp_accounts` (fase 3), `erp_assets` (fase 4), `erp_regional` (fase 5), `erp_maintenance` (fase 5).  
+Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_transactions`.
+
+**Jumlah tugas:** 380  
+**Selesai:** 0 tugas, 0 dari 1250 poin  
+**Total poin relatif:** 1250  
+**Sebaran ukuran:** S 202, M 116, L 45, XL 17
+
+| Paket | Nama | Tugas | Poin |
+|---|---|---|---|
+| ACC-01 | Model dan skema | 6 | 32 |
+| ACC-02 | Master data | 48 | 181 |
+| ACC-03 | Settings | 12 | 64 |
+| ACC-04 | Logika inti (engine) | 47 | 197 |
+| ACC-05 | Dokumen transaksi | 31 | 247 |
+| ACC-06 | Pemetaan antar dokumen | 9 | 9 |
+| ACC-07 | Laporan | 57 | 235 |
+| ACC-08 | Job terjadwal dan event | 11 | 11 |
+| ACC-09 | Endpoint API | 67 | 85 |
+| ACC-10 | UI (bergantung keputusan frontend) | 91 | 181 |
+| ACC-11 | Uji integrasi dan penerimaan modul | 1 | 8 |
+
+## ACC-01 Model dan skema
+
+**Kriteria selesai:** Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-01-001 | - | Model 98 DocType (45 child table) untuk `erp_accounts_core` | L | 1 | `erp_accounts_core` | FRM-02-002, FRM-03-002 | 1225 field |
+| ACC-01-002 | - | Model 1 DocType (1 child table) untuk `erp_setup` | S | 1 | `erp_setup` | FRM-02-002, FRM-03-002 | 4 field |
+| ACC-01-003 | - | Model 2 DocType (2 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | 4 field |
+| ACC-01-004 | - | Model 85 DocType (47 child table) untuk `erp_accounts` | XL | 3 | `erp_accounts` | FRM-02-002, FRM-03-002 | 2176 field |
+| ACC-01-005 | - | Model 3 DocType (3 child table) untuk `erp_stock` | S | 3 | `erp_stock` | FRM-02-002, FRM-03-002 | 39 field |
+| ACC-01-006 | - | Model 1 DocType (1 child table) untuk `erp_regional` | S | 5 | `erp_regional` | FRM-02-002, FRM-03-002 | 1 field |
+
+## ACC-02 Master data
+
+**Kriteria selesai:** Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-02-001 | - | Master (pohon): Account | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, FRM-03-005 | 872 baris controller, 783 baris tes |
+| ACC-02-002 | - | Master: Account Category | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 96 baris controller, 4 baris tes |
+| ACC-02-003 | - | Master: Accounting Dimension | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 486 baris controller, 257 baris tes; child: Accounting Dimension Detail |
+| ACC-02-004 | - | Master: Accounting Dimension Filter | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 151 baris controller, 202 baris tes; child: Allowed Dimension, Applicable On Account |
+| ACC-02-005 | - | Master: Accounting Period | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 153 baris controller, 110 baris tes; child: Closed Document |
+| ACC-02-006 | - | Master: Bank | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 37 baris controller, 8 baris tes; child: Bank Transaction Mapping |
+| ACC-02-007 | - | Master: Bank Account | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 237 baris controller, 42 baris tes |
+| ACC-02-008 | - | Master: Bank Account Balance | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 42 baris controller, 33 baris tes |
+| ACC-02-009 | - | Master: Bank Account Subtype | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 20 baris controller, 8 baris tes |
+| ACC-02-010 | - | Master: Bank Account Type | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 21 baris controller, 9 baris tes |
+| ACC-02-011 | - | Master: Bank Statement Import | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 466 baris controller, 412 baris tes |
+| ACC-02-012 | - | Master: Bank Statement Import Log | XL | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 1413 baris controller, 949 baris tes; child: Bank Statement Import Log Column Map |
+| ACC-02-013 | - | Master: Bank Transaction Rule | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 324 baris controller, 312 baris tes; child: Bank Transaction Rule Accounts, Bank Transaction Rule Description Conditions |
+| ACC-02-014 | - | Master: Bisect Nodes | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 29 baris controller, 11 baris tes |
+| ACC-02-015 | - | Master: Cheque Print Template | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 282 baris controller, 191 baris tes |
+| ACC-02-016 | - | Master (pohon): Cost Center | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, FRM-03-005 | 161 baris controller, 144 baris tes |
+| ACC-02-017 | - | Master: Coupon Code | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 69 baris controller, 652 baris tes |
+| ACC-02-018 | - | Master: Dunning Type | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 167 baris controller, 252 baris tes; child: Dunning Letter Text |
+| ACC-02-019 | - | Master: Finance Book | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 20 baris controller, 34 baris tes |
+| ACC-02-020 | - | Master: Financial Report Template | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 201 baris controller, 3236 baris tes; child: Financial Report Row |
+| ACC-02-021 | - | Master: Fiscal Year | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 155 baris controller, 135 baris tes; child: Fiscal Year Company |
+| ACC-02-022 | - | Master: Item Tax Template | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 83 baris controller, 417 baris tes; child: Item Tax Template Detail |
+| ACC-02-023 | - | Master: Journal Entry Template | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 87 baris controller, 45 baris tes; child: Journal Entry Template Account |
+| ACC-02-024 | - | Master: Ledger Health | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 77 baris controller, 207 baris tes |
+| ACC-02-025 | - | Master: Ledger Merge | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 105 baris controller, 115 baris tes; child: Ledger Merge Accounts |
+| ACC-02-026 | - | Master: Loyalty Point Entry | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 70 baris controller, 72 baris tes |
+| ACC-02-027 | - | Master: Loyalty Program | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 249 baris controller, 377 baris tes; child: Loyalty Program Collection |
+| ACC-02-028 | - | Master: Mode of Payment | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 88 baris controller, 191 baris tes; child: Mode of Payment Account |
+| ACC-02-029 | - | Master: Monthly Distribution | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 84 baris controller, 67 baris tes; child: Monthly Distribution Percentage |
+| ACC-02-030 | - | Master: POS Profile | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 358 baris controller, 201 baris tes; child: POS Customer Group, POS Item Group, POS Payment Method, POS Profile User |
+| ACC-02-031 | - | Master: Party Link | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 79 baris controller, 67 baris tes |
+| ACC-02-032 | - | Master: Payment Term | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 38 baris controller, 8 baris tes |
+| ACC-02-033 | - | Master: Payment Terms Template | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 55 baris controller, 189 baris tes; child: Payment Terms Template Detail |
+| ACC-02-034 | - | Master: Pricing Rule | XL | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 1031 baris controller, 2775 baris tes; child: Pricing Rule Brand, Pricing Rule Item Code, Pricing Rule Item Group |
+| ACC-02-035 | - | Master: Process Payment Reconciliation Log | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 31 baris controller, 11 baris tes; child: Process Payment Reconciliation Log Allocations |
+| ACC-02-036 | - | Master: Process Statement Of Accounts | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 618 baris controller, 378 baris tes; child: PSOA Cost Center, PSOA Project, Process Statement Of Accounts CC, Process Statement Of Accounts Customer |
+| ACC-02-037 | - | Master: Promotional Scheme | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 516 baris controller, 414 baris tes; child: Campaign Item, Customer Group Item, Customer Item, Pricing Rule Brand, Pricing Rule Item Code, Pricing Rule Item ... |
+| ACC-02-038 | - | Master: Purchase Taxes and Charges Template | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 42 baris controller, 115 baris tes; child: Purchase Taxes and Charges |
+| ACC-02-039 | - | Master: Sales Taxes and Charges Template | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 104 baris controller, 97 baris tes; child: Sales Taxes and Charges |
+| ACC-02-040 | - | Master: Share Type | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 21 baris controller, 8 baris tes |
+| ACC-02-041 | - | Master: Shareholder | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 85 baris controller, 8 baris tes; child: Share Balance |
+| ACC-02-042 | - | Master: Shipping Rule | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 296 baris controller, 248 baris tes; child: Shipping Rule Condition, Shipping Rule Country |
+| ACC-02-043 | - | Master: Subscription | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 1067 baris controller, 1276 baris tes; child: Subscription Plan Detail |
+| ACC-02-044 | - | Master: Subscription Plan | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 104 baris controller, 142 baris tes |
+| ACC-02-045 | - | Master: Tax Category | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 21 baris controller, 8 baris tes |
+| ACC-02-046 | - | Master: Tax Rule | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 271 baris controller, 551 baris tes |
+| ACC-02-047 | - | Master: Tax Withholding Category | XL | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 255 baris controller, 4631 baris tes; child: Tax Withholding Account, Tax Withholding Rate |
+| ACC-02-048 | - | Master: Tax Withholding Group | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 20 baris controller, 13 baris tes |
+
+## ACC-03 Settings
+
+**Kriteria selesai:** Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-03-001 | - | Settings: Accounts Settings | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 279 baris controller, 113 baris tes; child: Repost Allowed Types |
+| ACC-03-002 | - | Settings: Bank Clearance | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 456 baris controller, 204 baris tes; child: Bank Clearance Detail |
+| ACC-03-003 | - | Settings: Bank Reconciliation Tool | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 1774 baris controller, 1001 baris tes |
+| ACC-03-004 | - | Settings: Bisect Accounting Statements | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 227 baris controller, 64 baris tes |
+| ACC-03-005 | - | Settings: Chart of Accounts Importer | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 550 baris controller, 112 baris tes |
+| ACC-03-006 | - | Settings: Currency Exchange Settings | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 207 baris controller, 183 baris tes; child: Currency Exchange Settings Details, Currency Exchange Settings Result |
+| ACC-03-007 | - | Settings: Ledger Health Monitor | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 28 baris controller, 11 baris tes; child: Ledger Health Monitor Company |
+| ACC-03-008 | - | Settings: Opening Invoice Creation Tool | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 397 baris controller, 533 baris tes; child: Opening Invoice Creation Tool Item |
+| ACC-03-009 | - | Settings: POS Settings | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 199 baris controller, 293 baris tes; child: POS Field, POS Search Fields |
+| ACC-03-010 | - | Settings: Payment Reconciliation | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 1012 baris controller, 3928 baris tes; child: Payment Reconciliation Allocation, Payment Reconciliation Invoice, Payment Reconciliation Payment |
+| ACC-03-011 | - | Settings: Pegged Currencies | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 22 baris controller, 4 baris tes; child: Pegged Currency Details |
+| ACC-03-012 | - | Settings: Subscription Settings | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 22 baris controller, 8 baris tes |
+
+## ACC-04 Logika inti (engine)
+
+**Kriteria selesai:** Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-04-001 | - | Port `accounts/utils.py` | XL | 1 | `erp_accounts_core` | ACC-01-001 | 3155 baris Python |
+| ACC-04-002 | - | Port `accounts/doctype/financial_report_template/financial_report_engine.py` | XL | 1 | `erp_accounts_core` | ACC-01-001 | 2082 baris Python |
+| ACC-04-003 | - | Port `accounts/party.py` | L | 2 | `erp_party` | ACC-01-003 | 1276 baris Python |
+| ACC-04-004 | - | Port `accounts/doctype/purchase_invoice/services/gl_composer.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 1039 baris Python |
+| ACC-04-005 | - | Port `accounts/services/child_item_update.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 1031 baris Python |
+| ACC-04-006 | - | Port `accounts/doctype/sales_invoice/services/gl_composer.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 869 baris Python |
+| ACC-04-007 | - | Port `accounts/deferred_revenue.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 858 baris Python |
+| ACC-04-008 | - | Port `accounts/general_ledger.py` | L | 1 | `erp_accounts_core` | ACC-01-001 | 785 baris Python |
+| ACC-04-009 | - | Port `accounts/doctype/sales_invoice/mapper.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 748 baris Python |
+| ACC-04-010 | - | Port `accounts/doctype/financial_report_template/financial_report_validation.py` | L | 1 | `erp_accounts_core` | ACC-01-001 | 707 baris Python |
+| ACC-04-011 | - | Port `accounts/services/advances.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 572 baris Python |
+| ACC-04-012 | - | Port `accounts/services/taxes.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 534 baris Python |
+| ACC-04-013 | - | Port `accounts/doctype/sales_invoice/services/pos.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 510 baris Python |
+| ACC-04-014 | - | Port `accounts/services/payment_schedule.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 474 baris Python |
+| ACC-04-015 | - | Port `accounts/default_accounts.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 387 baris Python |
+| ACC-04-016 | - | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts_with_account_number.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | 371 baris Python |
+| ACC-04-017 | - | Port `accounts/doctype/journal_entry/mapper.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 328 baris Python |
+| ACC-04-018 | - | Port `accounts/doctype/payment_entry/services/gl_composer.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 323 baris Python |
+| ACC-04-019 | - | Port `accounts/doctype/account/chart_of_accounts/chart_of_accounts.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | 322 baris Python |
+| ACC-04-020 | - | Port `accounts/doctype/payment_entry/record_payment.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 302 baris Python |
+| ACC-04-021 | - | Port `accounts/services/base_gl_composer.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 285 baris Python |
+| ACC-04-022 | - | Port `accounts/services/party_validation.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 282 baris Python |
+| ACC-04-023 | - | Port `accounts/doctype/sales_invoice/services/fixed_assets.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 251 baris Python |
+| ACC-04-024 | - | Port `accounts/doctype/journal_entry/services/reference_validator.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 243 baris Python |
+| ACC-04-025 | - | Port `accounts/test/accounts_mixin.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 233 baris Python |
+| ACC-04-026 | - | Port `accounts/services/internal_transfer.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 227 baris Python |
+| ACC-04-027 | - | Port `accounts/doctype/sales_invoice/services/timesheet_billing.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 217 baris Python |
+| ACC-04-028 | - | Port `accounts/services/exchange_gain_loss.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 213 baris Python |
+| ACC-04-029 | - | Port `accounts/services/billing_validation.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 212 baris Python |
+| ACC-04-030 | - | Port `accounts/doctype/purchase_invoice/services/expense_account.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 208 baris Python |
+| ACC-04-031 | - | Port `accounts/doctype/journal_entry/services/asset_service.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 207 baris Python |
+| ACC-04-032 | - | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | 206 baris Python |
+| ACC-04-033 | - | Port `accounts/bulk_payment.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 201 baris Python |
+| ACC-04-034 | - | Port `accounts/services/gl_validator.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 187 baris Python |
+| ACC-04-035 | - | Port `accounts/doctype/bank_transaction/auto_match_party.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 175 baris Python |
+| ACC-04-036 | - | Port `accounts/doctype/sales_invoice/services/loyalty.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 172 baris Python |
+| ACC-04-037 | - | Port `accounts/custom/address.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 159 baris Python |
+| ACC-04-038 | - | Port `accounts/doctype/purchase_invoice/mapper.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 143 baris Python |
+| ACC-04-039 | - | Port `accounts/doctype/sales_invoice/services/status.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 141 baris Python |
+| ACC-04-040 | - | Port `accounts/dashboard_chart_source/account_balance_timeline/account_balance_timeline.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 137 baris Python |
+| ACC-04-041 | - | Port `accounts/doctype/purchase_invoice/services/billing_status.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 120 baris Python |
+| ACC-04-042 | - | Port `accounts/doctype/journal_entry/services/gl_composer.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 105 baris Python |
+| ACC-04-043 | - | Port `accounts/doctype/sales_invoice/services/inter_company.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 97 baris Python |
+| ACC-04-044 | - | Port `accounts/doctype/bank_transaction/bank_transaction_upload.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 96 baris Python |
+| ACC-04-045 | - | Port `accounts/services/deferred_accounting.py` | S | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 84 baris Python |
+| ACC-04-046 | - | Port 9 file utilitas kecil | S | 3 | `erp_accounts` | ACC-01-004 | 129 baris Python |
+| ACC-04-047 | - | Port 19 file utilitas kecil | M | 1 | `erp_accounts_core` | ACC-01-001 | 237 baris Python |
+
+## ACC-05 Dokumen transaksi
+
+**Kriteria selesai:** Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-05-001 | - | Transaksi: Account Closing Balance | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | 221 baris controller, 123 baris tes |
+| ACC-05-002 | - | Transaksi: Advance Payment Ledger Entry | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | 50 baris controller, 225 baris tes |
+| ACC-05-003 | - | Transaksi: Bank Guarantee | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 86 baris controller, 76 baris tes |
+| ACC-05-004 | - | Transaksi: Bank Transaction | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 588 baris controller, 747 baris tes; child: Bank Transaction Payments |
+| ACC-05-005 | - | Transaksi: Budget | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 973 baris controller, 1118 baris tes; child: Budget Distribution |
+| ACC-05-006 | - | Transaksi: Cashier Closing | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 73 baris controller, 76 baris tes; child: Cashier Closing Payments |
+| ACC-05-007 | - | Transaksi: Cost Center Allocation | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 228 baris controller, 434 baris tes; child: Cost Center Allocation Percentage |
+| ACC-05-008 | - | Transaksi: Dunning | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 743 baris controller, 1000 baris tes; child: Overdue Payment |
+| ACC-05-009 | - | Transaksi: Exchange Rate Revaluation | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 754 baris controller, 494 baris tes; child: Exchange Rate Revaluation Account |
+| ACC-05-010 | - | Transaksi: GL Entry | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | 495 baris controller, 230 baris tes |
+| ACC-05-011 | - | Transaksi: Invoice Discounting | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 395 baris controller, 333 baris tes; posting GL; child: Discounted Invoice |
+| ACC-05-012 | - | Transaksi: Journal Entry | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 1382 baris controller, 1255 baris tes; posting GL; child: Journal Entry Account, Tax Withholding Entry |
+| ACC-05-013 | - | Transaksi: POS Closing Entry | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 553 baris controller, 1087 baris tes; update status dokumen sumber; child: POS Closing Entry Detail, POS Closing Entry Taxes, POS Invoice Reference, Sales In... |
+| ACC-05-014 | - | Transaksi: POS Invoice | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 1302 baris controller, 1958 baris tes; child: Item Wise Tax Detail, POS Invoice Item, Packed Item, Payment Schedule, Pricing Rule Detail, Sales Invoice Advan... |
+| ACC-05-015 | - | Transaksi: POS Invoice Merge Log | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 833 baris controller, 1225 baris tes; child: POS Invoice Reference |
+| ACC-05-016 | - | Transaksi: POS Opening Entry | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 161 baris controller, 169 baris tes; update status dokumen sumber; child: POS Opening Entry Detail |
+| ACC-05-017 | - | Transaksi: Payment Entry | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 4037 baris controller, 4288 baris tes; posting GL; child: Advance Taxes and Charges, Payment Entry Deduction, Payment Entry Reference, Tax Withholding Entry |
+| ACC-05-018 | - | Transaksi: Payment Ledger Entry | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | 183 baris controller, 570 baris tes |
+| ACC-05-019 | - | Transaksi: Payment Order | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 611 baris controller, 469 baris tes; child: Payment Order Reference |
+| ACC-05-020 | - | Transaksi: Payment Request | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 2228 baris controller, 3796 baris tes; child: Payment Reference, Subscription Plan Detail |
+| ACC-05-021 | - | Transaksi: Period Closing Voucher | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 1056 baris controller, 1095 baris tes; posting GL |
+| ACC-05-022 | - | Transaksi: Process Deferred Accounting | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 68 baris controller, 509 baris tes; posting GL |
+| ACC-05-023 | - | Transaksi: Process Payment Reconciliation | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 578 baris controller, 256 baris tes |
+| ACC-05-024 | - | Transaksi: Process Period Closing Voucher | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 670 baris controller, 462 baris tes; posting GL; child: Process Period Closing Voucher Detail |
+| ACC-05-025 | - | Transaksi: Process Subscription | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 53 baris controller, 56 baris tes |
+| ACC-05-026 | - | Transaksi: Purchase Invoice | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-005 | 1171 baris controller, 5280 baris tes; posting GL, posting stok, update status dokumen sumber; child: Item Wise Tax Detail, Payment Schedule, Pricing Rule De... |
+| ACC-05-027 | - | Transaksi: Repost Accounting Ledger | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 534 baris controller, 555 baris tes; posting GL; child: Repost Accounting Ledger Items |
+| ACC-05-028 | - | Transaksi: Repost Payment Ledger | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 135 baris controller, 55 baris tes; posting GL; child: Repost Payment Ledger Items |
+| ACC-05-029 | - | Transaksi: Sales Invoice | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-005 | 1552 baris controller, 8125 baris tes; posting GL, posting stok, update status dokumen sumber; child: Item Wise Tax Detail, Packed Item, Payment Schedule, Pr... |
+| ACC-05-030 | - | Transaksi: Share Transfer | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 382 baris controller, 337 baris tes |
+| ACC-05-031 | - | Transaksi: Unreconcile Payment | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 422 baris controller, 720 baris tes; child: Unreconcile Payment Entries |
+
+## ACC-06 Pemetaan antar dokumen
+
+**Kriteria selesai:** Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-06-001 | - | `create_dunning`: ? -> ? | S | 3 | `erp_accounts` | FRM-04-002 | Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya |
+| ACC-06-002 | - | `make_inter_company_transaction`: ? -> ? | S | 3 | `erp_accounts` | FRM-04-002 | Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya |
+| ACC-06-003 | - | `map_reverse_journal_entry`: Journal Entry -> Journal Entry | S | 3 | `erp_accounts` | FRM-04-002, ACC-05-012 | Crate ditentukan oleh DocType tujuan |
+| ACC-06-004 | - | `make_payment_order`: Payment Entry -> Payment Order | S | 3 | `erp_accounts` | FRM-04-002, ACC-05-017, ACC-05-019 | Crate ditentukan oleh DocType tujuan |
+| ACC-06-005 | - | `make_payment_order`: Payment Request -> Payment Order | S | 3 | `erp_accounts` | FRM-04-002, ACC-05-020, ACC-05-019 | Crate ditentukan oleh DocType tujuan |
+| ACC-06-006 | - | `make_purchase_receipt`: Purchase Invoice -> Purchase Receipt | S | 3 | `erp_stock` | FRM-04-002, ACC-05-026, STK-05-008 | Crate ditentukan oleh DocType tujuan |
+| ACC-06-007 | - | `make_stock_entry`: Purchase Invoice -> Stock Entry | S | 3 | `erp_stock` | FRM-04-002, ACC-05-026, STK-05-014 | Crate ditentukan oleh DocType tujuan |
+| ACC-06-008 | - | `make_delivery_note`: Sales Invoice -> Delivery Note | S | 3 | `erp_stock` | FRM-04-002, ACC-05-029, STK-05-001 | Crate ditentukan oleh DocType tujuan |
+| ACC-06-009 | - | `make_maintenance_schedule`: Sales Invoice -> Maintenance Schedule | S | 5 | `erp_maintenance` | FRM-04-002, ACC-05-029, MNT-05-001 | Crate ditentukan oleh DocType tujuan |
+
+## ACC-07 Laporan
+
+**Kriteria selesai:** Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-07-001 | - | Laporan (Script Report): Account Balance | S | 3 | `erp_accounts` | FRM-08-001, ACC-02-007 | 91 baris Python, 11 baris JS filter; DocType acuan: Bank Account |
+| ACC-07-002 | - | Laporan (Script Report): Accounts Payable | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 13 baris Python, 413 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-003 | - | Laporan (Script Report): Accounts Payable Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 15 baris Python, 152 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-004 | - | Laporan (Script Report): Accounts Receivable | XL | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 1445 baris Python, 230 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-005 | - | Laporan (Script Report): Accounts Receivable Summary | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 239 baris Python, 175 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-006 | - | Laporan (Script Report): Asset Depreciation Ledger | M | 4 | `erp_assets` | FRM-08-001, AST-05-001 | 303 baris Python, 26 baris JS filter; DocType acuan: Asset |
+| ACC-07-007 | - | Laporan (Script Report): Asset Depreciations and Balances | L | 4 | `erp_assets` | FRM-08-001, AST-05-001 | 901 baris Python, 23 baris JS filter; DocType acuan: Asset |
+| ACC-07-008 | - | Laporan (Script Report): Balance Sheet | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 493 baris Python, 64 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-009 | - | Laporan (Script Report): Bank Clearance Summary | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 206 baris Python, 31 baris JS filter; DocType acuan: Journal Entry |
+| ACC-07-010 | - | Laporan (Script Report): Bank Reconciliation Statement | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 405 baris Python, 46 baris JS filter; DocType acuan: Journal Entry |
+| ACC-07-011 | - | Laporan (Script Report): Billed Items To Be Received | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 251 baris Python, 11 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-012 | - | Laporan (Script Report): Budget Variance Report | M | 3 | `erp_accounts` | FRM-08-001, ACC-02-016 | 491 baris Python, 117 baris JS filter; DocType acuan: Cost Center |
+| ACC-07-013 | - | Laporan (Script Report): Calculated Discount Mismatch | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 194 baris Python, 13 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-014 | - | Laporan (Script Report): Cash Flow | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 522 baris Python, 63 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-015 | - | Laporan (Script Report): Cheques and Deposits Incorrectly cleared | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-017 | 152 baris Python, 29 baris JS filter; DocType acuan: Payment Entry |
+| ACC-07-016 | - | Laporan (Script Report): Consolidated Accounts Payable | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 14 baris Python, 85 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-017 | - | Laporan (Script Report): Consolidated Accounts Payable Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 14 baris Python, 85 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-018 | - | Laporan (Script Report): Consolidated Accounts Receivable | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 173 baris Python, 91 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-019 | - | Laporan (Script Report): Consolidated Accounts Receivable Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 73 baris Python, 159 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-020 | - | Laporan (Script Report): Consolidated Financial Statement | L | 3 | `erp_accounts` | FRM-08-001, ACC-02-001 | 1080 baris Python, 177 baris JS filter; DocType acuan: Account |
+| ACC-07-021 | - | Laporan (Script Report): Consolidated Trial Balance | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 472 baris Python, 107 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-022 | - | Laporan (Script Report): Custom Financial Statement | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 12 baris Python, 35 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-023 | - | Laporan (Script Report): Customer Ledger Summary | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 537 baris Python, 126 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-024 | - | Laporan (Script Report): Day Book | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 143 baris Python, 49 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-025 | - | Laporan (Script Report): Deferred Revenue and Expense | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 513 baris Python, 121 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-026 | - | Laporan (Script Report): Delivered Items To Be Billed | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 91 baris Python, 28 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-027 | - | Laporan (Script Report): Dimension-wise Accounts Balance Report | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 233 baris Python, 85 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-028 | - | Laporan (Script Report): Financial Ratios | M | 3 | `erp_accounts` | FRM-08-001, ACC-02-001 | 415 baris Python, 71 baris JS filter; DocType acuan: Account |
+| ACC-07-029 | - | Laporan (Script Report): General Ledger | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 1179 baris Python, 274 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-030 | - | Laporan (Script Report): General and Payment Ledger Comparison | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 427 baris Python, 66 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-031 | - | Laporan (Script Report): Gross Profit | XL | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 1584 baris Python, 121 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-032 | - | Laporan (Script Report): Gross and Net Profit Report | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 252 baris Python, 14 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-033 | - | Laporan (Script Report): Inactive Sales Items | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 185 baris Python, 41 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-034 | - | Laporan (Script Report): Invalid Ledger Entries | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 129 baris Python, 51 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-035 | - | Laporan (Script Report): Item-wise Purchase Register | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 389 baris Python, 73 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-036 | - | Laporan (Script Report): Item-wise Sales Register | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 834 baris Python, 105 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-037 | - | Laporan (Script Report): POS Register | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-014 | 284 baris Python, 74 baris JS filter; DocType acuan: POS Invoice |
+| ACC-07-038 | - | Laporan (Script Report): Payment Ledger | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-018 | 281 baris Python, 101 baris JS filter; DocType acuan: Payment Ledger Entry |
+| ACC-07-039 | - | Laporan (Script Report): Payment Period Based On Invoice Date | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 276 baris Python, 58 baris JS filter; DocType acuan: Journal Entry |
+| ACC-07-040 | - | Laporan (Script Report): Profit and Loss Statement | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 350 baris Python, 65 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-041 | - | Laporan (Script Report): Profitability Analysis | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 292 baris Python, 137 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-042 | - | Laporan (Script Report): Purchase Invoice Trends | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 15 baris Python, 18 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-043 | - | Laporan (Script Report): Purchase Register | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 679 baris Python, 79 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-044 | - | Laporan (Script Report): Received Items To Be Billed | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 91 baris Python, 28 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-045 | - | Laporan (Script Report): Sales Invoice Trends | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 15 baris Python, 4 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-046 | - | Laporan (Script Report): Sales Partners Commission | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 109 baris Python, 25 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-047 | - | Laporan (Script Report): Sales Payment Summary | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 496 baris Python, 45 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-048 | - | Laporan (Script Report): Sales Register | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 730 baris Python, 91 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-049 | - | Laporan (Script Report): Share Balance | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-030 | 160 baris Python, 21 baris JS filter; DocType acuan: Share Transfer |
+| ACC-07-050 | - | Laporan (Script Report): Share Ledger | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-030 | 71 baris Python, 21 baris JS filter; DocType acuan: Share Transfer |
+| ACC-07-051 | - | Laporan (Script Report): Supplier Ledger Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 15 baris Python, 102 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-052 | - | Laporan (Script Report): TDS Computation Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 95 baris Python, 61 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-053 | - | Laporan (Script Report): Tax Withholding Details | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 310 baris Python, 60 baris JS filter; DocType acuan: Purchase Invoice |
+| ACC-07-054 | - | Laporan (Script Report): Trial Balance | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 855 baris Python, 130 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-055 | - | Laporan (Query Report): Trial Balance (Simple) | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 0 baris Python, 0 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-056 | - | Laporan (Script Report): Trial Balance for Party | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 311 baris Python, 103 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-057 | - | Laporan (Script Report): Voucher-wise Balance | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 83 baris Python, 29 baris JS filter; DocType acuan: GL Entry |
+
+## ACC-08 Job terjadwal dan event
+
+**Kriteria selesai:** Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-08-001 | - | Job hourly_maintenance: `erpnext.accounts.doctype.bank_transaction_rule.bank_transaction_rule.scheduler_run_rule_evaluation` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-002 | - | Job daily_maintenance: `erpnext.accounts.doctype.fiscal_year.fiscal_year.auto_create_fiscal_year` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-003 | - | Job daily_maintenance: `erpnext.accounts.doctype.process_statement_of_accounts.process_statement_of_accounts.send_auto_email` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-004 | - | Job daily_maintenance: `erpnext.accounts.utils.auto_create_exchange_rate_revaluation_daily` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-005 | - | Job daily_maintenance: `erpnext.accounts.utils.run_ledger_health_checks` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-006 | - | Job daily_maintenance: `erpnext.accounts.doctype.process_subscription.process_subscription.create_subscription_process` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-007 | - | Job weekly: `erpnext.accounts.utils.auto_create_exchange_rate_revaluation_weekly` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-008 | - | Job monthly_long: `erpnext.accounts.deferred_revenue.process_deferred_accounting` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-009 | - | Job monthly_long: `erpnext.accounts.utils.auto_create_exchange_rate_revaluation_monthly` | S | 3 | `erp_accounts` | FRM-07-002 | - |
+| ACC-08-010 | - | Event `tuple(period_closing_doctypes)`.validate -> `erpnext.accounts.doctype.accounting_period.accounting_period.validate_accounting_period_on_doc_save` | S | 3 | `erp_accounts` | FRM-04-005 | - |
+| ACC-08-011 | - | Event `Integration Request`.validate -> `erpnext.accounts.doctype.payment_request.payment_request.validate_payment` | S | 3 | `erp_accounts` | FRM-04-005 | - |
+
+## ACC-09 Endpoint API
+
+**Kriteria selesai:** Kontrak request/response terdokumentasi; permission dicek; tes API lulus.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-09-001 | - | Endpoint API di `accounts/bulk_payment.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | create_payment_entries, get_payable_invoices |
+| ACC-09-002 | - | Endpoint API di `accounts/custom/address.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | address_query, get_shipping_address |
+| ACC-09-003 | - | Endpoint API di `accounts/dashboard_chart_source/account_balance_timeline/account_balance_timeline.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get |
+| ACC-09-004 | - | Endpoint API di `accounts/default_accounts.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | get_company_default_account, get_purpose_options |
+| ACC-09-005 | - | Endpoint API di `accounts/doctype/account/account.py` (6) | S | 1 | `erp_accounts_core` | FRM-06-002 | convert_group_to_ledger, convert_ledger_to_group, get_parent_account, get_root_company, merge_account, update_account_number |
+| ACC-09-006 | - | Endpoint API di `accounts/doctype/account/chart_of_accounts/chart_of_accounts.py` (4) | S | 1 | `erp_accounts_core` | FRM-06-002 | build_tree_from_json, get_chart, get_charts_for_country, validate_bank_account |
+| ACC-09-007 | - | Endpoint API di `accounts/doctype/accounting_dimension/accounting_dimension.py` (2) | S | 1 | `erp_accounts_core` | FRM-06-002 | disable_dimension, get_dimensions_for_user |
+| ACC-09-008 | - | Endpoint API di `accounts/doctype/accounting_period/accounting_period.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_doctypes_for_closing |
+| ACC-09-009 | - | Endpoint API di `accounts/doctype/accounts_settings/accounts_settings.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_posting_date_confirmation |
+| ACC-09-010 | - | Endpoint API di `accounts/doctype/bank_account/bank_account.py` (4) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_bank_account_details, get_closing_balance_as_per_statement, get_list, set_closing_balance_as_per_statement |
+| ACC-09-011 | - | Endpoint API di `accounts/doctype/bank_clearance/bank_clearance.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | get_payment_entries, update_clearance_date |
+| ACC-09-012 | - | Endpoint API di `accounts/doctype/bank_guarantee/bank_guarantee.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get_voucher_details |
+| ACC-09-013 | - | Endpoint API di `accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.py` (19) | M | 3 | `erp_accounts` | FRM-06-002 | auto_reconcile_vouchers, clear_clearing_date, create_bank_entry_and_reconcile, create_bulk_bank_entry_and_reconcile, create_bulk_internal_transfer, create_bu... |
+| ACC-09-014 | - | Endpoint API di `accounts/doctype/bank_statement_import/bank_statement_import.py` (8) | M | 1 | `erp_accounts_core` | FRM-06-002 | convert_mt940_to_csv, download_errored_template, download_import_log, form_start_import, get_import_logs, get_import_status, get_preview_from_template, uploa... |
+| ACC-09-015 | - | Endpoint API di `accounts/doctype/bank_statement_import_log/bank_statement_import_log.py` (7) | M | 1 | `erp_accounts_core` | FRM-06-002 | get_statement_details, insert_transactions, reextract_pdf_table, set_header_index, set_pdf_table_header, update_column_mapping, update_pdf_tables |
+| ACC-09-016 | - | Endpoint API di `accounts/doctype/bank_transaction/bank_transaction.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | get_doctypes_for_bank_reconciliation, remove_payment_entries, unreconcile_transaction, unreconcile_transaction_entry |
+| ACC-09-017 | - | Endpoint API di `accounts/doctype/bank_transaction/bank_transaction_upload.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | create_bank_entries, upload_bank_statement |
+| ACC-09-018 | - | Endpoint API di `accounts/doctype/bank_transaction_rule/bank_transaction_rule.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | run_rule_evaluation |
+| ACC-09-019 | - | Endpoint API di `accounts/doctype/bisect_accounting_statements/bisect_accounting_statements.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | bisect_left, bisect_right, build_tree, move_up |
+| ACC-09-020 | - | Endpoint API di `accounts/doctype/budget/budget.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | revise_budget |
+| ACC-09-021 | - | Endpoint API di `accounts/doctype/chart_of_accounts_importer/chart_of_accounts_importer.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | download_template, get_coa, import_coa, validate_company |
+| ACC-09-022 | - | Endpoint API di `accounts/doctype/cheque_print_template/cheque_print_template.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | create_or_update_cheque_print_format |
+| ACC-09-023 | - | Endpoint API di `accounts/doctype/cost_center/cost_center.py` (2) | S | 1 | `erp_accounts_core` | FRM-06-002 | convert_group_to_ledger, convert_ledger_to_group |
+| ACC-09-024 | - | Endpoint API di `accounts/doctype/currency_exchange_settings/currency_exchange_settings.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get_api_endpoint |
+| ACC-09-025 | - | Endpoint API di `accounts/doctype/dunning/dunning.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get_dunning_letter_text |
+| ACC-09-026 | - | Endpoint API di `accounts/doctype/exchange_rate_revaluation/exchange_rate_revaluation.py` (5) | S | 3 | `erp_accounts` | FRM-06-002 | check_journal_and_reversal, get_account_details, get_accounts_data, make_jv_entries, make_reverse_journal |
+| ACC-09-027 | - | Endpoint API di `accounts/doctype/financial_report_template/financial_report_engine.py` (2) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_children_accounts, get_filtered_accounts |
+| ACC-09-028 | - | Endpoint API di `accounts/doctype/invoice_discounting/invoice_discounting.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | close_loan, create_disbursement_entry, get_invoices |
+| ACC-09-029 | - | Endpoint API di `accounts/doctype/journal_entry/journal_entry.py` (9) | M | 3 | `erp_accounts` | FRM-06-002 | get_account_details_and_party_type, get_against_jv, get_balance, get_balance_for_periodic_accounting, get_default_bank_cash_account, get_exchange_rate, get_o... |
+| ACC-09-030 | - | Endpoint API di `accounts/doctype/journal_entry/mapper.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | get_payment_entry_against_invoice, get_payment_entry_against_order, make_inter_company_journal_entry, make_reverse_journal_entry |
+| ACC-09-031 | - | Endpoint API di `accounts/doctype/journal_entry_template/journal_entry_template.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_naming_series |
+| ACC-09-032 | - | Endpoint API di `accounts/doctype/ledger_merge/ledger_merge.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | form_start_merge |
+| ACC-09-033 | - | Endpoint API di `accounts/doctype/loyalty_program/loyalty_program.py` (3) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_loyalty_program_details, get_loyalty_program_details_with_points, get_redeemption_factor |
+| ACC-09-034 | - | Endpoint API di `accounts/doctype/monthly_distribution/monthly_distribution.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_months |
+| ACC-09-035 | - | Endpoint API di `accounts/doctype/opening_invoice_creation_tool/opening_invoice_creation_tool.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | get_temporary_opening_account, make_invoices |
+| ACC-09-036 | - | Endpoint API di `accounts/doctype/party_link/party_link.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | create_party_link |
+| ACC-09-037 | - | Endpoint API di `accounts/doctype/payment_entry/payment_entry.py` (10) | M | 3 | `erp_accounts` | FRM-06-002 | allocate_amount_to_references, get_account_details, get_company_defaults, get_linked_bank_transactions, get_outstanding_reference_documents, get_party_balanc... |
+| ACC-09-038 | - | Endpoint API di `accounts/doctype/payment_entry/record_payment.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | get_payment_entry_for, get_unapplied_credit, record_payment |
+| ACC-09-039 | - | Endpoint API di `accounts/doctype/payment_order/payment_order.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | get_mop_query, get_supplier_query, make_payment_records |
+| ACC-09-040 | - | Endpoint API di `accounts/doctype/payment_reconciliation/payment_reconciliation.py` (6) | S | 3 | `erp_accounts` | FRM-06-002 | allocate_entries, calculate_difference_on_allocation_change, get_queries_for_dimension_filters, get_unreconciled_entries, is_auto_process_enabled, reconcile |
+| ACC-09-041 | - | Endpoint API di `accounts/doctype/payment_request/payment_request.py` (10) | M | 3 | `erp_accounts` | FRM-06-002 | get_available_payment_schedules, get_bank_account_query, get_default_message, get_open_payment_requests_query, get_payment_account, get_subscription_details,... |
+| ACC-09-042 | - | Endpoint API di `accounts/doctype/period_closing_voucher/period_closing_voucher.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | get_period_start_end_date, get_stock_value_difference |
+| ACC-09-043 | - | Endpoint API di `accounts/doctype/pos_closing_entry/pos_closing_entry.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | get_cashiers, get_invoices, retry |
+| ACC-09-044 | - | Endpoint API di `accounts/doctype/pos_invoice/pos_invoice.py` (8) | M | 3 | `erp_accounts` | FRM-06-002 | create_payment_request, get_stock_availability, item_query, make_merge_log, make_sales_return, reset_mode_of_payments, set_missing_values, update_payments |
+| ACC-09-045 | - | Endpoint API di `accounts/doctype/pos_profile/pos_profile.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | pos_profile_query |
+| ACC-09-046 | - | Endpoint API di `accounts/doctype/pos_settings/pos_settings.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get_pos_search_field_options |
+| ACC-09-047 | - | Endpoint API di `accounts/doctype/pricing_rule/pricing_rule.py` (4) | S | 1 | `erp_accounts_core` | FRM-06-002 | apply_pricing_rule, get_item_uoms, remove_pricing_rule_for_item, remove_pricing_rules |
+| ACC-09-048 | - | Endpoint API di `accounts/doctype/process_payment_reconciliation/process_payment_reconciliation.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | get_reconciled_count, is_any_doc_running, pause_job_for_doc, trigger_job_for_doc |
+| ACC-09-049 | - | Endpoint API di `accounts/doctype/process_period_closing_voucher/process_period_closing_voucher.py` (5) | S | 3 | `erp_accounts` | FRM-06-002 | cancel_pcv_processing, pause_pcv_processing, resume_pcv_processing, schedule_next_date, start_pcv_processing |
+| ACC-09-050 | - | Endpoint API di `accounts/doctype/process_statement_of_accounts/process_statement_of_accounts.py` (5) | S | 1 | `erp_accounts_core` | FRM-06-002 | download_statements, fetch_customers, get_customer_emails, send_auto_email, send_emails |
+| ACC-09-051 | - | Endpoint API di `accounts/doctype/purchase_invoice/mapper.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | make_debit_note, make_inter_company_sales_invoice |
+| ACC-09-052 | - | Endpoint API di `accounts/doctype/purchase_invoice/purchase_invoice.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | block_invoice, change_release_date, unblock_invoice |
+| ACC-09-053 | - | Endpoint API di `accounts/doctype/repost_accounting_ledger/repost_accounting_ledger.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | generate_preview, get_repost_allowed_types, start_repost |
+| ACC-09-054 | - | Endpoint API di `accounts/doctype/repost_payment_ledger/repost_payment_ledger.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | execute_repost_payment_ledger, start_payment_ledger_repost |
+| ACC-09-055 | - | Endpoint API di `accounts/doctype/sales_invoice/mapper.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | create_invoice_discounting, get_received_items, make_inter_company_purchase_invoice, make_sales_return |
+| ACC-09-056 | - | Endpoint API di `accounts/doctype/sales_invoice/sales_invoice.py` (8) | M | 3 | `erp_accounts` | FRM-06-002 | add_timesheet_data, get_bank_cash_account, get_loyalty_programs, is_auto_fetch_timesheet_enabled, is_subcontracted, reset_mode_of_payments, set_account_for_m... |
+| ACC-09-057 | - | Endpoint API di `accounts/doctype/sales_invoice/services/loyalty.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | set_loyalty_program |
+| ACC-09-058 | - | Endpoint API di `accounts/doctype/share_transfer/share_transfer.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | make_jv_entry |
+| ACC-09-059 | - | Endpoint API di `accounts/doctype/subscription/subscription.py` (6) | S | 1 | `erp_accounts_core` | FRM-06-002 | cancel_subscription, force_fetch_subscription_updates, get_billing_heatmap, get_plan_dimensions, process, restart_subscription |
+| ACC-09-060 | - | Endpoint API di `accounts/doctype/subscription_plan/subscription_plan.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_plan_rate |
+| ACC-09-061 | - | Endpoint API di `accounts/doctype/tax_rule/tax_rule.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_party_details |
+| ACC-09-062 | - | Endpoint API di `accounts/doctype/unreconcile_payment/unreconcile_payment.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | create_unreconcile_doc_for_selection, doc_has_references, get_allocations_from_payment, get_linked_payments_for_doc |
+| ACC-09-063 | - | Endpoint API di `accounts/party.py` (6) | S | 2 | `erp_party` | FRM-06-002 | get_address_tax_category, get_due_date, get_party_account, get_party_details, get_payment_terms_template, set_taxes |
+| ACC-09-064 | - | Endpoint API di `accounts/services/child_item_update.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | update_child_qty_rate |
+| ACC-09-065 | - | Endpoint API di `accounts/services/payment_schedule.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | get_payment_term_details, get_payment_terms |
+| ACC-09-066 | - | Endpoint API di `accounts/services/taxes.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | get_default_taxes_and_charges, get_tax_rate, get_taxes_and_charges |
+| ACC-09-067 | - | Endpoint API di `accounts/utils.py` (11) | M | 1 | `erp_accounts_core` | FRM-06-002 | add_ac, add_cc, get_account_balances, get_account_balances_coa, get_children, get_coa, get_companies, get_company_default, get_fiscal_year, get_fiscal_year_f... |
+
+## ACC-10 UI (bergantung keputusan frontend)
+
+**Kriteria selesai:** Form/list berfungsi setara dengan JS lama sesuai keputusan frontend.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-10-001 | - | UI form/list: Account | L | 1 | `erp_accounts_core` | FRM-01-003 | 655 baris JS |
+| ACC-10-002 | - | UI form/list: Account Category | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-003 | - | UI form/list: Account Closing Balance | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-004 | - | UI form/list: Accounting Dimension | S | 1 | `erp_accounts_core` | FRM-01-003 | 91 baris JS |
+| ACC-10-005 | - | UI form/list: Accounting Dimension Filter | S | 1 | `erp_accounts_core` | FRM-01-003 | 85 baris JS |
+| ACC-10-006 | - | UI form/list: Accounting Period | S | 1 | `erp_accounts_core` | FRM-01-003 | 34 baris JS |
+| ACC-10-007 | - | UI form/list: Accounts Settings | S | 1 | `erp_accounts_core` | FRM-01-003 | 67 baris JS |
+| ACC-10-008 | - | UI form/list: Advance Payment Ledger Entry | S | 1 | `erp_accounts_core` | FRM-01-003 | 10 baris JS |
+| ACC-10-009 | - | UI form/list: Bank | S | 1 | `erp_accounts_core` | FRM-01-003 | 132 baris JS |
+| ACC-10-010 | - | UI form/list: Bank Account | S | 1 | `erp_accounts_core` | FRM-01-003 | 45 baris JS |
+| ACC-10-011 | - | UI form/list: Bank Account Balance | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-012 | - | UI form/list: Bank Account Subtype | S | 1 | `erp_accounts_core` | FRM-01-003 | 6 baris JS |
+| ACC-10-013 | - | UI form/list: Bank Account Type | S | 1 | `erp_accounts_core` | FRM-01-003 | 7 baris JS |
+| ACC-10-014 | - | UI form/list: Bank Clearance | S | 3 | `erp_accounts` | FRM-01-003 | 69 baris JS |
+| ACC-10-015 | - | UI form/list: Bank Guarantee | S | 3 | `erp_accounts` | FRM-01-003 | 78 baris JS |
+| ACC-10-016 | - | UI form/list: Bank Reconciliation Tool | M | 3 | `erp_accounts` | FRM-01-003 | 207 baris JS |
+| ACC-10-017 | - | UI form/list: Bank Statement Import | L | 1 | `erp_accounts_core` | FRM-01-003 | 633 baris JS |
+| ACC-10-018 | - | UI form/list: Bank Statement Import Log | S | 1 | `erp_accounts_core` | FRM-01-003 | 12 baris JS |
+| ACC-10-019 | - | UI form/list: Bank Transaction | S | 3 | `erp_accounts` | FRM-01-003 | 79 baris JS |
+| ACC-10-020 | - | UI form/list: Bank Transaction Rule | S | 1 | `erp_accounts_core` | FRM-01-003 | 20 baris JS |
+| ACC-10-021 | - | UI form/list: Bisect Accounting Statements | S | 3 | `erp_accounts` | FRM-01-003 | 97 baris JS |
+| ACC-10-022 | - | UI form/list: Bisect Nodes | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-023 | - | UI form/list: Budget | S | 3 | `erp_accounts` | FRM-01-003 | 147 baris JS |
+| ACC-10-024 | - | UI form/list: Cashier Closing | S | 3 | `erp_accounts` | FRM-01-003 | 10 baris JS |
+| ACC-10-025 | - | UI form/list: Chart of Accounts Importer | M | 3 | `erp_accounts` | FRM-01-003 | 248 baris JS |
+| ACC-10-026 | - | UI form/list: Cheque Print Template | S | 1 | `erp_accounts_core` | FRM-01-003 | 99 baris JS |
+| ACC-10-027 | - | UI form/list: Cost Center | M | 1 | `erp_accounts_core` | FRM-01-003 | 288 baris JS |
+| ACC-10-028 | - | UI form/list: Cost Center Allocation | S | 3 | `erp_accounts` | FRM-01-003 | 24 baris JS |
+| ACC-10-029 | - | UI form/list: Coupon Code | S | 1 | `erp_accounts_core` | FRM-01-003 | 22 baris JS |
+| ACC-10-030 | - | UI form/list: Currency Exchange Settings | S | 3 | `erp_accounts` | FRM-01-003 | 64 baris JS |
+| ACC-10-031 | - | UI form/list: Dunning | M | 3 | `erp_accounts` | FRM-01-003 | 299 baris JS |
+| ACC-10-032 | - | UI form/list: Dunning Type | S | 1 | `erp_accounts_core` | FRM-01-003 | 24 baris JS |
+| ACC-10-033 | - | UI form/list: Exchange Rate Revaluation | M | 3 | `erp_accounts` | FRM-01-003 | 178 baris JS |
+| ACC-10-034 | - | UI form/list: Finance Book | S | 1 | `erp_accounts_core` | FRM-01-003 | 6 baris JS |
+| ACC-10-035 | - | UI form/list: Financial Report Template | M | 1 | `erp_accounts_core` | FRM-01-003 | 440 baris JS |
+| ACC-10-036 | - | UI form/list: Fiscal Year | S | 1 | `erp_accounts_core` | FRM-01-003 | 19 baris JS |
+| ACC-10-037 | - | UI form/list: GL Entry | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-038 | - | UI form/list: Invoice Discounting | M | 3 | `erp_accounts` | FRM-01-003 | 249 baris JS |
+| ACC-10-039 | - | UI form/list: Item Tax Template | S | 1 | `erp_accounts_core` | FRM-01-003 | 58 baris JS |
+| ACC-10-040 | - | UI form/list: Journal Entry | L | 3 | `erp_accounts` | FRM-01-003 | 751 baris JS |
+| ACC-10-041 | - | UI form/list: Journal Entry Template | S | 1 | `erp_accounts_core` | FRM-01-003 | 112 baris JS |
+| ACC-10-042 | - | UI form/list: Ledger Health | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-043 | - | UI form/list: Ledger Health Monitor | S | 3 | `erp_accounts` | FRM-01-003 | 8 baris JS |
+| ACC-10-044 | - | UI form/list: Ledger Merge | S | 1 | `erp_accounts_core` | FRM-01-003 | 130 baris JS |
+| ACC-10-045 | - | UI form/list: Loyalty Point Entry | S | 1 | `erp_accounts_core` | FRM-01-003 | 6 baris JS |
+| ACC-10-046 | - | UI form/list: Loyalty Program | S | 1 | `erp_accounts_core` | FRM-01-003 | 73 baris JS |
+| ACC-10-047 | - | UI form/list: Mode of Payment | S | 1 | `erp_accounts_core` | FRM-01-003 | 18 baris JS |
+| ACC-10-048 | - | UI form/list: Monthly Distribution | S | 1 | `erp_accounts_core` | FRM-01-003 | 16 baris JS |
+| ACC-10-049 | - | UI form/list: Opening Invoice Creation Tool | M | 3 | `erp_accounts` | FRM-01-003 | 255 baris JS |
+| ACC-10-050 | - | UI form/list: POS Closing Entry | M | 3 | `erp_accounts` | FRM-01-003 | 219 baris JS |
+| ACC-10-051 | - | UI form/list: POS Invoice | M | 3 | `erp_accounts` | FRM-01-003 | 559 baris JS |
+| ACC-10-052 | - | UI form/list: POS Invoice Merge Log | S | 3 | `erp_accounts` | FRM-01-003 | 21 baris JS |
+| ACC-10-053 | - | UI form/list: POS Opening Entry | S | 3 | `erp_accounts` | FRM-01-003 | 75 baris JS |
+| ACC-10-054 | - | UI form/list: POS Profile | M | 1 | `erp_accounts_core` | FRM-01-003 | 155 baris JS |
+| ACC-10-055 | - | UI form/list: POS Settings | S | 3 | `erp_accounts` | FRM-01-003 | 108 baris JS |
+| ACC-10-056 | - | UI form/list: Party Link | S | 1 | `erp_accounts_core` | FRM-01-003 | 34 baris JS |
+| ACC-10-057 | - | UI form/list: Payment Entry | XL | 3 | `erp_accounts` | FRM-01-003 | 2503 baris JS |
+| ACC-10-058 | - | UI form/list: Payment Ledger Entry | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-059 | - | UI form/list: Payment Order | M | 3 | `erp_accounts` | FRM-01-003 | 178 baris JS |
+| ACC-10-060 | - | UI form/list: Payment Reconciliation | M | 3 | `erp_accounts` | FRM-01-003 | 476 baris JS |
+| ACC-10-061 | - | UI form/list: Payment Request | M | 3 | `erp_accounts` | FRM-01-003 | 290 baris JS |
+| ACC-10-062 | - | UI form/list: Payment Term | S | 1 | `erp_accounts_core` | FRM-01-003 | 24 baris JS |
+| ACC-10-063 | - | UI form/list: Payment Terms Template | S | 1 | `erp_accounts_core` | FRM-01-003 | 18 baris JS |
+| ACC-10-064 | - | UI form/list: Pegged Currencies | S | 3 | `erp_accounts` | FRM-01-003 | 8 baris JS |
+| ACC-10-065 | - | UI form/list: Period Closing Voucher | S | 3 | `erp_accounts` | FRM-01-003 | 109 baris JS |
+| ACC-10-066 | - | UI form/list: Pricing Rule | M | 1 | `erp_accounts_core` | FRM-01-003 | 177 baris JS |
+| ACC-10-067 | - | UI form/list: Process Deferred Accounting | S | 3 | `erp_accounts` | FRM-01-003 | 52 baris JS |
+| ACC-10-068 | - | UI form/list: Process Payment Reconciliation | M | 3 | `erp_accounts` | FRM-01-003 | 164 baris JS |
+| ACC-10-069 | - | UI form/list: Process Payment Reconciliation Log | S | 1 | `erp_accounts_core` | FRM-01-003 | 31 baris JS |
+| ACC-10-070 | - | UI form/list: Process Period Closing Voucher | S | 3 | `erp_accounts` | FRM-01-003 | 92 baris JS |
+| ACC-10-071 | - | UI form/list: Process Statement Of Accounts | M | 1 | `erp_accounts_core` | FRM-01-003 | 211 baris JS |
+| ACC-10-072 | - | UI form/list: Process Subscription | S | 3 | `erp_accounts` | FRM-01-003 | 8 baris JS |
+| ACC-10-073 | - | UI form/list: Promotional Scheme | S | 1 | `erp_accounts_core` | FRM-01-003 | 70 baris JS |
+| ACC-10-074 | - | UI form/list: Purchase Invoice | L | 3 | `erp_accounts` | FRM-01-003 | 827 baris JS |
+| ACC-10-075 | - | UI form/list: Purchase Taxes and Charges Template | S | 1 | `erp_accounts_core` | FRM-01-003 | 36 baris JS |
+| ACC-10-076 | - | UI form/list: Repost Accounting Ledger | S | 3 | `erp_accounts` | FRM-01-003 | 91 baris JS |
+| ACC-10-077 | - | UI form/list: Repost Payment Ledger | S | 3 | `erp_accounts` | FRM-01-003 | 80 baris JS |
+| ACC-10-078 | - | UI form/list: Sales Invoice | L | 3 | `erp_accounts` | FRM-01-003 | 1335 baris JS |
+| ACC-10-079 | - | UI form/list: Sales Taxes and Charges Template | S | 1 | `erp_accounts_core` | FRM-01-003 | 11 baris JS |
+| ACC-10-080 | - | UI form/list: Share Transfer | S | 3 | `erp_accounts` | FRM-01-003 | 119 baris JS |
+| ACC-10-081 | - | UI form/list: Share Type | S | 1 | `erp_accounts_core` | FRM-01-003 | 6 baris JS |
+| ACC-10-082 | - | UI form/list: Shareholder | S | 1 | `erp_accounts_core` | FRM-01-003 | 51 baris JS |
+| ACC-10-083 | - | UI form/list: Shipping Rule | S | 1 | `erp_accounts_core` | FRM-01-003 | 47 baris JS |
+| ACC-10-084 | - | UI form/list: Subscription | M | 1 | `erp_accounts_core` | FRM-01-003 | 232 baris JS |
+| ACC-10-085 | - | UI form/list: Subscription Plan | S | 1 | `erp_accounts_core` | FRM-01-003 | 25 baris JS |
+| ACC-10-086 | - | UI form/list: Subscription Settings | S | 3 | `erp_accounts` | FRM-01-003 | 2 baris JS |
+| ACC-10-087 | - | UI form/list: Tax Category | S | 1 | `erp_accounts_core` | FRM-01-003 | 6 baris JS |
+| ACC-10-088 | - | UI form/list: Tax Rule | S | 1 | `erp_accounts_core` | FRM-01-003 | 42 baris JS |
+| ACC-10-089 | - | UI form/list: Tax Withholding Category | S | 1 | `erp_accounts_core` | FRM-01-003 | 69 baris JS |
+| ACC-10-090 | - | UI form/list: Tax Withholding Group | S | 1 | `erp_accounts_core` | FRM-01-003 | 8 baris JS |
+| ACC-10-091 | - | UI form/list: Unreconcile Payment | S | 3 | `erp_accounts` | FRM-01-003 | 39 baris JS |
+
+## ACC-11 Uji integrasi dan penerimaan modul
+
+**Kriteria selesai:** Alur bisnis utama modul berjalan ujung ke ujung di Rust dan hasilnya cocok dengan ERPNext Python.
+
+| ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
+|---|---|---|---|---|---|---|---|
+| ACC-11-001 | - | Uji alur ujung ke ujung modul Accounts (differential test vs ERPNext Python) | L | 5 | `erp_regional` | ACC-05-001, ACC-05-002, ACC-05-003, ACC-06-001, ACC-06-002, ACC-06-003, FRM-11-001 | - |

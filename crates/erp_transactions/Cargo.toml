@@ -1,0 +1,18 @@
+# scaffold: dibangkitkan tools/gen_docs.py (hapus baris ini untuk mengedit manual)
+[package]
+name = "erp-transactions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Lapisan 6"
+
+[lints]
+workspace = true
+
+[dependencies]
+frappe-core = { path = "../frappe_core" }
+erp-setup = { path = "../erp_setup" }
+erp-accounts-core = { path = "../erp_accounts_core" }
+erp-stock-core = { path = "../erp_stock_core" }
+erp-party = { path = "../erp_party" }

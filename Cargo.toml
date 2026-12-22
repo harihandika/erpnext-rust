@@ -1,0 +1,60 @@
+# Dibangkitkan tools/gen_docs.py: ubah daftar crate dan pengaturan workspace di sana.
+[workspace]
+resolver = "3"
+members = [
+    "crates/frappe_meta",
+    "crates/frappe_core",
+    "crates/erp_setup",
+    "crates/erp_accounts_core",
+    "crates/erp_stock_core",
+    "crates/erp_party",
+    "crates/erp_transactions",
+    "crates/erp_crm",
+    "crates/erp_accounts",
+    "crates/erp_stock",
+    "crates/erp_selling",
+    "crates/erp_buying",
+    "crates/erp_projects",
+    "crates/erp_manufacturing",
+    "crates/erp_assets",
+    "crates/erp_subcontracting",
+    "crates/erp_support",
+    "crates/erp_maintenance",
+    "crates/erp_quality",
+    "crates/erp_regional",
+    "crates/erp_integrations",
+    "crates/erp_telephony",
+    "crates/erp_communication",
+    "crates/erp_edi",
+    "crates/erp_bulk_transaction",
+    "crates/erp_portal",
+    "crates/erp_utilities",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-only"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "std", "registry"] }
+rust_decimal = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+syn = { version = "2", features = ["full", "parsing"] }
+md5 = "0.7"
+sha1_smol = "1"
+postgres = "0.19"

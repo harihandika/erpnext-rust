@@ -1,0 +1,15 @@
+# scaffold: dibangkitkan tools/gen_docs.py (hapus baris ini untuk mengedit manual)
+[package]
+name = "erp-portal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Lapisan 5"
+
+[lints]
+workspace = true
+
+[dependencies]
+frappe-core = { path = "../frappe_core" }
+erp-stock-core = { path = "../erp_stock_core" }

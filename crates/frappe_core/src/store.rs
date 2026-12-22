@@ -1,0 +1,246 @@
+//! Lapisan penyimpanan (ADR-001): satu-satunya jalan kode modul ke database.
+//!
+//! [`Store`] bekerja dengan baris generik ([`Row`]) per DocType. Implementasi SQL untuk database ERPNext
+//! (FRM-03-001) memetakan DocType ke tabel `tab<DocType>` (dan `tabSingles` untuk Single); kode modul tidak
+//! pernah menulis SQL ke tabel itu secara langsung, sehingga skema bisa diganti nanti tanpa mengubah modul.
+//! [`MemoryStore`] dipakai untuk tes.
+
+use std::collections::BTreeMap;
+
+use frappe_meta::serde_json::{Map, Value};
+
+use crate::{Error, Result};
+
+/// Satu baris dokumen: nama kolom -> nilai dalam format API Frappe.
+pub type Row = Map<String, Value>;
+
+/// Filter kesamaan sederhana: semua pasangan `(kolom, nilai)` harus cocok.
+pub type Filters<'a> = &'a [(&'a str, Value)];
+
+/// Operasi database yang dipakai pipeline dokumen. Bersifat sinkron; lapisan HTTP memanggilnya lewat
+/// `spawn_blocking` (lihat `docs/keputusan/ADR-002-pipeline-sinkron.md`).
+pub trait Store {
+    /// Mulai transaksi.
+    fn begin(&mut self) -> Result<()>;
+    /// Simpan transaksi.
+    fn commit(&mut self) -> Result<()>;
+    /// Batalkan transaksi.
+    fn rollback(&mut self) -> Result<()>;
+    /// Baris yang cocok dengan semua filter, urut `idx` lalu `name`. SQL: `select ... for update` bila di
+    /// dalam transaksi tulis.
+    fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>>;
+    /// Sisipkan baris baru; [`Error::Duplicate`] bila `name` sudah ada.
+    fn insert(&mut self, doctype: &str, row: Row) -> Result<()>;
+    /// Ubah kolom yang ada di `row` berdasarkan `name` (kolom lain tetap); [`Error::NotFound`] bila tidak ada.
+    fn update(&mut self, doctype: &str, row: Row) -> Result<()>;
+    /// Hapus baris yang cocok; mengembalikan jumlah baris terhapus.
+    fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize>;
+    /// Nomor berikutnya untuk naming series `key` (`tabSeries`: insert 1 atau `current + 1`).
+    fn next_series(&mut self, key: &str) -> Result<u64>;
+}
+
+/// `Box<dyn Store>` (mis. hasil [`test_store`]) bisa dipakai langsung sebagai store.
+impl<S: Store + ?Sized> Store for Box<S> {
+    fn begin(&mut self) -> Result<()> {
+        (**self).begin()
+    }
+    fn commit(&mut self) -> Result<()> {
+        (**self).commit()
+    }
+    fn rollback(&mut self) -> Result<()> {
+        (**self).rollback()
+    }
+    fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        (**self).find(doctype, filters)
+    }
+    fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
+        (**self).insert(doctype, row)
+    }
+    fn update(&mut self, doctype: &str, row: Row) -> Result<()> {
+        (**self).update(doctype, row)
+    }
+    fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize> {
+        (**self).delete(doctype, filters)
+    }
+    fn next_series(&mut self, key: &str) -> Result<u64> {
+        (**self).next_series(key)
+    }
+}
+
+/// Mengambil satu baris berdasarkan `name`.
+/// `frappe.db.set_value(doctype, name, values, update_modified=False)`: ubah kolom tanpa controller.
+pub fn set_value(store: &mut dyn Store, doctype: &str, name: &str, values: &[(&str, Value)]) -> Result<()> {
+    let mut row = Row::new();
+    row.insert("name".into(), Value::from(name));
+    for (k, v) in values {
+        row.insert((*k).to_string(), v.clone());
+    }
+    store.update(doctype, row)
+}
+
+pub fn get(store: &mut dyn Store, doctype: &str, name: &str) -> Result<Option<Row>> {
+    Ok(store
+        .find(doctype, &[("name", Value::from(name))])?
+        .into_iter()
+        .next())
+}
+
+/// Variabel lingkungan berisi URL PostgreSQL untuk tes, mis. `postgres://user:pass@localhost/erprust_test`.
+pub const TEST_PG_URL: &str = "FRAPPE_TEST_PG_URL";
+
+/// Store untuk tes. Bila [`TEST_PG_URL`] di-set, hasilnya PostgreSQL dengan skema sementara berisi tabel
+/// semua DocType di `registry` (butuh fitur `postgres`). Bila tidak, [`MemoryStore`] kosong. Dengan begitu
+/// tes yang sama bisa dijalankan di memori maupun di database sungguhan.
+pub fn test_store(registry: &crate::Registry) -> Result<Box<dyn Store>> {
+    match std::env::var(TEST_PG_URL) {
+        Err(_) => Ok(Box::new(MemoryStore::default())),
+        #[cfg(feature = "postgres")]
+        Ok(url) => Ok(Box::new(crate::pg::PgStore::temp_schema(&url, registry)?)),
+        #[cfg(not(feature = "postgres"))]
+        Ok(_) => {
+            let _ = registry;
+            Err(Error::Database(format!(
+                "{TEST_PG_URL} di-set, tetapi frappe-core dibangun tanpa fitur `postgres`"
+            )))
+        }
+    }
+}
+
+/// DocType -> nama -> baris.
+type Tables = BTreeMap<String, BTreeMap<String, Row>>;
+
+/// Penyimpanan di memori untuk tes. Transaksi disimulasikan dengan salinan data.
+#[derive(Debug, Default, Clone)]
+pub struct MemoryStore {
+    tables: Tables,
+    series: BTreeMap<String, u64>,
+    snapshot: Option<Box<(Tables, BTreeMap<String, u64>)>>,
+}
+
+impl MemoryStore {
+    /// Jumlah baris satu DocType.
+    pub fn count(&self, doctype: &str) -> usize {
+        self.tables.get(doctype).map_or(0, BTreeMap::len)
+    }
+}
+
+fn row_name(doctype: &str, row: &Row) -> Result<String> {
+    match row.get("name") {
+        Some(Value::String(s)) if !s.is_empty() => Ok(s.clone()),
+        _ => Err(Error::validation(format!("{doctype}: row without name"))),
+    }
+}
+
+fn matches(row: &Row, filters: Filters<'_>) -> bool {
+    filters
+        .iter()
+        .all(|(k, v)| row.get(*k).unwrap_or(&Value::Null) == v)
+}
+
+impl Store for MemoryStore {
+    fn begin(&mut self) -> Result<()> {
+        self.snapshot = Some(Box::new((self.tables.clone(), self.series.clone())));
+        Ok(())
+    }
+
+    fn commit(&mut self) -> Result<()> {
+        self.snapshot = None;
+        Ok(())
+    }
+
+    fn rollback(&mut self) -> Result<()> {
+        if let Some(snap) = self.snapshot.take() {
+            (self.tables, self.series) = *snap;
+        }
+        Ok(())
+    }
+
+    fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        let mut rows: Vec<Row> = self
+            .tables
+            .get(doctype)
+            .into_iter()
+            .flat_map(BTreeMap::values)
+            .filter(|r| matches(r, filters))
+            .cloned()
+            .collect();
+        rows.sort_by_key(|r| r.get("idx").and_then(Value::as_i64).unwrap_or(0));
+        Ok(rows)
+    }
+
+    fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
+        let name = row_name(doctype, &row)?;
+        let table = self.tables.entry(doctype.to_string()).or_default();
+        if table.contains_key(&name) {
+            return Err(Error::Duplicate {
+                doctype: doctype.into(),
+                name,
+            });
+        }
+        table.insert(name, row);
+        Ok(())
+    }
+
+    fn update(&mut self, doctype: &str, row: Row) -> Result<()> {
+        let name = row_name(doctype, &row)?;
+        match self.tables.get_mut(doctype).and_then(|t| t.get_mut(&name)) {
+            Some(slot) => {
+                slot.extend(row);
+                Ok(())
+            }
+            None => Err(Error::not_found(doctype, name)),
+        }
+    }
+
+    fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize> {
+        let Some(table) = self.tables.get_mut(doctype) else {
+            return Ok(0);
+        };
+        let before = table.len();
+        table.retain(|_, r| !matches(r, filters));
+        Ok(before - table.len())
+    }
+
+    fn next_series(&mut self, key: &str) -> Result<u64> {
+        let n = self.series.entry(key.to_string()).or_insert(0);
+        *n += 1;
+        Ok(*n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use frappe_meta::serde_json::json;
+
+    use super::*;
+
+    fn row(v: Value) -> Row {
+        v.as_object().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn crud_series_and_rollback() -> Result<()> {
+        let mut s = MemoryStore::default();
+        s.insert("Item", row(json!({"name": "A", "idx": 2})))?;
+        s.insert("Item", row(json!({"name": "B", "idx": 1, "group": "X"})))?;
+        assert!(matches!(
+            s.insert("Item", row(json!({"name": "A"}))),
+            Err(Error::Duplicate { .. })
+        ));
+        let names: Vec<_> = s.find("Item", &[])?.iter().map(|r| r["name"].clone()).collect();
+        assert_eq!(names, [json!("B"), json!("A")], "urut idx");
+        assert_eq!(s.find("Item", &[("group", json!("X"))])?.len(), 1);
+
+        s.begin()?;
+        assert_eq!(s.next_series("QG-")?, 1);
+        s.delete("Item", &[("name", json!("A"))])?;
+        s.rollback()?;
+        assert_eq!(s.count("Item"), 2);
+        assert_eq!(s.next_series("QG-")?, 1, "series ikut di-rollback");
+        assert!(matches!(
+            s.update("Item", row(json!({"name": "Z"}))),
+            Err(Error::NotFound { .. })
+        ));
+        Ok(())
+    }
+}

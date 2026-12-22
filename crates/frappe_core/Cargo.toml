@@ -1,0 +1,24 @@
+[package]
+name = "frappe-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Pengganti framework Frappe: metadata, persistensi, siklus dokumen, naming, permission, API, job"
+
+[lints]
+workspace = true
+
+[dependencies]
+frappe-meta = { path = "../frappe_meta" }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+md5.workspace = true
+sha1_smol.workspace = true
+postgres = { workspace = true, optional = true }
+
+[features]
+# `PgStore` untuk PostgreSQL (FRM-03-001). Mati secara default agar crate modul tetap ringan.
+postgres = ["dep:postgres"]

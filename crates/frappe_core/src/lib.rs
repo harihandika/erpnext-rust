@@ -1,0 +1,56 @@
+//! Pengganti framework Frappe: metadata DocType, persistensi, siklus dokumen, naming, permission, API,
+//! job, dan scheduler.
+//!
+//! Alur pemakaian dari crate modul:
+//!
+//! ```ignore
+//! let mut registry = Registry::default();
+//! registry.load_json(erp_quality::DOCTYPE_JSON)?;            // metadata sekali saat startup
+//! let mut ctx = Ctx::new(&mut store, &registry, "Administrator");
+//! let mut goal: QualityGoal = document::new_doc(&ctx)?;     // default dari metadata
+//! goal.goal = Some("Reduce Returns".into());
+//! document::insert(&mut ctx, &mut goal)?;                    // naming, validasi, hook, tulis: satu transaksi
+//! ```
+//!
+//! Status per tugas ada di `docs/rencana-kerja/status.json`; ringkasan di `docs/HANDOVER.md`.
+
+pub mod context;
+pub mod document;
+pub mod error;
+pub mod logging;
+pub mod naming;
+pub mod nestedset;
+pub mod num;
+pub mod permissions;
+#[cfg(feature = "postgres")]
+pub mod pg;
+pub mod scheduler;
+pub mod schema;
+pub mod store;
+pub mod users;
+pub mod validate;
+
+pub use context::{Ctx, Flags, Registry};
+pub use document::{Action, Controller};
+pub use error::{Error, Result};
+/// Metadata DocType (parser, tipe field, codegen).
+pub use frappe_meta as meta;
+pub use permissions::Perm;
+#[cfg(feature = "postgres")]
+pub use pg::PgStore;
+pub use store::{MemoryStore, Row, Store, test_store};
+
+/// JSON DocType inti Frappe yang dipakai `frappe_core`: User, User Type, Role, Has Role, User Permission, DocShare,
+/// Scheduled Job Type, dan Scheduled Job Log. Isinya subset field dari `frappe/core/doctype/*` (nama, tipe, dan opsi
+/// field sama), cukup untuk membaca tabel database bersama dan membuat tabel tes. Daftarkan dengan
+/// `registry.load_json(frappe_core::CORE_DOCTYPE_JSON)`.
+pub const CORE_DOCTYPE_JSON: &[&str] = &[
+    include_str!("../core/user.json"),
+    include_str!("../core/user_type.json"),
+    include_str!("../core/role.json"),
+    include_str!("../core/has_role.json"),
+    include_str!("../core/user_permission.json"),
+    include_str!("../core/docshare.json"),
+    include_str!("../core/scheduled_job_type.json"),
+    include_str!("../core/scheduled_job_log.json"),
+];

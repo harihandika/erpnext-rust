@@ -1,0 +1,17 @@
+# scaffold: dibangkitkan tools/gen_docs.py (hapus baris ini untuk mengedit manual)
+[package]
+name = "erp-regional"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Lapisan 8"
+
+[lints]
+workspace = true
+
+[dependencies]
+frappe-core = { path = "../frappe_core" }
+erp-accounts-core = { path = "../erp_accounts_core" }
+erp-transactions = { path = "../erp_transactions" }
+erp-accounts = { path = "../erp_accounts" }

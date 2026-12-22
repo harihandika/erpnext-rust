@@ -1,0 +1,1800 @@
+{
+ "modules": {
+  "Setup": {
+   "no": 1,
+   "crate": "erp_setup",
+   "default_crate": "erp_setup",
+   "kompleksitas": "Sedang",
+   "folder": "setup",
+   "doc": "docs/modules/01-setup.md"
+  },
+  "Accounts": {
+   "no": 2,
+   "crate": "erp_accounts_core + erp_accounts",
+   "default_crate": "erp_accounts",
+   "kompleksitas": "Sangat tinggi",
+   "folder": "accounts",
+   "doc": "docs/modules/02-accounts.md"
+  },
+  "Stock": {
+   "no": 3,
+   "crate": "erp_stock_core + erp_stock",
+   "default_crate": "erp_stock",
+   "kompleksitas": "Sangat tinggi",
+   "folder": "stock",
+   "doc": "docs/modules/03-stock.md"
+  },
+  "Selling": {
+   "no": 4,
+   "crate": "erp_selling",
+   "default_crate": "erp_selling",
+   "kompleksitas": "Tinggi",
+   "folder": "selling",
+   "doc": "docs/modules/04-selling.md"
+  },
+  "Buying": {
+   "no": 5,
+   "crate": "erp_buying",
+   "default_crate": "erp_buying",
+   "kompleksitas": "Sedang-tinggi",
+   "folder": "buying",
+   "doc": "docs/modules/05-buying.md"
+  },
+  "Manufacturing": {
+   "no": 6,
+   "crate": "erp_manufacturing",
+   "default_crate": "erp_manufacturing",
+   "kompleksitas": "Tinggi",
+   "folder": "manufacturing",
+   "doc": "docs/modules/06-manufacturing.md"
+  },
+  "Projects": {
+   "no": 7,
+   "crate": "erp_projects",
+   "default_crate": "erp_projects",
+   "kompleksitas": "Sedang",
+   "folder": "projects",
+   "doc": "docs/modules/07-projects.md"
+  },
+  "CRM": {
+   "no": 8,
+   "crate": "erp_crm",
+   "default_crate": "erp_crm",
+   "kompleksitas": "Rendah-sedang",
+   "folder": "crm",
+   "doc": "docs/modules/08-crm.md"
+  },
+  "Assets": {
+   "no": 9,
+   "crate": "erp_assets",
+   "default_crate": "erp_assets",
+   "kompleksitas": "Sedang-tinggi",
+   "folder": "assets",
+   "doc": "docs/modules/09-assets.md"
+  },
+  "Subcontracting": {
+   "no": 10,
+   "crate": "erp_subcontracting",
+   "default_crate": "erp_subcontracting",
+   "kompleksitas": "Tinggi",
+   "folder": "subcontracting",
+   "doc": "docs/modules/10-subcontracting.md"
+  },
+  "Support": {
+   "no": 11,
+   "crate": "erp_support",
+   "default_crate": "erp_support",
+   "kompleksitas": "Rendah-sedang",
+   "folder": "support",
+   "doc": "docs/modules/11-support.md"
+  },
+  "Maintenance": {
+   "no": 12,
+   "crate": "erp_maintenance",
+   "default_crate": "erp_maintenance",
+   "kompleksitas": "Rendah",
+   "folder": "maintenance",
+   "doc": "docs/modules/12-maintenance.md"
+  },
+  "Quality Management": {
+   "no": 13,
+   "crate": "erp_quality",
+   "default_crate": "erp_quality",
+   "kompleksitas": "Rendah",
+   "folder": "quality_management",
+   "doc": "docs/modules/13-quality-management.md"
+  },
+  "Regional": {
+   "no": 14,
+   "crate": "erp_regional",
+   "default_crate": "erp_regional",
+   "kompleksitas": "Rendah-sedang",
+   "folder": "regional",
+   "doc": "docs/modules/14-regional.md"
+  },
+  "ERPNext Integrations": {
+   "no": 15,
+   "crate": "erp_integrations",
+   "default_crate": "erp_integrations",
+   "kompleksitas": "Rendah",
+   "folder": "erpnext_integrations",
+   "doc": "docs/modules/15-erpnext-integrations.md"
+  },
+  "Telephony": {
+   "no": 16,
+   "crate": "erp_telephony",
+   "default_crate": "erp_telephony",
+   "kompleksitas": "Rendah",
+   "folder": "telephony",
+   "doc": "docs/modules/16-telephony.md"
+  },
+  "Communication": {
+   "no": 17,
+   "crate": "erp_communication",
+   "default_crate": "erp_communication",
+   "kompleksitas": "Rendah",
+   "folder": "communication",
+   "doc": "docs/modules/17-communication.md"
+  },
+  "Bulk Transaction": {
+   "no": 18,
+   "crate": "erp_bulk_transaction",
+   "default_crate": "erp_bulk_transaction",
+   "kompleksitas": "Rendah",
+   "folder": "bulk_transaction",
+   "doc": "docs/modules/18-bulk-transaction.md"
+  },
+  "EDI": {
+   "no": 19,
+   "crate": "erp_edi",
+   "default_crate": "erp_edi",
+   "kompleksitas": "Rendah",
+   "folder": "edi",
+   "doc": "docs/modules/19-edi.md"
+  },
+  "Portal": {
+   "no": 20,
+   "crate": "erp_portal",
+   "default_crate": "erp_portal",
+   "kompleksitas": "Rendah",
+   "folder": "portal",
+   "doc": "docs/modules/20-portal.md"
+  },
+  "Utilities": {
+   "no": 21,
+   "crate": "erp_utilities",
+   "default_crate": "erp_utilities",
+   "kompleksitas": "Rendah",
+   "folder": "utilities",
+   "doc": "docs/modules/21-utilities.md"
+  }
+ },
+ "crates": [
+  {
+   "name": "frappe_meta",
+   "layer": 0,
+   "deps": [],
+   "fase": 0
+  },
+  {
+   "name": "frappe_core",
+   "layer": 1,
+   "deps": [
+    "frappe_meta"
+   ],
+   "fase": 0
+  },
+  {
+   "name": "erp_setup",
+   "layer": 2,
+   "deps": [
+    "frappe_core"
+   ],
+   "fase": 1
+  },
+  {
+   "name": "erp_accounts_core",
+   "layer": 3,
+   "deps": [
+    "frappe_core",
+    "erp_setup"
+   ],
+   "fase": 1
+  },
+  {
+   "name": "erp_stock_core",
+   "layer": 4,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core"
+   ],
+   "fase": 1
+  },
+  {
+   "name": "erp_party",
+   "layer": 5,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core"
+   ],
+   "fase": 2
+  },
+  {
+   "name": "erp_transactions",
+   "layer": 6,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core",
+    "erp_party"
+   ],
+   "fase": 2
+  },
+  {
+   "name": "erp_crm",
+   "layer": 3,
+   "deps": [
+    "frappe_core",
+    "erp_setup"
+   ],
+   "fase": 2
+  },
+  {
+   "name": "erp_accounts",
+   "layer": 7,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core",
+    "erp_transactions",
+    "erp_party"
+   ],
+   "fase": 3
+  },
+  {
+   "name": "erp_stock",
+   "layer": 7,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core",
+    "erp_transactions",
+    "erp_party"
+   ],
+   "fase": 3
+  },
+  {
+   "name": "erp_selling",
+   "layer": 7,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core",
+    "erp_transactions",
+    "erp_crm",
+    "erp_party"
+   ],
+   "fase": 3
+  },
+  {
+   "name": "erp_buying",
+   "layer": 7,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core",
+    "erp_transactions",
+    "erp_party"
+   ],
+   "fase": 3
+  },
+  {
+   "name": "erp_projects",
+   "layer": 6,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_party"
+   ],
+   "fase": 4
+  },
+  {
+   "name": "erp_manufacturing",
+   "layer": 8,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core",
+    "erp_transactions",
+    "erp_stock"
+   ],
+   "fase": 4
+  },
+  {
+   "name": "erp_assets",
+   "layer": 7,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_accounts_core",
+    "erp_stock_core",
+    "erp_transactions"
+   ],
+   "fase": 4
+  },
+  {
+   "name": "erp_subcontracting",
+   "layer": 9,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_stock_core",
+    "erp_transactions",
+    "erp_stock",
+    "erp_buying",
+    "erp_manufacturing"
+   ],
+   "fase": 4
+  },
+  {
+   "name": "erp_support",
+   "layer": 3,
+   "deps": [
+    "frappe_core",
+    "erp_setup"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_maintenance",
+   "layer": 5,
+   "deps": [
+    "frappe_core",
+    "erp_setup",
+    "erp_stock_core"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_quality",
+   "layer": 2,
+   "deps": [
+    "frappe_core"
+   ],
+   "fase": 0
+  },
+  {
+   "name": "erp_regional",
+   "layer": 8,
+   "deps": [
+    "frappe_core",
+    "erp_accounts_core",
+    "erp_transactions",
+    "erp_accounts"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_integrations",
+   "layer": 8,
+   "deps": [
+    "frappe_core",
+    "erp_accounts"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_telephony",
+   "layer": 4,
+   "deps": [
+    "frappe_core",
+    "erp_crm"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_communication",
+   "layer": 3,
+   "deps": [
+    "frappe_core",
+    "erp_setup"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_edi",
+   "layer": 2,
+   "deps": [
+    "frappe_core"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_bulk_transaction",
+   "layer": 2,
+   "deps": [
+    "frappe_core"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_portal",
+   "layer": 5,
+   "deps": [
+    "frappe_core",
+    "erp_stock_core"
+   ],
+   "fase": 5
+  },
+  {
+   "name": "erp_utilities",
+   "layer": 2,
+   "deps": [
+    "frappe_core"
+   ],
+   "fase": 5
+  }
+ ],
+ "doctype_crate": {
+  "Account": "erp_accounts_core",
+  "Accounting Dimension": "erp_accounts_core",
+  "Accounting Dimension Filter": "erp_accounts_core",
+  "Accounting Period": "erp_accounts_core",
+  "Accounts Settings": "erp_accounts_core",
+  "Account Category": "erp_accounts_core",
+  "Account Closing Balance": "erp_accounts_core",
+  "Advance Payment Ledger Entry": "erp_accounts_core",
+  "Bank": "erp_accounts_core",
+  "Bank Account": "erp_accounts_core",
+  "Bank Account Balance": "erp_accounts_core",
+  "Bank Account Subtype": "erp_accounts_core",
+  "Bank Account Type": "erp_accounts_core",
+  "Bank Clearance": "erp_accounts",
+  "Bank Guarantee": "erp_accounts",
+  "Bank Reconciliation Tool": "erp_accounts",
+  "Bank Statement Import": "erp_accounts_core",
+  "Bank Statement Import Log": "erp_accounts_core",
+  "Bank Transaction": "erp_accounts",
+  "Bank Transaction Rule": "erp_accounts_core",
+  "Bisect Accounting Statements": "erp_accounts",
+  "Bisect Nodes": "erp_accounts_core",
+  "Budget": "erp_accounts",
+  "Cashier Closing": "erp_accounts",
+  "Chart of Accounts Importer": "erp_accounts",
+  "Cheque Print Template": "erp_accounts_core",
+  "Cost Center": "erp_accounts_core",
+  "Cost Center Allocation": "erp_accounts",
+  "Coupon Code": "erp_accounts_core",
+  "Currency Exchange Settings": "erp_accounts",
+  "Dunning": "erp_accounts",
+  "Dunning Type": "erp_accounts_core",
+  "Exchange Rate Revaluation": "erp_accounts",
+  "Finance Book": "erp_accounts_core",
+  "Financial Report Template": "erp_accounts_core",
+  "Fiscal Year": "erp_accounts_core",
+  "GL Entry": "erp_accounts_core",
+  "Invoice Discounting": "erp_accounts",
+  "Item Tax Template": "erp_accounts_core",
+  "Journal Entry": "erp_accounts",
+  "Journal Entry Template": "erp_accounts_core",
+  "Ledger Health": "erp_accounts_core",
+  "Ledger Health Monitor": "erp_accounts",
+  "Ledger Merge": "erp_accounts_core",
+  "Loyalty Point Entry": "erp_accounts_core",
+  "Loyalty Program": "erp_accounts_core",
+  "Mode of Payment": "erp_accounts_core",
+  "Monthly Distribution": "erp_accounts_core",
+  "Opening Invoice Creation Tool": "erp_accounts",
+  "Party Link": "erp_accounts_core",
+  "Payment Entry": "erp_accounts",
+  "Payment Ledger Entry": "erp_accounts_core",
+  "Payment Order": "erp_accounts",
+  "Payment Reconciliation": "erp_accounts",
+  "Payment Request": "erp_accounts",
+  "Payment Term": "erp_accounts_core",
+  "Payment Terms Template": "erp_accounts_core",
+  "Pegged Currencies": "erp_accounts",
+  "Period Closing Voucher": "erp_accounts",
+  "POS Closing Entry": "erp_accounts",
+  "POS Invoice": "erp_accounts",
+  "POS Invoice Merge Log": "erp_accounts",
+  "POS Opening Entry": "erp_accounts",
+  "POS Profile": "erp_accounts_core",
+  "POS Settings": "erp_accounts",
+  "Pricing Rule": "erp_accounts_core",
+  "Process Deferred Accounting": "erp_accounts",
+  "Process Payment Reconciliation": "erp_accounts",
+  "Process Payment Reconciliation Log": "erp_accounts_core",
+  "Process Period Closing Voucher": "erp_accounts",
+  "Process Statement Of Accounts": "erp_accounts_core",
+  "Process Subscription": "erp_accounts",
+  "Promotional Scheme": "erp_accounts_core",
+  "Purchase Invoice": "erp_accounts",
+  "Purchase Taxes and Charges Template": "erp_accounts_core",
+  "Repost Accounting Ledger": "erp_accounts",
+  "Repost Payment Ledger": "erp_accounts",
+  "Sales Invoice": "erp_accounts",
+  "Sales Taxes and Charges Template": "erp_accounts_core",
+  "Shareholder": "erp_accounts_core",
+  "Share Transfer": "erp_accounts",
+  "Share Type": "erp_accounts_core",
+  "Shipping Rule": "erp_accounts_core",
+  "Subscription": "erp_accounts_core",
+  "Subscription Plan": "erp_accounts_core",
+  "Subscription Settings": "erp_accounts",
+  "Tax Category": "erp_accounts_core",
+  "Tax Rule": "erp_accounts_core",
+  "Tax Withholding Category": "erp_accounts_core",
+  "Tax Withholding Group": "erp_accounts_core",
+  "Unreconcile Payment": "erp_accounts",
+  "Asset": "erp_assets",
+  "Asset Activity": "erp_assets",
+  "Asset Capitalization": "erp_assets",
+  "Asset Category": "erp_assets",
+  "Asset Depreciation Schedule": "erp_assets",
+  "Asset Maintenance": "erp_assets",
+  "Asset Maintenance Log": "erp_assets",
+  "Asset Maintenance Team": "erp_assets",
+  "Asset Movement": "erp_assets",
+  "Asset Repair": "erp_assets",
+  "Asset Shift Allocation": "erp_assets",
+  "Asset Shift Factor": "erp_assets",
+  "Asset Value Adjustment": "erp_assets",
+  "Location": "erp_assets",
+  "Bulk Transaction Log": "erp_bulk_transaction",
+  "Bulk Transaction Log Detail": "erp_bulk_transaction",
+  "Buying Settings": "erp_buying",
+  "Purchase Order": "erp_buying",
+  "Request for Quotation": "erp_buying",
+  "Supplier": "erp_party",
+  "Supplier Quotation": "erp_buying",
+  "Supplier Scorecard": "erp_buying",
+  "Supplier Scorecard Criteria": "erp_buying",
+  "Supplier Scorecard Period": "erp_buying",
+  "Supplier Scorecard Standing": "erp_buying",
+  "Supplier Scorecard Variable": "erp_buying",
+  "Communication Medium": "erp_communication",
+  "Appointment": "erp_crm",
+  "Appointment Booking Settings": "erp_crm",
+  "Campaign": "erp_crm",
+  "Competitor": "erp_crm",
+  "Contract": "erp_crm",
+  "Contract Template": "erp_crm",
+  "CRM Settings": "erp_crm",
+  "Email Campaign": "erp_crm",
+  "Lead": "erp_crm",
+  "Market Segment": "erp_crm",
+  "Opportunity": "erp_crm",
+  "Opportunity Lost Reason": "erp_crm",
+  "Opportunity Type": "erp_crm",
+  "Prospect": "erp_crm",
+  "Sales Stage": "erp_crm",
+  "Code List": "erp_edi",
+  "Common Code": "erp_edi",
+  "Plaid Settings": "erp_integrations",
+  "Maintenance Schedule": "erp_maintenance",
+  "Maintenance Visit": "erp_maintenance",
+  "Blanket Order": "erp_manufacturing",
+  "BOM": "erp_manufacturing",
+  "BOM Creator": "erp_manufacturing",
+  "BOM Update Log": "erp_manufacturing",
+  "BOM Update Tool": "erp_manufacturing",
+  "Downtime Entry": "erp_manufacturing",
+  "Job Card": "erp_manufacturing",
+  "Manufacturing Settings": "erp_manufacturing",
+  "Master Production Schedule": "erp_manufacturing",
+  "Operation": "erp_manufacturing",
+  "Plant Floor": "erp_manufacturing",
+  "Production Plan": "erp_manufacturing",
+  "Production Plan Schedule": "erp_manufacturing",
+  "Routing": "erp_manufacturing",
+  "Sales Forecast": "erp_manufacturing",
+  "Workstation": "erp_manufacturing",
+  "Workstation Operating Component": "erp_manufacturing",
+  "Workstation Type": "erp_manufacturing",
+  "Work Order": "erp_manufacturing",
+  "Activity Cost": "erp_projects",
+  "Activity Type": "erp_projects",
+  "Project": "erp_projects",
+  "Projects Settings": "erp_projects",
+  "Project Template": "erp_projects",
+  "Project Type": "erp_projects",
+  "Project Update": "erp_projects",
+  "Task": "erp_projects",
+  "Task Type": "erp_projects",
+  "Timesheet": "erp_projects",
+  "Non Conformance": "erp_quality",
+  "Quality Action": "erp_quality",
+  "Quality Feedback": "erp_quality",
+  "Quality Feedback Template": "erp_quality",
+  "Quality Goal": "erp_quality",
+  "Quality Meeting": "erp_quality",
+  "Quality Procedure": "erp_quality",
+  "Quality Review": "erp_quality",
+  "Import Supplier Invoice": "erp_regional",
+  "Lower Deduction Certificate": "erp_regional",
+  "South Africa VAT Settings": "erp_regional",
+  "UAE VAT Settings": "erp_regional",
+  "Customer": "erp_party",
+  "Delivery Schedule Item": "erp_selling",
+  "Industry Type": "erp_selling",
+  "Installation Note": "erp_selling",
+  "Party Specific Item": "erp_selling",
+  "Product Bundle": "erp_selling",
+  "Proforma Invoice": "erp_selling",
+  "Quotation": "erp_selling",
+  "Sales Order": "erp_selling",
+  "Sales Partner Type": "erp_selling",
+  "Selling Settings": "erp_selling",
+  "SMS Center": "erp_selling",
+  "Authorization Control": "erp_setup",
+  "Authorization Rule": "erp_setup",
+  "Branch": "erp_setup",
+  "Brand": "erp_setup",
+  "Company": "erp_setup",
+  "Currency Exchange": "erp_setup",
+  "Customer Group": "erp_setup",
+  "Department": "erp_setup",
+  "Designation": "erp_setup",
+  "Driver": "erp_setup",
+  "Email Digest": "erp_setup",
+  "Employee": "erp_setup",
+  "Employee Group": "erp_setup",
+  "Global Defaults": "erp_setup",
+  "Holiday List": "erp_setup",
+  "Incoterm": "erp_setup",
+  "Item Group": "erp_setup",
+  "Party Type": "erp_setup",
+  "Quotation Lost Reason": "erp_setup",
+  "Sales Partner": "erp_setup",
+  "Sales Person": "erp_setup",
+  "Supplier Group": "erp_setup",
+  "Terms and Conditions": "erp_setup",
+  "Territory": "erp_setup",
+  "Transaction Deletion Record": "erp_setup",
+  "UOM": "erp_setup",
+  "UOM Conversion Factor": "erp_setup",
+  "Vehicle": "erp_setup",
+  "Batch": "erp_stock_core",
+  "Bin": "erp_stock_core",
+  "Customs Tariff Number": "erp_stock_core",
+  "Delivery Note": "erp_stock",
+  "Delivery Settings": "erp_stock",
+  "Delivery Trip": "erp_stock",
+  "Inventory Dimension": "erp_stock_core",
+  "Item": "erp_stock_core",
+  "Item Alternative": "erp_stock_core",
+  "Item Attribute": "erp_stock_core",
+  "Item Lead Time": "erp_stock_core",
+  "Item Manufacturer": "erp_stock_core",
+  "Item Price": "erp_stock_core",
+  "Item Standard Cost": "erp_stock",
+  "Item Variant Settings": "erp_stock",
+  "Landed Cost Voucher": "erp_stock",
+  "Manufacturer": "erp_stock_core",
+  "Material Request": "erp_stock",
+  "Packing Slip": "erp_stock",
+  "Pick List": "erp_stock",
+  "Price List": "erp_stock_core",
+  "Purchase Receipt": "erp_stock",
+  "Putaway Rule": "erp_stock_core",
+  "Quality Inspection": "erp_stock",
+  "Quality Inspection Parameter": "erp_stock_core",
+  "Quality Inspection Parameter Group": "erp_stock_core",
+  "Quality Inspection Template": "erp_stock_core",
+  "Quick Stock Balance": "erp_stock",
+  "Repost Item Valuation": "erp_stock_core",
+  "Serial and Batch Bundle": "erp_stock_core",
+  "Serial No": "erp_stock_core",
+  "Shipment": "erp_stock",
+  "Shipment Parcel Template": "erp_stock_core",
+  "Stock Closing Balance": "erp_stock_core",
+  "Stock Closing Entry": "erp_stock_core",
+  "Stock Entry": "erp_stock",
+  "Stock Entry Type": "erp_stock_core",
+  "Stock Ledger Entry": "erp_stock_core",
+  "Stock Reconciliation": "erp_stock",
+  "Stock Reposting Settings": "erp_stock",
+  "Stock Reservation Entry": "erp_stock",
+  "Stock Settings": "erp_stock_core",
+  "UOM Category": "erp_stock_core",
+  "Warehouse": "erp_stock_core",
+  "Warehouse Type": "erp_stock_core",
+  "Subcontracting BOM": "erp_subcontracting",
+  "Subcontracting Inward Order": "erp_subcontracting",
+  "Subcontracting Order": "erp_subcontracting",
+  "Subcontracting Receipt": "erp_subcontracting",
+  "Issue": "erp_support",
+  "Issue Priority": "erp_support",
+  "Issue Type": "erp_support",
+  "Service Level Agreement": "erp_support",
+  "Support Settings": "erp_support",
+  "Warranty Claim": "erp_support",
+  "Call Log": "erp_telephony",
+  "Incoming Call Settings": "erp_telephony",
+  "Telephony Call Type": "erp_telephony",
+  "Voice Call Settings": "erp_telephony",
+  "Rename Tool": "erp_utilities",
+  "Video": "erp_utilities",
+  "Video Settings": "erp_utilities",
+  "Accounting Dimension Detail": "erp_accounts_core",
+  "Advance Taxes and Charges": "erp_accounts",
+  "Allowed Dimension": "erp_accounts_core",
+  "Allowed To Transact With": "erp_party",
+  "Applicable On Account": "erp_accounts_core",
+  "Bank Clearance Detail": "erp_accounts",
+  "Bank Statement Import Log Column Map": "erp_accounts_core",
+  "Bank Transaction Mapping": "erp_accounts_core",
+  "Bank Transaction Payments": "erp_accounts",
+  "Bank Transaction Rule Accounts": "erp_accounts_core",
+  "Bank Transaction Rule Description Conditions": "erp_accounts_core",
+  "Budget Account": "erp_accounts",
+  "Budget Distribution": "erp_accounts",
+  "Campaign Item": "erp_accounts_core",
+  "Cashier Closing Payments": "erp_accounts",
+  "Closed Document": "erp_accounts_core",
+  "Cost Center Allocation Percentage": "erp_accounts",
+  "Currency Exchange Settings Details": "erp_accounts",
+  "Currency Exchange Settings Result": "erp_accounts",
+  "Customer Group Item": "erp_accounts_core",
+  "Customer Item": "erp_accounts_core",
+  "Discounted Invoice": "erp_accounts",
+  "Dunning Letter Text": "erp_accounts_core",
+  "Exchange Rate Revaluation Account": "erp_accounts",
+  "Financial Report Row": "erp_accounts_core",
+  "Fiscal Year Company": "erp_accounts_core",
+  "Item Tax Template Detail": "erp_accounts_core",
+  "Item Wise Tax Detail": "erp_stock",
+  "Journal Entry Account": "erp_accounts",
+  "Journal Entry Template Account": "erp_accounts_core",
+  "Ledger Health Monitor Company": "erp_accounts",
+  "Ledger Merge Accounts": "erp_accounts_core",
+  "Loyalty Point Entry Redemption": "erp_accounts",
+  "Loyalty Program Collection": "erp_accounts_core",
+  "Mode of Payment Account": "erp_accounts_core",
+  "Monthly Distribution Percentage": "erp_accounts_core",
+  "Opening Invoice Creation Tool Item": "erp_accounts",
+  "Overdue Payment": "erp_accounts",
+  "Party Account": "erp_party",
+  "Payment Entry Deduction": "erp_accounts",
+  "Payment Entry Reference": "erp_accounts",
+  "Payment Order Reference": "erp_accounts",
+  "Payment Reconciliation Allocation": "erp_accounts",
+  "Payment Reconciliation Invoice": "erp_accounts",
+  "Payment Reconciliation Payment": "erp_accounts",
+  "Payment Reference": "erp_accounts",
+  "Payment Schedule": "erp_accounts",
+  "Payment Terms Template Detail": "erp_accounts_core",
+  "Pegged Currency Details": "erp_accounts",
+  "POS Closing Entry Detail": "erp_accounts",
+  "POS Closing Entry Taxes": "erp_accounts",
+  "POS Customer Group": "erp_accounts_core",
+  "POS Field": "erp_accounts",
+  "POS Invoice Item": "erp_accounts",
+  "POS Invoice Reference": "erp_accounts",
+  "POS Item Group": "erp_accounts_core",
+  "POS Opening Entry Detail": "erp_accounts",
+  "POS Payment Method": "erp_accounts_core",
+  "POS Profile User": "erp_accounts_core",
+  "POS Search Fields": "erp_accounts",
+  "Pricing Rule Brand": "erp_accounts_core",
+  "Pricing Rule Detail": "erp_stock",
+  "Pricing Rule Item Code": "erp_accounts_core",
+  "Pricing Rule Item Group": "erp_accounts_core",
+  "Process Payment Reconciliation Log Allocations": "erp_accounts_core",
+  "Process Period Closing Voucher Detail": "erp_accounts",
+  "Process Statement Of Accounts CC": "erp_accounts_core",
+  "Process Statement Of Accounts Customer": "erp_accounts_core",
+  "Promotional Scheme Price Discount": "erp_accounts_core",
+  "Promotional Scheme Product Discount": "erp_accounts_core",
+  "PSOA Cost Center": "erp_accounts_core",
+  "PSOA Project": "erp_accounts_core",
+  "Purchase Invoice Advance": "erp_accounts",
+  "Purchase Invoice Item": "erp_accounts",
+  "Purchase Taxes and Charges": "erp_accounts",
+  "Repost Accounting Ledger Items": "erp_accounts",
+  "Repost Allowed Types": "erp_accounts_core",
+  "Repost Payment Ledger Items": "erp_accounts",
+  "Sales Invoice Advance": "erp_accounts",
+  "Sales Invoice Item": "erp_accounts",
+  "Sales Invoice Payment": "erp_accounts",
+  "Sales Invoice Reference": "erp_accounts",
+  "Sales Invoice Timesheet": "erp_accounts",
+  "Sales Partner Item": "erp_accounts_core",
+  "Sales Taxes and Charges": "erp_stock",
+  "Share Balance": "erp_accounts_core",
+  "Shipping Rule Condition": "erp_accounts_core",
+  "Shipping Rule Country": "erp_accounts_core",
+  "South Africa VAT Account": "erp_regional",
+  "Subscription Invoice": "erp_accounts",
+  "Subscription Plan Detail": "erp_accounts",
+  "Supplier Group Item": "erp_accounts_core",
+  "Supplier Item": "erp_accounts_core",
+  "Tax Withholding Account": "erp_accounts_core",
+  "Tax Withholding Entry": "erp_accounts",
+  "Tax Withholding Rate": "erp_accounts_core",
+  "Territory Item": "erp_accounts_core",
+  "Transaction Deletion Record Details": "erp_setup",
+  "Unreconcile Payment Entries": "erp_accounts",
+  "Asset Capitalization Asset Item": "erp_assets",
+  "Asset Capitalization Service Item": "erp_assets",
+  "Asset Capitalization Stock Item": "erp_assets",
+  "Asset Category Account": "erp_assets",
+  "Asset Finance Book": "erp_assets",
+  "Asset Maintenance Task": "erp_assets",
+  "Asset Movement Item": "erp_assets",
+  "Asset Repair Consumed Item": "erp_assets",
+  "Asset Repair Purchase Invoice": "erp_assets",
+  "Depreciation Schedule": "erp_assets",
+  "Linked Location": "erp_assets",
+  "Maintenance Team Member": "erp_assets",
+  "Customer Number At Supplier": "erp_party",
+  "Purchase Order Item": "erp_buying",
+  "Purchase Receipt Item Supplied": "erp_accounts",
+  "Request for Quotation Item": "erp_buying",
+  "Request for Quotation Supplier": "erp_buying",
+  "Supplier Quotation Item": "erp_buying",
+  "Supplier Scorecard Scoring Criteria": "erp_buying",
+  "Supplier Scorecard Scoring Standing": "erp_buying",
+  "Supplier Scorecard Scoring Variable": "erp_buying",
+  "Communication Medium Timeslot": "erp_communication",
+  "Appointment Booking Slots": "erp_crm",
+  "Availability Of Slots": "erp_crm",
+  "Campaign Email Schedule": "erp_crm",
+  "Competitor Detail": "erp_crm",
+  "Contract Fulfilment Checklist": "erp_crm",
+  "Contract Template Fulfilment Terms": "erp_crm",
+  "CRM Note": "erp_crm",
+  "Frappe CRM Allowed User": "erp_crm",
+  "Lost Reason Detail": "erp_crm",
+  "Opportunity Item": "erp_crm",
+  "Opportunity Lost Reason Detail": "erp_crm",
+  "Prospect Lead": "erp_crm",
+  "Prospect Opportunity": "erp_crm",
+  "Maintenance Schedule Detail": "erp_maintenance",
+  "Maintenance Schedule Item": "erp_maintenance",
+  "Maintenance Visit Purpose": "erp_maintenance",
+  "Blanket Order Item": "erp_manufacturing",
+  "BOM Creator Item": "erp_manufacturing",
+  "BOM Creator Material": "erp_manufacturing",
+  "BOM Creator Operation": "erp_manufacturing",
+  "BOM Creator Secondary Item": "erp_manufacturing",
+  "BOM Explosion Item": "erp_manufacturing",
+  "BOM Item": "erp_manufacturing",
+  "BOM Operation": "erp_manufacturing",
+  "BOM Secondary Item": "erp_manufacturing",
+  "BOM Update Batch": "erp_manufacturing",
+  "BOM Website Item": "erp_manufacturing",
+  "BOM Website Operation": "erp_manufacturing",
+  "Job Card Item": "erp_manufacturing",
+  "Job Card Operation": "erp_manufacturing",
+  "Job Card Scheduled Time": "erp_manufacturing",
+  "Job Card Secondary Item": "erp_manufacturing",
+  "Job Card Time Log": "erp_manufacturing",
+  "Master Production Schedule Item": "erp_manufacturing",
+  "Material Request Plan Item": "erp_manufacturing",
+  "Production Plan Item": "erp_manufacturing",
+  "Production Plan Item Reference": "erp_manufacturing",
+  "Production Plan Material Request": "erp_manufacturing",
+  "Production Plan Material Request Warehouse": "erp_manufacturing",
+  "Production Plan Sales Order": "erp_manufacturing",
+  "Production Plan Sub Assembly Item": "erp_manufacturing",
+  "Sales Forecast Item": "erp_manufacturing",
+  "Sub Operation": "erp_manufacturing",
+  "Workstation Cost": "erp_manufacturing",
+  "Workstation Operating Component Account": "erp_manufacturing",
+  "Workstation Type Shape": "erp_manufacturing",
+  "Workstation Working Hour": "erp_manufacturing",
+  "Work Order Additional Item": "erp_manufacturing",
+  "Work Order Item": "erp_manufacturing",
+  "Work Order Operation": "erp_manufacturing",
+  "Website Attribute": "erp_portal",
+  "Website Filter Field": "erp_portal",
+  "Dependent Task": "erp_projects",
+  "Project Template Task": "erp_projects",
+  "Project User": "erp_projects",
+  "Task Depends On": "erp_projects",
+  "Timesheet Detail": "erp_projects",
+  "Quality Action Resolution": "erp_quality",
+  "Quality Feedback Parameter": "erp_quality",
+  "Quality Feedback Template Parameter": "erp_quality",
+  "Quality Goal Objective": "erp_quality",
+  "Quality Meeting Agenda": "erp_quality",
+  "Quality Meeting Minutes": "erp_quality",
+  "Quality Procedure Process": "erp_quality",
+  "Quality Review Objective": "erp_quality",
+  "UAE VAT Account": "erp_regional",
+  "Customer Credit Limit": "erp_party",
+  "Installation Note Item": "erp_selling",
+  "Product Bundle Item": "erp_selling",
+  "Proforma Invoice Item": "erp_selling",
+  "Quotation Item": "erp_selling",
+  "Sales Order Item": "erp_selling",
+  "Sales Team": "erp_party",
+  "Supplier Number At Customer": "erp_party",
+  "Driving License Category": "erp_setup",
+  "Email Digest Recipient": "erp_setup",
+  "Employee Education": "erp_setup",
+  "Employee External Work History": "erp_setup",
+  "Employee Group Table": "erp_setup",
+  "Employee Internal Work History": "erp_setup",
+  "Holiday": "erp_setup",
+  "Quotation Lost Reason Detail": "erp_selling",
+  "Target Detail": "erp_setup",
+  "Transaction Deletion Record Item": "erp_setup",
+  "Transaction Deletion Record To Delete": "erp_setup",
+  "Website Item Group": "erp_setup",
+  "Company Restriction": "erp_party",
+  "Delivery Note Item": "erp_stock",
+  "Delivery Stop": "erp_stock",
+  "Item Attribute Value": "erp_stock_core",
+  "Item Barcode": "erp_stock_core",
+  "Item Customer Detail": "erp_stock_core",
+  "Item Default": "erp_setup",
+  "Item Lead Time Supplier": "erp_stock_core",
+  "Item Quality Inspection Parameter": "erp_stock_core",
+  "Item Reorder": "erp_stock_core",
+  "Item Supplier": "erp_stock_core",
+  "Item Tax": "erp_stock_core",
+  "Item Variant": "erp_stock",
+  "Item Variant Attribute": "erp_stock_core",
+  "Item Website Specification": "erp_stock",
+  "Landed Cost Item": "erp_stock",
+  "Landed Cost Purchase Receipt": "erp_stock",
+  "Landed Cost Taxes and Charges": "erp_stock",
+  "Landed Cost Vendor Invoice": "erp_stock",
+  "Material Request Item": "erp_stock",
+  "Packed Item": "erp_stock",
+  "Packing Slip Item": "erp_stock",
+  "Pick List Item": "erp_stock",
+  "Price List Country": "erp_stock_core",
+  "Purchase Receipt Item": "erp_stock",
+  "Quality Inspection Reading": "erp_stock",
+  "Serial and Batch Entry": "erp_stock_core",
+  "Shipment Delivery Note": "erp_stock",
+  "Shipment Parcel": "erp_stock",
+  "Stock Entry Detail": "erp_stock",
+  "Stock Reconciliation Item": "erp_stock",
+  "UOM Conversion Detail": "erp_stock_core",
+  "Variant Field": "erp_stock",
+  "Subcontracting Inward Order Item": "erp_subcontracting",
+  "Subcontracting Inward Order Received Item": "erp_subcontracting",
+  "Subcontracting Inward Order Secondary Item": "erp_subcontracting",
+  "Subcontracting Inward Order Service Item": "erp_subcontracting",
+  "Subcontracting Order Item": "erp_subcontracting",
+  "Subcontracting Order Service Item": "erp_subcontracting",
+  "Subcontracting Order Supplied Item": "erp_subcontracting",
+  "Subcontracting Receipt Item": "erp_subcontracting",
+  "Subcontracting Receipt Supplied Item": "erp_subcontracting",
+  "Pause SLA On Status": "erp_support",
+  "Service Day": "erp_support",
+  "Service Level Priority": "erp_support",
+  "SLA Fulfilled On Status": "erp_support",
+  "Support Search Source": "erp_support",
+  "Incoming Call Handling Schedule": "erp_telephony",
+  "Portal User": "erp_party"
+ },
+ "parents_of": {
+  "Accounting Dimension Detail": [
+   "Accounting Dimension"
+  ],
+  "Allowed Dimension": [
+   "Accounting Dimension Filter"
+  ],
+  "Applicable On Account": [
+   "Accounting Dimension Filter"
+  ],
+  "Closed Document": [
+   "Accounting Period"
+  ],
+  "Repost Allowed Types": [
+   "Accounts Settings"
+  ],
+  "Bank Transaction Mapping": [
+   "Bank"
+  ],
+  "Bank Clearance Detail": [
+   "Bank Clearance"
+  ],
+  "Bank Statement Import Log Column Map": [
+   "Bank Statement Import Log"
+  ],
+  "Bank Transaction Payments": [
+   "Bank Transaction"
+  ],
+  "Bank Transaction Rule Accounts": [
+   "Bank Transaction Rule"
+  ],
+  "Bank Transaction Rule Description Conditions": [
+   "Bank Transaction Rule"
+  ],
+  "Budget Distribution": [
+   "Budget"
+  ],
+  "Cashier Closing Payments": [
+   "Cashier Closing"
+  ],
+  "Cost Center Allocation Percentage": [
+   "Cost Center Allocation"
+  ],
+  "Currency Exchange Settings Details": [
+   "Currency Exchange Settings"
+  ],
+  "Currency Exchange Settings Result": [
+   "Currency Exchange Settings"
+  ],
+  "Overdue Payment": [
+   "Dunning"
+  ],
+  "Dunning Letter Text": [
+   "Dunning Type"
+  ],
+  "Exchange Rate Revaluation Account": [
+   "Exchange Rate Revaluation"
+  ],
+  "Financial Report Row": [
+   "Financial Report Template"
+  ],
+  "Fiscal Year Company": [
+   "Fiscal Year"
+  ],
+  "Discounted Invoice": [
+   "Invoice Discounting"
+  ],
+  "Item Tax Template Detail": [
+   "Item Tax Template"
+  ],
+  "Journal Entry Account": [
+   "Journal Entry"
+  ],
+  "Tax Withholding Entry": [
+   "Journal Entry",
+   "Payment Entry",
+   "Purchase Invoice",
+   "Sales Invoice"
+  ],
+  "Journal Entry Template Account": [
+   "Journal Entry Template"
+  ],
+  "Ledger Health Monitor Company": [
+   "Ledger Health Monitor"
+  ],
+  "Ledger Merge Accounts": [
+   "Ledger Merge"
+  ],
+  "Loyalty Program Collection": [
+   "Loyalty Program"
+  ],
+  "Mode of Payment Account": [
+   "Mode of Payment"
+  ],
+  "Monthly Distribution Percentage": [
+   "Monthly Distribution"
+  ],
+  "Opening Invoice Creation Tool Item": [
+   "Opening Invoice Creation Tool"
+  ],
+  "Advance Taxes and Charges": [
+   "Payment Entry"
+  ],
+  "Payment Entry Deduction": [
+   "Payment Entry"
+  ],
+  "Payment Entry Reference": [
+   "Payment Entry"
+  ],
+  "Payment Order Reference": [
+   "Payment Order"
+  ],
+  "Payment Reconciliation Allocation": [
+   "Payment Reconciliation"
+  ],
+  "Payment Reconciliation Invoice": [
+   "Payment Reconciliation"
+  ],
+  "Payment Reconciliation Payment": [
+   "Payment Reconciliation"
+  ],
+  "Payment Reference": [
+   "Payment Request"
+  ],
+  "Subscription Plan Detail": [
+   "Payment Request",
+   "Subscription"
+  ],
+  "Payment Terms Template Detail": [
+   "Payment Terms Template"
+  ],
+  "Pegged Currency Details": [
+   "Pegged Currencies"
+  ],
+  "POS Closing Entry Detail": [
+   "POS Closing Entry"
+  ],
+  "POS Closing Entry Taxes": [
+   "POS Closing Entry"
+  ],
+  "POS Invoice Reference": [
+   "POS Closing Entry",
+   "POS Invoice Merge Log"
+  ],
+  "Sales Invoice Reference": [
+   "POS Closing Entry"
+  ],
+  "Item Wise Tax Detail": [
+   "Delivery Note",
+   "POS Invoice",
+   "Purchase Invoice",
+   "Purchase Order",
+   "Purchase Receipt",
+   "Quotation",
+   "Sales Invoice",
+   "Sales Order",
+   "Supplier Quotation"
+  ],
+  "POS Invoice Item": [
+   "POS Invoice"
+  ],
+  "Packed Item": [
+   "Delivery Note",
+   "POS Invoice",
+   "Quotation",
+   "Sales Invoice",
+   "Sales Order"
+  ],
+  "Payment Schedule": [
+   "POS Invoice",
+   "Purchase Invoice",
+   "Purchase Order",
+   "Quotation",
+   "Sales Invoice",
+   "Sales Order"
+  ],
+  "Pricing Rule Detail": [
+   "Delivery Note",
+   "POS Invoice",
+   "Purchase Invoice",
+   "Purchase Order",
+   "Purchase Receipt",
+   "Quotation",
+   "Sales Invoice",
+   "Sales Order",
+   "Supplier Quotation"
+  ],
+  "Sales Invoice Advance": [
+   "POS Invoice",
+   "Sales Invoice"
+  ],
+  "Sales Invoice Payment": [
+   "POS Invoice",
+   "Sales Invoice"
+  ],
+  "Sales Invoice Timesheet": [
+   "POS Invoice",
+   "Sales Invoice"
+  ],
+  "Sales Taxes and Charges": [
+   "Delivery Note",
+   "POS Invoice",
+   "Quotation",
+   "Sales Invoice",
+   "Sales Order",
+   "Sales Taxes and Charges Template"
+  ],
+  "Sales Team": [
+   "Customer",
+   "Delivery Note",
+   "POS Invoice",
+   "Sales Invoice",
+   "Sales Order"
+  ],
+  "POS Opening Entry Detail": [
+   "POS Opening Entry"
+  ],
+  "POS Customer Group": [
+   "POS Profile"
+  ],
+  "POS Item Group": [
+   "POS Profile"
+  ],
+  "POS Payment Method": [
+   "POS Profile"
+  ],
+  "POS Profile User": [
+   "POS Profile"
+  ],
+  "POS Field": [
+   "POS Settings"
+  ],
+  "POS Search Fields": [
+   "POS Settings"
+  ],
+  "Pricing Rule Brand": [
+   "Pricing Rule",
+   "Promotional Scheme"
+  ],
+  "Pricing Rule Item Code": [
+   "Pricing Rule",
+   "Promotional Scheme"
+  ],
+  "Pricing Rule Item Group": [
+   "Pricing Rule",
+   "Promotional Scheme"
+  ],
+  "Process Payment Reconciliation Log Allocations": [
+   "Process Payment Reconciliation Log"
+  ],
+  "Process Period Closing Voucher Detail": [
+   "Process Period Closing Voucher"
+  ],
+  "PSOA Cost Center": [
+   "Process Statement Of Accounts"
+  ],
+  "PSOA Project": [
+   "Process Statement Of Accounts"
+  ],
+  "Process Statement Of Accounts CC": [
+   "Process Statement Of Accounts"
+  ],
+  "Process Statement Of Accounts Customer": [
+   "Process Statement Of Accounts"
+  ],
+  "Campaign Item": [
+   "Promotional Scheme"
+  ],
+  "Customer Group Item": [
+   "Promotional Scheme"
+  ],
+  "Customer Item": [
+   "Promotional Scheme"
+  ],
+  "Promotional Scheme Price Discount": [
+   "Promotional Scheme"
+  ],
+  "Promotional Scheme Product Discount": [
+   "Promotional Scheme"
+  ],
+  "Sales Partner Item": [
+   "Promotional Scheme"
+  ],
+  "Supplier Group Item": [
+   "Promotional Scheme"
+  ],
+  "Supplier Item": [
+   "Promotional Scheme"
+  ],
+  "Territory Item": [
+   "Promotional Scheme"
+  ],
+  "Purchase Invoice Advance": [
+   "Purchase Invoice"
+  ],
+  "Purchase Invoice Item": [
+   "Purchase Invoice"
+  ],
+  "Purchase Receipt Item Supplied": [
+   "Purchase Invoice",
+   "Purchase Receipt"
+  ],
+  "Purchase Taxes and Charges": [
+   "Purchase Invoice",
+   "Purchase Order",
+   "Purchase Receipt",
+   "Purchase Taxes and Charges Template",
+   "Supplier Quotation"
+  ],
+  "Repost Accounting Ledger Items": [
+   "Repost Accounting Ledger"
+  ],
+  "Repost Payment Ledger Items": [
+   "Repost Payment Ledger"
+  ],
+  "Sales Invoice Item": [
+   "Sales Invoice"
+  ],
+  "Share Balance": [
+   "Shareholder"
+  ],
+  "Shipping Rule Condition": [
+   "Shipping Rule"
+  ],
+  "Shipping Rule Country": [
+   "Shipping Rule"
+  ],
+  "Tax Withholding Account": [
+   "Tax Withholding Category"
+  ],
+  "Tax Withholding Rate": [
+   "Tax Withholding Category"
+  ],
+  "Unreconcile Payment Entries": [
+   "Unreconcile Payment"
+  ],
+  "Asset Finance Book": [
+   "Asset",
+   "Asset Category"
+  ],
+  "Asset Capitalization Asset Item": [
+   "Asset Capitalization"
+  ],
+  "Asset Capitalization Service Item": [
+   "Asset Capitalization"
+  ],
+  "Asset Capitalization Stock Item": [
+   "Asset Capitalization"
+  ],
+  "Asset Category Account": [
+   "Asset Category"
+  ],
+  "Depreciation Schedule": [
+   "Asset Depreciation Schedule",
+   "Asset Shift Allocation"
+  ],
+  "Asset Maintenance Task": [
+   "Asset Maintenance"
+  ],
+  "Maintenance Team Member": [
+   "Asset Maintenance Team"
+  ],
+  "Asset Movement Item": [
+   "Asset Movement"
+  ],
+  "Asset Repair Consumed Item": [
+   "Asset Repair"
+  ],
+  "Asset Repair Purchase Invoice": [
+   "Asset Repair"
+  ],
+  "Purchase Order Item": [
+   "Purchase Order"
+  ],
+  "Request for Quotation Item": [
+   "Request for Quotation"
+  ],
+  "Request for Quotation Supplier": [
+   "Request for Quotation"
+  ],
+  "Allowed To Transact With": [
+   "Customer",
+   "Supplier"
+  ],
+  "Company Restriction": [
+   "Customer",
+   "Item",
+   "Supplier"
+  ],
+  "Customer Number At Supplier": [
+   "Supplier"
+  ],
+  "Party Account": [
+   "Customer",
+   "Customer Group",
+   "Supplier",
+   "Supplier Group"
+  ],
+  "Portal User": [
+   "Customer",
+   "Supplier"
+  ],
+  "Supplier Quotation Item": [
+   "Supplier Quotation"
+  ],
+  "Supplier Scorecard Scoring Criteria": [
+   "Supplier Scorecard",
+   "Supplier Scorecard Period"
+  ],
+  "Supplier Scorecard Scoring Standing": [
+   "Supplier Scorecard"
+  ],
+  "Supplier Scorecard Scoring Variable": [
+   "Supplier Scorecard Period"
+  ],
+  "Communication Medium Timeslot": [
+   "Communication Medium"
+  ],
+  "Appointment Booking Slots": [
+   "Appointment Booking Settings"
+  ],
+  "Assignment Rule User": [
+   "Appointment Booking Settings"
+  ],
+  "Campaign Email Schedule": [
+   "Campaign"
+  ],
+  "Contract Fulfilment Checklist": [
+   "Contract"
+  ],
+  "Contract Template Fulfilment Terms": [
+   "Contract Template"
+  ],
+  "Frappe CRM Allowed User": [
+   "CRM Settings"
+  ],
+  "CRM Note": [
+   "Lead",
+   "Opportunity",
+   "Prospect"
+  ],
+  "Competitor Detail": [
+   "Opportunity",
+   "Quotation"
+  ],
+  "Opportunity Item": [
+   "Opportunity"
+  ],
+  "Opportunity Lost Reason Detail": [
+   "Opportunity"
+  ],
+  "Prospect Lead": [
+   "Prospect"
+  ],
+  "Prospect Opportunity": [
+   "Prospect"
+  ],
+  "Dynamic Link": [
+   "Call Log",
+   "Common Code"
+  ],
+  "Maintenance Schedule Detail": [
+   "Maintenance Schedule"
+  ],
+  "Maintenance Schedule Item": [
+   "Maintenance Schedule"
+  ],
+  "Maintenance Visit Purpose": [
+   "Maintenance Visit"
+  ],
+  "Blanket Order Item": [
+   "Blanket Order"
+  ],
+  "BOM Explosion Item": [
+   "BOM"
+  ],
+  "BOM Item": [
+   "BOM"
+  ],
+  "BOM Operation": [
+   "BOM",
+   "Routing"
+  ],
+  "BOM Secondary Item": [
+   "BOM"
+  ],
+  "BOM Creator Item": [
+   "BOM Creator"
+  ],
+  "BOM Creator Material": [
+   "BOM Creator"
+  ],
+  "BOM Creator Operation": [
+   "BOM Creator"
+  ],
+  "BOM Creator Secondary Item": [
+   "BOM Creator"
+  ],
+  "BOM Update Batch": [
+   "BOM Update Log"
+  ],
+  "Job Card Item": [
+   "Job Card"
+  ],
+  "Job Card Operation": [
+   "Job Card"
+  ],
+  "Job Card Scheduled Time": [
+   "Job Card"
+  ],
+  "Job Card Secondary Item": [
+   "Job Card"
+  ],
+  "Job Card Time Log": [
+   "Job Card"
+  ],
+  "Master Production Schedule Item": [
+   "Master Production Schedule"
+  ],
+  "Production Plan Material Request": [
+   "Master Production Schedule",
+   "Production Plan"
+  ],
+  "Production Plan Sales Order": [
+   "Master Production Schedule",
+   "Production Plan"
+  ],
+  "Sub Operation": [
+   "Operation"
+  ],
+  "Material Request Plan Item": [
+   "Production Plan"
+  ],
+  "Production Plan Item": [
+   "Production Plan"
+  ],
+  "Production Plan Item Reference": [
+   "Production Plan"
+  ],
+  "Production Plan Material Request Warehouse": [
+   "Production Plan"
+  ],
+  "Production Plan Sub Assembly Item": [
+   "Production Plan"
+  ],
+  "Sales Forecast Item": [
+   "Sales Forecast"
+  ],
+  "Workstation Cost": [
+   "Workstation",
+   "Workstation Type"
+  ],
+  "Workstation Working Hour": [
+   "Workstation"
+  ],
+  "Workstation Operating Component Account": [
+   "Workstation Operating Component"
+  ],
+  "Workstation Type Shape": [
+   "Workstation Type"
+  ],
+  "Work Order Additional Item": [
+   "Work Order"
+  ],
+  "Work Order Item": [
+   "Work Order"
+  ],
+  "Work Order Operation": [
+   "Work Order"
+  ],
+  "Project User": [
+   "Project",
+   "Project Update"
+  ],
+  "Project Template Task": [
+   "Project Template"
+  ],
+  "Task Depends On": [
+   "Task"
+  ],
+  "Timesheet Detail": [
+   "Timesheet"
+  ],
+  "Quality Action Resolution": [
+   "Quality Action"
+  ],
+  "Quality Feedback Parameter": [
+   "Quality Feedback"
+  ],
+  "Quality Feedback Template Parameter": [
+   "Quality Feedback Template"
+  ],
+  "Quality Goal Objective": [
+   "Quality Goal"
+  ],
+  "Quality Meeting Agenda": [
+   "Quality Meeting"
+  ],
+  "Quality Meeting Minutes": [
+   "Quality Meeting"
+  ],
+  "Quality Procedure Process": [
+   "Quality Procedure"
+  ],
+  "Quality Review Objective": [
+   "Quality Review"
+  ],
+  "South Africa VAT Account": [
+   "South Africa VAT Settings"
+  ],
+  "UAE VAT Account": [
+   "UAE VAT Settings"
+  ],
+  "Customer Credit Limit": [
+   "Customer",
+   "Customer Group"
+  ],
+  "Supplier Number At Customer": [
+   "Customer"
+  ],
+  "Installation Note Item": [
+   "Installation Note"
+  ],
+  "Product Bundle Item": [
+   "Product Bundle"
+  ],
+  "Proforma Invoice Item": [
+   "Proforma Invoice"
+  ],
+  "Quotation Item": [
+   "Quotation"
+  ],
+  "Quotation Lost Reason Detail": [
+   "Quotation"
+  ],
+  "Sales Order Item": [
+   "Sales Order"
+  ],
+  "Item Default": [
+   "Brand",
+   "Item",
+   "Item Group"
+  ],
+  "Driving License Category": [
+   "Driver"
+  ],
+  "Email Digest Recipient": [
+   "Email Digest"
+  ],
+  "Employee Education": [
+   "Employee"
+  ],
+  "Employee External Work History": [
+   "Employee"
+  ],
+  "Employee Internal Work History": [
+   "Employee"
+  ],
+  "Employee Group Table": [
+   "Employee Group"
+  ],
+  "Holiday": [
+   "Holiday List"
+  ],
+  "Item Tax": [
+   "Item",
+   "Item Group"
+  ],
+  "Target Detail": [
+   "Sales Partner",
+   "Sales Person",
+   "Territory"
+  ],
+  "Transaction Deletion Record Details": [
+   "Transaction Deletion Record"
+  ],
+  "Transaction Deletion Record Item": [
+   "Transaction Deletion Record"
+  ],
+  "Transaction Deletion Record To Delete": [
+   "Transaction Deletion Record"
+  ],
+  "Delivery Note Item": [
+   "Delivery Note"
+  ],
+  "Delivery Stop": [
+   "Delivery Trip"
+  ],
+  "Item Barcode": [
+   "Item"
+  ],
+  "Item Customer Detail": [
+   "Item"
+  ],
+  "Item Reorder": [
+   "Item"
+  ],
+  "Item Supplier": [
+   "Item"
+  ],
+  "Item Variant Attribute": [
+   "Item"
+  ],
+  "UOM Conversion Detail": [
+   "Item"
+  ],
+  "Item Attribute Value": [
+   "Item Attribute"
+  ],
+  "Item Lead Time Supplier": [
+   "Item Lead Time"
+  ],
+  "Variant Field": [
+   "Item Variant Settings"
+  ],
+  "Landed Cost Item": [
+   "Landed Cost Voucher"
+  ],
+  "Landed Cost Purchase Receipt": [
+   "Landed Cost Voucher"
+  ],
+  "Landed Cost Taxes and Charges": [
+   "Landed Cost Voucher",
+   "Stock Entry",
+   "Subcontracting Order",
+   "Subcontracting Receipt"
+  ],
+  "Landed Cost Vendor Invoice": [
+   "Landed Cost Voucher"
+  ],
+  "Material Request Item": [
+   "Material Request"
+  ],
+  "Packing Slip Item": [
+   "Packing Slip"
+  ],
+  "Pick List Item": [
+   "Pick List"
+  ],
+  "Price List Country": [
+   "Price List"
+  ],
+  "Purchase Receipt Item": [
+   "Purchase Receipt"
+  ],
+  "Quality Inspection Reading": [
+   "Quality Inspection"
+  ],
+  "Item Quality Inspection Parameter": [
+   "Quality Inspection Template"
+  ],
+  "Serial and Batch Entry": [
+   "Serial and Batch Bundle",
+   "Stock Reservation Entry"
+  ],
+  "Shipment Delivery Note": [
+   "Shipment"
+  ],
+  "Shipment Parcel": [
+   "Shipment"
+  ],
+  "Stock Entry Detail": [
+   "Stock Entry"
+  ],
+  "Stock Reconciliation Item": [
+   "Stock Reconciliation"
+  ],
+  "Subcontracting Inward Order Item": [
+   "Subcontracting Inward Order"
+  ],
+  "Subcontracting Inward Order Received Item": [
+   "Subcontracting Inward Order"
+  ],
+  "Subcontracting Inward Order Secondary Item": [
+   "Subcontracting Inward Order"
+  ],
+  "Subcontracting Inward Order Service Item": [
+   "Subcontracting Inward Order"
+  ],
+  "Subcontracting Order Item": [
+   "Subcontracting Order"
+  ],
+  "Subcontracting Order Service Item": [
+   "Subcontracting Order"
+  ],
+  "Subcontracting Order Supplied Item": [
+   "Subcontracting Order"
+  ],
+  "Subcontracting Receipt Item": [
+   "Subcontracting Receipt"
+  ],
+  "Subcontracting Receipt Supplied Item": [
+   "Subcontracting Receipt"
+  ],
+  "Pause SLA On Status": [
+   "Service Level Agreement"
+  ],
+  "SLA Fulfilled On Status": [
+   "Service Level Agreement"
+  ],
+  "Service Day": [
+   "Service Level Agreement"
+  ],
+  "Service Level Priority": [
+   "Service Level Agreement"
+  ],
+  "Support Search Source": [
+   "Support Settings"
+  ],
+  "Incoming Call Handling Schedule": [
+   "Incoming Call Settings"
+  ]
+ }
+}

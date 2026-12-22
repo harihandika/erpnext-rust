@@ -1,0 +1,124 @@
+# Rencana kerja rewrite ERPNext ke Rust
+
+Rencana ini dibangkitkan dari kode ERPNext (`tools/collect_tasks.py` lalu `tools/gen_plan.py`). Setiap DocType, laporan, fungsi pemetaan, job terjadwal, dan file logika inti menjadi tugas sendiri.
+
+## Struktur
+
+```
+Fase (0-5)
+└── Modul (00 Frappe, 01 transaksi bersama, M01-M21)
+    └── Paket kerja (mis. ACC-05 Dokumen transaksi)
+        └── Tugas (mis. ACC-05-012 Transaksi: Sales Invoice)
+```
+
+- **ID tugas:** `<kode modul>-<paket>-<nomor>`. Kode modul ada di tabel di bawah.
+- **Fase** mengikuti crate tempat tugas itu berada, bukan modul asalnya. Contohnya Customer ada di modul Selling, tapi masuk crate `erp_party` di fase 2.
+- **Ukuran** berdasarkan jumlah baris Python yang harus diport (controller ditambah sepertiga baris tes): S sampai 150 baris, M sampai 600, L sampai 1.500, XL di atasnya. Poin relatif: S=1, M=3, L=8, XL=20. Poin hanya untuk membandingkan besar pekerjaan, bukan estimasi jam.
+- **Bergantung pada** berisi ID tugas yang harus selesai lebih dulu.
+- **Kriteria selesai** ada per paket kerja di setiap file, dan per tugas di CSV.
+
+## Paket kerja standar per modul
+
+| Paket | Nama | Kriteria selesai |
+|---|---|---|
+| 01 | Model dan skema | Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus. |
+| 02 | Master data | Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus. |
+| 03 | Settings | Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`. |
+| 04 | Logika inti (engine) | Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python. |
+| 05 | Dokumen transaksi | Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus. |
+| 06 | Pemetaan antar dokumen | Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji. |
+| 07 | Laporan | Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama. |
+| 08 | Job terjadwal dan event | Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job. |
+| 09 | Endpoint API | Kontrak request/response terdokumentasi; permission dicek; tes API lulus. |
+| 10 | UI (bergantung keputusan frontend) | Form/list berfungsi setara dengan JS lama sesuai keputusan frontend. |
+| 11 | Uji integrasi dan penerimaan modul | Alur bisnis utama modul berjalan ujung ke ujung di Rust dan hasilnya cocok dengan ERPNext Python. |
+
+## Ringkasan per fase
+
+| Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
+|---|---|---|---|---|---|
+| 0 | `erp_quality`, `frappe_core` | 68 | 20 | 243 | 52 |
+| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 0 | 873 | 0 |
+| 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
+| 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
+| 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
+| 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
+| **Total** | | **1517** | **20** | **4654** | **52** |
+
+## Progres
+
+Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerjakan`, `menunggu keputusan`), lalu jalankan `python -I tools\gen_plan.py` untuk memperbarui tabel dan CSV.
+
+| ID | Status | Tanggal | Tugas | Catatan |
+|---|---|---|---|---|
+| FRM-01-001 | selesai | 2026-12-21 | Workspace Cargo, CI (fmt, clippy, test), konvensi error dan logging | Workspace (edition 2024, lint workspace), rust-toolchain, rustfmt, CI GitHub Actions (fmt, clippy -D warnings, test), frappe_core::Error dan frappe_core::logging. |
+| FRM-01-003 | menunggu keputusan | 2026-12-21 | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | Database diputuskan (docs/keputusan/ADR-001-database.md): DB bersama dulu, skema baru menyusul. Frontend (API Frappe vs UI baru) belum diputuskan. |
+| FRM-02-001 | selesai | 2026-12-21 | Parser JSON DocType: field, tipe, opsi, permission, flag (istable, issingle, is_tree, is_submittable) | frappe_meta::DocType/DocField/DocPerm; diuji terhadap 537 DocType ERPNext asli. |
+| FRM-02-002 | selesai | 2026-12-21 | Codegen struct Rust + child table dari JSON DocType (build script) | frappe_meta::codegen + run_build_script; kode untuk 537 DocType lolos parse syn. Struct punya field `extra` (custom field) dan konstanta DOCTYPE_JSON. |
+| FRM-02-003 | selesai | 2026-12-21 | Tipe field: Data, Link, Dynamic Link, Select, Currency, Float, Int, Check, Date, Datetime, Text, JSON, Table, Attach | frappe_meta::FieldType (46 tipe, dicocokkan dengan frappe/model/__init__.py) dan serde helper nilai gaya Frappe. |
+| FRM-02-005 | selesai | 2026-12-22 | Aritmetika uang dan presisi: port flt(), cint(), aturan precision per field/mata uang (rust_decimal) | frappe_core::num: rounded (Banker's legacy/Banker's/Commercial), flt, cint, NumberSettings::precision sesuai frappe/utils/data.py. |
+| FRM-03-001 | dikerjakan | 2026-12-22 | Lapisan database (sqlx) untuk MariaDB dan PostgreSQL, transaksi, pool koneksi | frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes workspace (termasuk 22 tes Python Quality dan siklus submit/cancel/amend) lulus di PostgreSQL 18.7 lokal. Belum: pool koneksi, Store MariaDB, Single (FRM-03-004). |
+| FRM-03-002 | dikerjakan | 2026-12-22 | Pembuatan/sinkronisasi tabel tab<DocType> dan kolom standar (name, owner, creation, modified, docstatus, idx, parent*) | frappe_core::schema: DDL MariaDB dan PostgreSQL sama dengan frappe/database/{mariadb,postgres}/schema.py (tipe kolom, kolom standar/anak, index, nama index Postgres). DDL Postgres terbukti jalan di PostgreSQL 18.7 lewat PgStore::temp_schema. Belum: sinkron kolom (ALTER) ke tabel yang sudah ada. |
+| FRM-03-005 | selesai | 2026-12-22 | Nested set untuk DocType pohon (lft/rgt, rebuild, pindah node) | frappe_core::nestedset: update_nsm (tambah/pindah node, algoritma sama dengan nestedset.py), on_update/on_trash/validate_parent/validate_ledger, ancestors_of, descendants_of, rebuild_tree; dipakai Quality Procedure, lulus di memori dan PostgreSQL. Belum: remove_subtree, hook rename/merge, get_root_of, validate_one_root, pembersihan User Permission saat hapus node. |
+| FRM-04-001 | selesai | 2026-12-22 | Trait DocController dengan hook validate, before_save, on_update, on_submit, on_cancel, on_trash, dll. | frappe_core::document::Controller: 17 hook default kosong, urutan sama dengan frappe/model/document.py (diuji). |
+| FRM-04-002 | dikerjakan | 2026-12-22 | Pipeline insert/save/submit/cancel/amend/delete dalam satu transaksi DB | insert/save/submit/cancel/amend/delete dalam satu transaksi, cek timestamp, sinkron tabel anak; permission (FRM-05) dicek; diuji di memori dan PostgreSQL. Belum: cek back-link saat delete, Version log. |
+| FRM-04-003 | dikerjakan | 2026-12-22 | Validasi generik: mandatory, Link ada, Select valid, fetch_from, allow_on_submit, unique | frappe_core::validate: mandatory, Link/Dynamic Link + dokumen batal, Select, fetch_from, non_negative, panjang, allow_on_submit. Belum: unique (dibebankan ke index DB), set_only_once, opsi Data (Email/Phone/URL). |
+| FRM-04-004 | selesai | 2026-12-22 | Naming: naming series (tabSeries), autoname field/hash/format, amend NAMA-1 | frappe_core::naming: field:, naming_series:, format:, ekspresi #, Prompt, hash, amend NAMA-1, Single, variabel series dari registri (FY/ABBR dst. didaftarkan modul). Belum: autoincrement, UUID, Document Naming Rule. |
+| FRM-05-001 | dikerjakan | 2026-12-22 | User, Role, sesi login, token API, password hashing | frappe_core::users: DocType inti (User, User Type, Role, Has Role, User Permission, DocShare; subset field Frappe), add_user (user_type dari desk_access role), add_role; permissions::roles (role otomatis All/Guest/Desk User). Belum: controller User lengkap, login/sesi, token API, hashing password (bersama FRM-06). |
+| FRM-05-002 | selesai | 2026-12-22 | Role permission per DocType (read/write/create/submit/cancel/amend/report/export/print/share) | frappe_core::permissions: Perm, role_permissions (termasuk if_owner), has_permission level DocType dan dokumen, child table lewat induk, check/check_doc; dicek di pipeline (create, write, submit/cancel atas dokumen dan versi DB, delete). Belum: Custom DocPerm, permission type kustom, cache per request. |
+| FRM-05-003 | selesai | 2026-12-22 | User Permission (pembatasan record) dan filter permission_query_conditions/has_permission | user_permissions (turunan pohon kecuali hide_descendants), has_user_permission (dokumen, Link, baris anak, strict), get_list dengan syarat add_permission_conditions (if_owner, User Permission, share), hook has_permission dan permission_query di Registry. Syarat list dievaluasi per baris, belum ke SQL (FRM-03-003). |
+| FRM-05-004 | dikerjakan | 2026-12-22 | Permission level per field (permlevel) dan share dokumen | Reset field permlevel > 0 saat insert/save (validate_higher_perm_levels), permlevel_access, share (users::add_share, hak read/write/submit/share, everyone, disable_document_sharing). Belum: saring field permlevel saat baca (API, FRM-06), mask, hapus share, notifikasi. |
+| FRM-07-002 | selesai | 2026-12-22 | Scheduler cron (all, hourly, daily, weekly, monthly, versi _long, cron kustom) | frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration. Belum: proses loop (bersama FRM-06), enable_scheduler/maintenance_mode/dormant. Aturan transisi Python-Rust: ADR-003 (menunggu keputusan). |
+| QMS-01-001 | selesai | 2026-12-21 | Model 16 DocType (8 child table) untuk `erp_quality` | erp_quality: 16 struct dibangkitkan build.rs dari doctypes/*.json; tes baca/tulis dokumen API. |
+| QMS-02-001 | selesai | 2026-12-22 | Master: Non Conformance | Naming, default, validasi, fetch_from process_owner jalan; semua tes Python diport dan lulus, termasuk Quality Manager membuat Non Conformance. |
+| QMS-02-002 | selesai | 2026-12-22 | Master: Quality Action | Hook validate (status dari resolusi) diport; tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
+| QMS-02-003 | selesai | 2026-12-22 | Master: Quality Feedback | set_parameters + validate diport; 5 tes Python lulus, termasuk Quality Manager memilih template (search_link diganti permissions::get_list). |
+| QMS-02-004 | selesai | 2026-12-22 | Master: Quality Feedback Template | validate (parameter kosong/duplikat) diport; tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
+| QMS-02-005 | selesai | 2026-12-22 | Master: Quality Goal | Tanpa hook controller; naming/default/validasi generik dan tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
+| QMS-02-006 | selesai | 2026-12-22 | Master: Quality Meeting | Naming format:QA-MEET-{YY}-{MM}-{DD}-{###} dan tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
+| QMS-02-007 | dikerjakan | 2026-12-22 | Master (pohon): Quality Procedure | Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; 7 tes Python lulus di memori dan PostgreSQL. Belum: endpoint add_node (FRM-06). |
+| QMS-02-008 | selesai | 2026-12-22 | Master: Quality Review | validate (salin objective dari goal, cek objective, status) diport; 5 tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
+| QMS-08-001 | selesai | 2026-12-22 | Job daily_maintenance: `erpnext.quality_management.doctype.quality_review.quality_review.review` | erp_quality::register mendaftarkan jobs::review sebagai daily_maintenance dengan method Python yang sama; diuji lewat scheduler (offset site, sekali sehari, log Complete) dan tes Python. Jangan dijalankan bersamaan dengan scheduler Python sampai ADR-003 diputuskan. |
+
+## Daftar file
+
+| No | Modul | Kode | Tugas | Poin | XL | Transaksi | Laporan |
+|---|---|---|---|---|---|---|---|
+| 00 | [Frappe Framework](00-frappe-core.md) | FRM | 46 | 217 | 1 | - | - |
+| 01 | [Mesin transaksi bersama](01-transaksi-bersama.md) | TRX | 40 | 275 | 9 | - | - |
+| M01 | [Setup](M01-setup.md) | SET | 86 | 191 | 2 | 1 | 0 |
+| M02 | [Accounts](M02-accounts.md) | ACC | 380 | 1250 | 17 | 31 | 57 |
+| M03 | [Stock](M03-stock.md) | STK | 294 | 1012 | 16 | 17 | 54 |
+| M04 | [Selling](M04-selling.md) | SEL | 90 | 243 | 2 | 5 | 23 |
+| M05 | [Buying](M05-buying.md) | BUY | 64 | 155 | 1 | 4 | 10 |
+| M06 | [Manufacturing](M06-manufacturing.md) | MFG | 151 | 535 | 8 | 8 | 21 |
+| M07 | [Projects](M07-projects.md) | PRJ | 52 | 124 | 1 | 2 | 5 |
+| M08 | [CRM](M08-crm.md) | CRM | 78 | 137 | 0 | 2 | 9 |
+| M09 | [Assets](M09-assets.md) | AST | 54 | 145 | 1 | 8 | 3 |
+| M10 | [Subcontracting](M10-subcontracting.md) | SUB | 27 | 105 | 3 | 3 | 3 |
+| M11 | [Support](M11-support.md) | SUP | 31 | 57 | 0 | 0 | 4 |
+| M12 | [Maintenance](M12-maintenance.md) | MNT | 9 | 22 | 0 | 2 | 1 |
+| M13 | [Quality Management](M13-quality-management.md) | QMS | 22 | 26 | 0 | 0 | 1 |
+| M14 | [Regional](M14-regional.md) | REG | 30 | 57 | 0 | 0 | 4 |
+| M15 | [ERPNext Integrations](M15-erpnext-integrations.md) | INT | 8 | 16 | 0 | 0 | 0 |
+| M16 | [Telephony](M16-telephony.md) | TEL | 13 | 17 | 0 | 1 | 0 |
+| M17 | [Communication](M17-communication.md) | COM | 3 | 5 | 0 | 0 | 0 |
+| M18 | [Bulk Transaction](M18-bulk-transaction.md) | BLK | 6 | 10 | 0 | 0 | 0 |
+| M19 | [EDI](M19-edi.md) | EDI | 8 | 18 | 0 | 0 | 0 |
+| M20 | [Portal](M20-portal.md) | PRT | 4 | 6 | 0 | 0 | 0 |
+| M21 | [Utilities](M21-utilities.md) | UTL | 21 | 31 | 0 | 0 | 1 |
+
+## Memakai CSV
+
+[`tasks.csv`](tasks.csv) berisi semua tugas dengan kolom yang sama (UTF-8, bisa dibuka di Excel atau Google Sheets, atau diimpor ke GitHub Projects/Jira). Data yang sama ada di `data/tasks.json`.
+
+## Membangkitkan ulang
+
+Dari folder `erpnext-rust`:
+
+```powershell
+python -I tools\analyze_erpnext.py ..\erpnext data\erpnext_survey.json
+python -I tools\gen_docs.py data\erpnext_survey.json .
+python -I tools\collect_tasks.py ..\erpnext data\erpnext_survey.json data\task_sources.json
+python -I tools\gen_plan.py
+```

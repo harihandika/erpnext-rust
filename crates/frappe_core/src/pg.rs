@@ -1,0 +1,354 @@
+//! [`Store`] untuk PostgreSQL pada database ERPNext (FRM-03-001; ADR-001 dan ADR-002). Butuh fitur `postgres`.
+//!
+//! - Kolom tiap tabel dibaca dari `information_schema` (seperti `frappe.db.get_table_columns`). Karena itu
+//!   custom field ikut tersimpan, dan kunci yang bukan kolom (tabel anak, `doctype`) diabaikan.
+//! - Nilai dikirim dan dibaca sebagai teks lalu di-cast oleh PostgreSQL. Dengan begitu satu jalur kode
+//!   melayani semua tipe kolom. Hasil baca dinormalkan ke format yang sama dengan `document::to_row`
+//!   (desimal tanpa nol di belakang, waktu dengan 6 digit mikrodetik).
+//! - Single DocType (`tabSingles`) belum didukung (FRM-03-004).
+
+use std::collections::HashMap;
+use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use frappe_meta::chrono::{NaiveDateTime, NaiveTime};
+use frappe_meta::rust_decimal::Decimal;
+use frappe_meta::serde_json::Value;
+use postgres::error::SqlState;
+use postgres::types::ToSql;
+use postgres::{Client, NoTls};
+
+use crate::schema::{Dialect, create_table, series_table};
+use crate::store::{Filters, Row, Store};
+use crate::{Error, Registry, Result};
+
+/// `(nama kolom, udt_name)`, mis. `("qty", "numeric")`.
+type Columns = Arc<[(String, String)]>;
+
+/// Koneksi PostgreSQL yang memenuhi [`Store`].
+pub struct PgStore {
+    client: Client,
+    columns: HashMap<String, Columns>,
+    temp_schema: Option<String>,
+}
+
+impl std::fmt::Debug for PgStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PgStore")
+            .field("temp_schema", &self.temp_schema)
+            .finish_non_exhaustive()
+    }
+}
+
+fn db(e: postgres::Error) -> Error {
+    Error::Database(e.as_db_error().map_or_else(|| e.to_string(), ToString::to_string))
+}
+
+fn quote(ident: &str) -> String {
+    format!("\"{}\"", ident.replace('"', "\"\""))
+}
+
+fn table(doctype: &str) -> String {
+    quote(&format!("tab{doctype}"))
+}
+
+/// Placeholder bertipe teks yang di-cast ke tipe kolom, mis. `$2::text::numeric`.
+fn param(n: usize, udt: &str) -> String {
+    format!("${n}::text::{udt}")
+}
+
+/// Nilai JSON ke teks parameter. String kosong menjadi NULL untuk kolom non-teks (seperti `get_valid_dict`).
+fn to_text(v: &Value, udt: &str) -> Option<String> {
+    let s = match v {
+        Value::Null => return None,
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => u8::from(*b).to_string(),
+        other => other.to_string(),
+    };
+    (!s.is_empty() || matches!(udt, "varchar" | "text" | "bpchar")).then_some(s)
+}
+
+/// Teks dari PostgreSQL ke nilai JSON dalam format `document::to_row`.
+fn from_text(v: Option<String>, udt: &str) -> Value {
+    let Some(s) = v else { return Value::Null };
+    let reformat = |parsed: Option<String>| Value::String(parsed.unwrap_or_else(|| s.clone()));
+    match udt {
+        "int2" | "int4" | "int8" => s
+            .parse::<i64>()
+            .map_or_else(|_| Value::String(s.clone()), Value::from),
+        "numeric" | "float4" | "float8" => {
+            reformat(Decimal::from_str(&s).ok().map(|d| d.normalize().to_string()))
+        }
+        "timestamp" => reformat(
+            NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S%.f")
+                .ok()
+                .map(|t| t.format("%Y-%m-%d %H:%M:%S%.6f").to_string()),
+        ),
+        "time" => reformat(
+            NaiveTime::parse_from_str(&s, "%H:%M:%S%.f")
+                .ok()
+                .map(|t| t.format("%H:%M:%S%.6f").to_string()),
+        ),
+        "bool" => Value::from(i64::from(s == "true")),
+        _ => Value::String(s),
+    }
+}
+
+/// Klausa `where` dari filter kesamaan. Kolom yang tidak ada dianggap NULL, seperti di `MemoryStore`.
+fn where_clause(cols: &[(String, String)], filters: Filters<'_>, params: &mut Vec<Option<String>>) -> String {
+    let parts: Vec<String> = filters
+        .iter()
+        .filter_map(|(k, v)| match cols.iter().find(|(c, _)| c == k) {
+            None if v.is_null() => None,
+            None => Some("false".into()),
+            Some(_) if v.is_null() => Some(format!("{} is null", quote(k))),
+            Some((_, udt)) => {
+                params.push(to_text(v, udt));
+                Some(format!("{} = {}", quote(k), param(params.len(), udt)))
+            }
+        })
+        .collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" where {}", parts.join(" and "))
+    }
+}
+
+impl PgStore {
+    /// Sambungkan ke `url`, mis. `postgres://user:pass@localhost/erpnext`.
+    pub fn connect(url: &str) -> Result<Self> {
+        Ok(Self::new(Client::connect(url, NoTls).map_err(db)?))
+    }
+
+    /// Bungkus koneksi yang sudah ada (mis. dari pool).
+    pub fn new(client: Client) -> Self {
+        PgStore {
+            client,
+            columns: HashMap::new(),
+            temp_schema: None,
+        }
+    }
+
+    /// Skema baru yang dihapus saat `drop`, berisi `tabSeries` dan tabel semua DocType non-Single di registri.
+    /// Untuk tes yang berjalan paralel di satu database.
+    pub fn temp_schema(url: &str, registry: &Registry) -> Result<Self> {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let mut s = Self::connect(url)?;
+        let schema = format!(
+            "frappe_test_{}_{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        );
+        s.execute(&format!(
+            "create schema {0}; set search_path to {0}",
+            quote(&schema)
+        ))?;
+        s.temp_schema = Some(schema);
+        let mut ddl = vec![series_table(Dialect::Postgres)];
+        for dt in registry.doctypes().filter(|d| !d.issingle) {
+            ddl.extend(create_table(dt, Dialect::Postgres));
+        }
+        s.execute(&ddl.join(";\n"))?;
+        Ok(s)
+    }
+
+    /// Jalankan SQL mentah (DDL, fixture). Bukan untuk kode modul (ADR-001).
+    pub fn execute(&mut self, sql: &str) -> Result<()> {
+        self.columns.clear();
+        self.client.batch_execute(sql).map_err(db)
+    }
+
+    fn columns(&mut self, doctype: &str) -> Result<Columns> {
+        if let Some(c) = self.columns.get(doctype) {
+            return Ok(c.clone());
+        }
+        let rows = self
+            .client
+            .query(
+                "select column_name::text, udt_name::text from information_schema.columns \
+                 where table_schema = current_schema() and table_name = $1 order by ordinal_position",
+                &[&format!("tab{doctype}")],
+            )
+            .map_err(db)?;
+        if rows.is_empty() {
+            return Err(Error::Database(format!("table {} not found", table(doctype))));
+        }
+        let cols: Columns = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
+        self.columns.insert(doctype.to_string(), cols.clone());
+        Ok(cols)
+    }
+
+    fn run(&mut self, sql: &str, params: &[Option<String>]) -> std::result::Result<u64, postgres::Error> {
+        let refs: Vec<&(dyn ToSql + Sync)> = params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
+        self.client.execute(sql, &refs)
+    }
+
+    /// Pasangan `(kolom, udt)` dan nilai teks untuk kunci `row` yang memang kolom tabel.
+    fn values(cols: &[(String, String)], row: &Row) -> (Vec<(String, String)>, Vec<Option<String>>) {
+        cols.iter()
+            .filter_map(|(c, udt)| row.get(c).map(|v| ((c.clone(), udt.clone()), to_text(v, udt))))
+            .unzip()
+    }
+}
+
+impl Drop for PgStore {
+    fn drop(&mut self) {
+        if let Some(schema) = self.temp_schema.take() {
+            // `rollback` agar transaksi yang gagal di tengah tes tidak menghalangi `drop schema`.
+            let _ = self.client.batch_execute(&format!(
+                "rollback; drop schema if exists {} cascade",
+                quote(&schema)
+            ));
+        }
+    }
+}
+
+impl Store for PgStore {
+    fn begin(&mut self) -> Result<()> {
+        self.client.batch_execute("begin").map_err(db)
+    }
+
+    fn commit(&mut self) -> Result<()> {
+        self.client.batch_execute("commit").map_err(db)
+    }
+
+    fn rollback(&mut self) -> Result<()> {
+        self.client.batch_execute("rollback").map_err(db)
+    }
+
+    fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        let cols = self.columns(doctype)?;
+        let mut params = Vec::new();
+        let filter = where_clause(&cols, filters, &mut params);
+        let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
+        let sql = format!(
+            "select {} from {}{filter} order by idx, name",
+            select.join(", "),
+            table(doctype)
+        );
+        let refs: Vec<&(dyn ToSql + Sync)> = params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
+        let rows = self.client.query(&sql, &refs).map_err(db)?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                cols.iter()
+                    .enumerate()
+                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
+                    .collect()
+            })
+            .collect())
+    }
+
+    fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
+        let cols = self.columns(doctype)?;
+        let (names, params) = Self::values(&cols, &row);
+        let sql = format!(
+            "insert into {} ({}) values ({})",
+            table(doctype),
+            names.iter().map(|(c, _)| quote(c)).collect::<Vec<_>>().join(", "),
+            names
+                .iter()
+                .enumerate()
+                .map(|(i, (_, udt))| param(i + 1, udt))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        match self.run(&sql, &params) {
+            Err(e) if e.code() == Some(&SqlState::UNIQUE_VIOLATION) => Err(Error::Duplicate {
+                doctype: doctype.into(),
+                name: row.get("name").and_then(Value::as_str).unwrap_or_default().into(),
+            }),
+            other => other.map(drop).map_err(db),
+        }
+    }
+
+    fn update(&mut self, doctype: &str, row: Row) -> Result<()> {
+        let name = match row.get("name") {
+            Some(Value::String(s)) if !s.is_empty() => s.clone(),
+            _ => return Err(Error::validation(format!("{doctype}: row without name"))),
+        };
+        let cols = self.columns(doctype)?;
+        let (names, mut params): (Vec<_>, Vec<_>) = {
+            let (n, p) = Self::values(&cols, &row);
+            n.into_iter().zip(p).filter(|((c, _), _)| c != "name").unzip()
+        };
+        let mut set: Vec<String> = names
+            .iter()
+            .enumerate()
+            .map(|(i, (c, udt))| format!("{} = {}", quote(c), param(i + 1, udt)))
+            .collect();
+        if set.is_empty() {
+            set.push("name = name".into()); // tetap memeriksa bahwa baris ada
+        }
+        params.push(Some(name.clone()));
+        let sql = format!(
+            "update {} set {} where name = ${}::text",
+            table(doctype),
+            set.join(", "),
+            params.len()
+        );
+        match self.run(&sql, &params).map_err(db)? {
+            0 => Err(Error::not_found(doctype, name)),
+            _ => Ok(()),
+        }
+    }
+
+    fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize> {
+        let cols = self.columns(doctype)?;
+        let mut params = Vec::new();
+        let filter = where_clause(&cols, filters, &mut params);
+        let n = self
+            .run(&format!("delete from {}{filter}", table(doctype)), &params)
+            .map_err(db)?;
+        Ok(usize::try_from(n).unwrap_or(usize::MAX))
+    }
+
+    fn next_series(&mut self, key: &str) -> Result<u64> {
+        let row = self
+            .client
+            .query_one(
+                "insert into \"tabSeries\" (name, current) values ($1::text, 1) on conflict (name) \
+                 do update set current = coalesce(\"tabSeries\".current, 0) + 1 returning current::int8",
+                &[&key],
+            )
+            .map_err(db)?;
+        u64::try_from(row.get::<_, i64>(0)).map_err(|e| Error::Database(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use frappe_meta::serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn values_round_trip_in_to_row_format() {
+        assert_eq!(from_text(Some("12.500000000".into()), "numeric"), json!("12.5"));
+        assert_eq!(from_text(Some("0.000000000".into()), "numeric"), json!("0"));
+        assert_eq!(
+            from_text(Some("2026-12-21 08:00:00".into()), "timestamp"),
+            json!("2026-12-21 08:00:00.000000")
+        );
+        assert_eq!(from_text(Some("1".into()), "int2"), json!(1));
+        assert_eq!(from_text(None, "varchar"), Value::Null);
+        assert_eq!(to_text(&json!(""), "date"), None);
+        assert_eq!(to_text(&json!(""), "varchar").as_deref(), Some(""));
+        assert_eq!(to_text(&json!(true), "int2").as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn where_clause_treats_missing_columns_as_null() {
+        let cols = [("name".to_string(), "varchar".to_string())];
+        let mut params = Vec::new();
+        let sql = where_clause(&cols, &[("name", json!("A")), ("x", Value::Null)], &mut params);
+        assert_eq!(sql, " where \"name\" = $1::text::varchar");
+        assert_eq!(params, [Some("A".to_string())]);
+        assert_eq!(
+            where_clause(&cols, &[("x", json!(1))], &mut params),
+            " where false"
+        );
+    }
+}

@@ -1,0 +1,19 @@
+# scaffold: dibangkitkan tools/gen_docs.py (hapus baris ini untuk mengedit manual)
+[package]
+name = "erp-manufacturing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Lapisan 8"
+
+[lints]
+workspace = true
+
+[dependencies]
+frappe-core = { path = "../frappe_core" }
+erp-setup = { path = "../erp_setup" }
+erp-accounts-core = { path = "../erp_accounts_core" }
+erp-stock-core = { path = "../erp_stock_core" }
+erp-transactions = { path = "../erp_transactions" }
+erp-stock = { path = "../erp_stock" }
