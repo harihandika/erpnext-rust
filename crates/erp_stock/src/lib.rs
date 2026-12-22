@@ -17,6 +17,8 @@ pub mod trade;
 
 pub use common::warehouse_account;
 
+mod settings;
+
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
@@ -25,6 +27,8 @@ use frappe_core::{Registry, Result};
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<ItemVariantSettings>()
+        .controller::<StockRepostingSettings>()
         .controller::<DeliveryNote>()
         .controller::<PurchaseReceipt>()
         .controller::<StockEntry>()

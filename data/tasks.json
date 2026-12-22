@@ -3757,9 +3757,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002",
   "catatan": "28 baris controller, 11 baris tes; child: Ledger Health Monitor Company",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG)."
  },
  {
   "id": "ACC-02-025",
@@ -3991,9 +3991,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002",
   "catatan": "22 baris controller, 4 baris tes; child: Pegged Currency Details",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG)."
  },
  {
   "id": "ACC-02-034",
@@ -4207,9 +4207,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002",
   "catatan": "22 baris controller, 8 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG)."
  },
  {
   "id": "ACC-02-045",
@@ -10219,9 +10219,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002",
   "catatan": "75 baris controller, 79 baris tes; child: Variant Field",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi: crates/erp_stock/src/settings.rs, tests/settings.rs (memory+PG). Belum: pengisian daftar field bawaan varian."
  },
  {
   "id": "STK-02-011",
@@ -10435,9 +10435,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002",
   "catatan": "122 baris controller, 78 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi: crates/erp_stock/src/settings.rs, tests/settings.rs (memory+PG). Belum: konversi ke reposting per item-gudang."
  },
  {
   "id": "STK-03-005",
@@ -18067,9 +18067,9 @@
   "bergantung_pada": "MFG-01-001, FRM-04-002",
   "catatan": "102 baris controller, 134 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_manufacturing/src/settings.rs; test tests/settings.rs (memory+PG)."
  },
  {
   "id": "MFG-02-002",
@@ -20839,9 +20839,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002",
   "catatan": "22 baris controller, 26 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; simpan dan baca diuji: crates/erp_projects/tests/settings.rs (memory+PG)."
  },
  {
   "id": "PRJ-02-006",
@@ -24619,9 +24619,9 @@
   "bergantung_pada": "SUP-01-001, FRM-04-002",
   "catatan": "36 baris controller, 49 baris tes; child: Support Search Source",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; simpan dan baca diuji: crates/erp_support/tests/settings.rs (memory+PG)."
  },
  {
   "id": "SUP-02-005",

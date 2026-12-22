@@ -5,7 +5,7 @@ Crate: `erp_maintenance` (fase 5), `erp_support` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 31  
-**Selesai:** 3 tugas, 5 dari 57 poin  
+**Selesai:** 4 tugas, 6 dari 57 poin  
 **Total poin relatif:** 57  
 **Sebaran ukuran:** S 23, M 6, L 2
 
@@ -48,7 +48,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SUP-03-001 | - | Settings: Support Settings | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 36 baris controller, 49 baris tes; child: Support Search Source |
+| SUP-03-001 | selesai | Settings: Support Settings | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_support/tests/settings.rs (memory+PG). |
 
 ## SUP-04 Logika inti (engine)
 

@@ -71,9 +71,9 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | STK-03-001 | - | Settings: Delivery Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 36 baris controller, 19 baris tes |
-| STK-03-002 | - | Settings: Item Variant Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 75 baris controller, 79 baris tes; child: Variant Field |
+| STK-03-002 | dikerjakan | Settings: Item Variant Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | Validasi: crates/erp_stock/src/settings.rs, tests/settings.rs (memory+PG). Belum: pengisian daftar field bawaan varian. |
 | STK-03-003 | - | Settings: Quick Stock Balance | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 102 baris controller, 111 baris tes |
-| STK-03-004 | - | Settings: Stock Reposting Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 122 baris controller, 78 baris tes |
+| STK-03-004 | dikerjakan | Settings: Stock Reposting Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | Validasi: crates/erp_stock/src/settings.rs, tests/settings.rs (memory+PG). Belum: konversi ke reposting per item-gudang. |
 | STK-03-005 | dikerjakan | Settings: Stock Settings | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Stock Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: naming series Item, property setter, cek repost/reservasi. |
 
 ## STK-04 Logika inti (engine)

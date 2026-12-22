@@ -5,7 +5,7 @@ Crate: `erp_projects` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_party`.
 
 **Jumlah tugas:** 52  
-**Selesai:** 6 tugas, 8 dari 124 poin  
+**Selesai:** 7 tugas, 9 dari 124 poin  
 **Total poin relatif:** 124  
 **Sebaran ukuran:** S 32, M 16, L 3, XL 1
 
@@ -51,7 +51,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| PRJ-03-001 | - | Settings: Projects Settings | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | 22 baris controller, 26 baris tes |
+| PRJ-03-001 | selesai | Settings: Projects Settings | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_projects/tests/settings.rs (memory+PG). |
 
 ## PRJ-04 Logika inti (engine)
 

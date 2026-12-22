@@ -16,6 +16,8 @@ pub mod payment_entry;
 pub mod purchase_invoice;
 pub mod sales_invoice;
 
+mod settings;
+
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
@@ -24,6 +26,9 @@ use frappe_core::{Registry, Result};
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<LedgerHealthMonitor>()
+        .controller::<PeggedCurrencies>()
+        .controller::<SubscriptionSettings>()
         .controller::<JournalEntry>()
         .controller::<PaymentEntry>()
         .controller::<PurchaseInvoice>()

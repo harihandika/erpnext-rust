@@ -5,7 +5,7 @@ Crate: `erp_manufacturing` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_stock`.
 
 **Jumlah tugas:** 151  
-**Selesai:** 3 tugas, 10 dari 535 poin  
+**Selesai:** 4 tugas, 11 dari 535 poin  
 **Total poin relatif:** 535  
 **Sebaran ukuran:** S 62, M 67, L 14, XL 8
 
@@ -54,7 +54,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | MFG-03-001 | - | Settings: BOM Update Tool | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 108 baris controller, 105 baris tes |
-| MFG-03-002 | - | Settings: Manufacturing Settings | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 102 baris controller, 134 baris tes |
+| MFG-03-002 | selesai | Settings: Manufacturing Settings | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_manufacturing/src/settings.rs; test tests/settings.rs (memory+PG). |
 
 ## MFG-04 Logika inti (engine)
 

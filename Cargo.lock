@@ -556,6 +556,7 @@ dependencies = [
 name = "erp-stock"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "erp-accounts-core",
  "erp-party",
  "erp-setup",

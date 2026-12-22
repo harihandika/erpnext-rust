@@ -5,7 +5,7 @@ Crate: `erp_accounts_core` (fase 1), `erp_setup` (fase 1), `erp_party` (fase 2),
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 380  
-**Selesai:** 24 tugas, 60 dari 1250 poin  
+**Selesai:** 27 tugas, 63 dari 1250 poin  
 **Total poin relatif:** 1250  
 **Sebaran ukuran:** S 202, M 116, L 45, XL 17
 
@@ -103,12 +103,12 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-03-004 | - | Settings: Bisect Accounting Statements | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 227 baris controller, 64 baris tes |
 | ACC-03-005 | - | Settings: Chart of Accounts Importer | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 550 baris controller, 112 baris tes |
 | ACC-03-006 | - | Settings: Currency Exchange Settings | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 207 baris controller, 183 baris tes; child: Currency Exchange Settings Details, Currency Exchange Settings Result |
-| ACC-03-007 | - | Settings: Ledger Health Monitor | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 28 baris controller, 11 baris tes; child: Ledger Health Monitor Company |
+| ACC-03-007 | selesai | Settings: Ledger Health Monitor | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG). |
 | ACC-03-008 | - | Settings: Opening Invoice Creation Tool | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 397 baris controller, 533 baris tes; child: Opening Invoice Creation Tool Item |
 | ACC-03-009 | - | Settings: POS Settings | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 199 baris controller, 293 baris tes; child: POS Field, POS Search Fields |
 | ACC-03-010 | - | Settings: Payment Reconciliation | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 1012 baris controller, 3928 baris tes; child: Payment Reconciliation Allocation, Payment Reconciliation Invoice, Payment Reconciliation Payment |
-| ACC-03-011 | - | Settings: Pegged Currencies | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 22 baris controller, 4 baris tes; child: Pegged Currency Details |
-| ACC-03-012 | - | Settings: Subscription Settings | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 22 baris controller, 8 baris tes |
+| ACC-03-011 | selesai | Settings: Pegged Currencies | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG). |
+| ACC-03-012 | selesai | Settings: Subscription Settings | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG). |
 
 ## ACC-04 Logika inti (engine)
 
