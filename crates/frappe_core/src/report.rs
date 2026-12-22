@@ -214,7 +214,7 @@ pub fn run(ctx: &mut Ctx<'_>, name: &str, filters: &Row) -> Result<ReportResult>
     Ok(out)
 }
 
-fn csv_cell(value: &str) -> String {
+pub(crate) fn csv_cell(value: &str) -> String {
     // Nilai yang bisa dibaca spreadsheet sebagai rumus diberi tanda kutip tunggal.
     let value = if value.starts_with(['=', '+', '-', '@']) && value.parse::<f64>().is_err() {
         format!("'{value}")

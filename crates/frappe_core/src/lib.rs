@@ -20,6 +20,7 @@ pub mod collab;
 pub mod conf;
 pub mod context;
 pub mod custom;
+pub mod data_exchange;
 mod data_option;
 pub mod defaults;
 /// Struct DocType bawaan Frappe hasil codegen (Currency, Address, Contact, ...).

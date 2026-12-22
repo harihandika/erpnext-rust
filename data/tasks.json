@@ -661,9 +661,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::data_exchange: impor (dokumen baru) dan ekspor CSV dengan baris anak, permission; tests/data_exchange.rs (memory+PG). Belum: Excel, update, submit, pemetaan kolom, log Data Import, endpoint API."
  },
  {
   "id": "FRM-09-005",
