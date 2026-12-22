@@ -154,7 +154,7 @@ pub fn execute(ctx: &mut Ctx<'_>, path: &str, http_method: &str, mut args: Row) 
     if guest && !method.xss_safe {
         args.values_mut().for_each(sanitize);
     }
-    if !method.methods.iter().any(|m| *m == http_method) {
+    if !method.methods.contains(&http_method) {
         return Err(not_permitted());
     }
     for key in ["cmd", "flags", "ignore_permissions"] {
