@@ -279,6 +279,7 @@ impl MemoryStore {
 fn row_name(doctype: &str, row: &Row) -> Result<String> {
     match row.get("name") {
         Some(Value::String(s)) if !s.is_empty() => Ok(s.clone()),
+        Some(Value::Number(n)) => Ok(n.to_string()), // `autoincrement`
         _ => Err(Error::validation(format!("{doctype}: row without name"))),
     }
 }

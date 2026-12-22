@@ -38,12 +38,12 @@ Fase (0-5)
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
 | 0 | `erp_quality`, `frappe_core` | 68 | 37 | 243 | 124 |
-| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 9 | 873 | 18 |
+| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 19 | 873 | 30 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **46** | **4654** | **142** |
+| **Total** | | **1517** | **56** | **4654** | **154** |
 
 ## Progres
 
@@ -52,6 +52,23 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ID | Status | Tanggal | Tugas | Catatan |
 |---|---|---|---|---|
 | ACC-01-001 | selesai | 2026-12-22 | Model 98 DocType (45 child table) untuk `erp_accounts_core` | erp_accounts_core: struct 98 DocType dibangkitkan; tabel PostgreSQL dan round-trip semua DocType non-Single lulus. Penamaan autoincrement belum didukung pipeline. |
+| ACC-02-001 | dikerjakan | 2026-12-22 | Master (pohon): Account | Autoname, pohon, validasi induk/akar/grup/ledger/mata uang/nomor/beku, penurunan report/root type: controllers.rs, tests/ledger.rs (memory+PG). Belum: sinkron ke company anak, rename bernomor, set_merge_status, get_balance. |
+| ACC-02-005 | dikerjakan | 2026-12-22 | Master: Accounting Period | Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). |
+| ACC-02-009 | selesai | 2026-12-22 | Master: Bank Account Subtype | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-010 | selesai | 2026-12-22 | Master: Bank Account Type | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-016 | dikerjakan | 2026-12-22 | Master (pohon): Cost Center | Autoname, pohon, validasi: controllers.rs, tests/ledger.rs (memory+PG). Belum: konversi grup/ledger whitelisted, rename bernomor, alokasi. |
+| ACC-02-019 | selesai | 2026-12-22 | Master: Finance Book | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-021 | dikerjakan | 2026-12-22 | Master: Fiscal Year | Validasi tanggal/overlap dan get_fiscal_year: controllers.rs, tests/ledger.rs (memory+PG). Belum: auto_create_fiscal_year (scheduler). |
+| ACC-02-028 | selesai | 2026-12-22 | Master: Mode of Payment | Validasi akun/company ganda/POS: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-029 | selesai | 2026-12-22 | Master: Monthly Distribution | Total persentase 100%: controllers.rs, tests/ledger.rs (memory+PG). Helper distribusi per periode dipakai modul Budget, ikut saat itu. |
+| ACC-02-031 | selesai | 2026-12-22 | Master: Party Link | Validasi Party Link: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-032 | selesai | 2026-12-22 | Master: Payment Term | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-033 | selesai | 2026-12-22 | Master: Payment Terms Template | Porsi 100% dan term ganda: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-040 | selesai | 2026-12-22 | Master: Share Type | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-045 | selesai | 2026-12-22 | Master: Tax Category | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-04-008 | dikerjakan | 2026-12-22 | Port `accounts/general_ledger.py` | general_ledger.rs: proses peta GL, gabung, balik negatif, round off, cek akun nonaktif/periode/beku/PCV, pembalikan, Payment Ledger, controller GL Entry/PLE; tests/ledger.rs (memory+PG). Belum: anggaran, alokasi cost center, entri penyeimbang/filter dimensi, immutable ledger, partial cancel, advance ledger, outstanding diuji bersama Sales/Purchase Invoice. |
+| ACC-05-010 | dikerjakan | 2026-12-22 | Transaksi: GL Entry | Controller GL Entry (validasi akun, party, cost center, mata uang, saldo, beku, tahun buku) di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, outstanding Journal Entry, rename_temporarily_named_docs. |
+| ACC-05-018 | dikerjakan | 2026-12-22 | Transaksi: Payment Ledger Entry | Controller Payment Ledger Entry dan pembuatan/delink di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, party frozen, on_update outstanding per jenis voucher. |
 | FRM-01-001 | selesai | 2026-12-21 | Workspace Cargo, CI (fmt, clippy, test), konvensi error dan logging | Workspace (edition 2024, lint workspace), rust-toolchain, rustfmt, CI GitHub Actions (fmt, clippy -D warnings, test), frappe_core::Error dan frappe_core::logging. |
 | FRM-01-002 | selesai | 2026-12-22 | Konfigurasi site/tenant (satu site = satu database), secrets, environment | frappe_core::conf: SiteConfig (common_site_config + site_config), DbConfig dengan override FRAPPE_DB_* seperti Python, encryption_key untuk secret; satu site per proses (erpnext-server). Teruji di tes unit dan bench CI. |
 | FRM-01-003 | menunggu keputusan | 2026-12-21 | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | Database diputuskan (docs/keputusan/ADR-001-database.md): DB bersama dulu, skema baru menyusul. Frontend (API Frappe vs UI baru) belum diputuskan. |

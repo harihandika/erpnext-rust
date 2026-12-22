@@ -3217,9 +3217,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002, FRM-03-005",
   "catatan": "872 baris controller, 783 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname, pohon, validasi induk/akar/grup/ledger/mata uang/nomor/beku, penurunan report/root type: controllers.rs, tests/ledger.rs (memory+PG). Belum: sinkron ke company anak, rename bernomor, set_merge_status, get_balance."
  },
  {
   "id": "ACC-02-002",
@@ -3289,9 +3289,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "153 baris controller, 110 baris tes; child: Closed Document",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert)."
  },
  {
   "id": "ACC-03-001",
@@ -3379,9 +3379,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "20 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-010",
@@ -3397,9 +3397,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "21 baris controller, 9 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-03-002",
@@ -3577,9 +3577,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002, FRM-03-005",
   "catatan": "161 baris controller, 144 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Autoname, pohon, validasi: controllers.rs, tests/ledger.rs (memory+PG). Belum: konversi grup/ledger whitelisted, rename bernomor, alokasi."
  },
  {
   "id": "ACC-02-017",
@@ -3649,9 +3649,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "20 baris controller, 34 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-020",
@@ -3685,9 +3685,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "155 baris controller, 135 baris tes; child: Fiscal Year Company",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi tanggal/overlap dan get_fiscal_year: controllers.rs, tests/ledger.rs (memory+PG). Belum: auto_create_fiscal_year (scheduler)."
  },
  {
   "id": "ACC-02-022",
@@ -3829,9 +3829,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "88 baris controller, 191 baris tes; child: Mode of Payment Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi akun/company ganda/POS: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-029",
@@ -3847,9 +3847,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "84 baris controller, 67 baris tes; child: Monthly Distribution Percentage",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Total persentase 100%: controllers.rs, tests/ledger.rs (memory+PG). Helper distribusi per periode dipakai modul Budget, ikut saat itu."
  },
  {
   "id": "ACC-03-008",
@@ -3919,9 +3919,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "79 baris controller, 67 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi Party Link: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-03-010",
@@ -3955,9 +3955,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "38 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-033",
@@ -3973,9 +3973,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "55 baris controller, 189 baris tes; child: Payment Terms Template Detail",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Porsi 100% dan term ganda: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-03-011",
@@ -4117,9 +4117,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "21 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-041",
@@ -4225,9 +4225,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "21 baris controller, 8 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG)."
  },
  {
   "id": "ACC-02-046",
@@ -4423,9 +4423,9 @@
   "bergantung_pada": "ACC-01-001",
   "catatan": "785 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "general_ledger.rs: proses peta GL, gabung, balik negatif, round off, cek akun nonaktif/periode/beku/PCV, pembalikan, Payment Ledger, controller GL Entry/PLE; tests/ledger.rs (memory+PG). Belum: anggaran, alokasi cost center, entri penyeimbang/filter dimensi, immutable ledger, partial cancel, advance ledger, outstanding diuji bersama Sales/Purchase Invoice."
  },
  {
   "id": "ACC-04-009",
@@ -5305,9 +5305,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002",
   "catatan": "495 baris controller, 230 baris tes",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller GL Entry (validasi akun, party, cost center, mata uang, saldo, beku, tahun buku) di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, outstanding Journal Entry, rename_temporarily_named_docs."
  },
  {
   "id": "ACC-05-011",
@@ -5449,9 +5449,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002",
   "catatan": "183 baris controller, 570 baris tes",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller Payment Ledger Entry dan pembuatan/delink di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, party frozen, on_update outstanding per jenis voucher."
  },
  {
   "id": "ACC-05-019",
