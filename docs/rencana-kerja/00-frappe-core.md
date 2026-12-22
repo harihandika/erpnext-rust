@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 26 tugas, 104 dari 217 poin  
+**Selesai:** 27 tugas, 112 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -90,7 +90,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| FRM-08-001 | - | Kerangka laporan: Script Report, Query Report, Report Builder; filter dan ekspor | L | 0 | `frappe_core` | FRM-06-002, FRM-03-003 | - |
+| FRM-08-001 | selesai | Kerangka laporan: Script Report, Query Report, Report Builder; filter dan ekspor | L | 0 | `frappe_core` | FRM-06-002, FRM-03-003 | frappe_core::report: registri Script Report (kolom, data, filter), role dan permission report, saringan User Permission kolom Link, baris total, ekspor CSV (... |
 | FRM-08-002 | - | Print Format (template HTML) dan render PDF, Letter Head, Print Heading | L | 0 | `frappe_core` | FRM-06-001 | - |
 | FRM-08-003 | - | Email keluar/masuk, Email Template, Notification, Email Account | L | 0 | `frappe_core` | FRM-07-001 | - |
 

@@ -553,9 +553,9 @@
   "bergantung_pada": "FRM-06-002, FRM-03-003",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::report: registri Script Report (kolom, data, filter), role dan permission report, saringan User Permission kolom Link, baris total, ekspor CSV (permission export, aman dari rumus spreadsheet), /api/method/frappe.desk.query_report.run. Belum: Query Report SQL, Report Builder, Custom/Prepared Report, Excel."
  },
  {
   "id": "FRM-08-002",

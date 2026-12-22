@@ -37,13 +37,13 @@ Fase (0-5)
 
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
-| 0 | `erp_quality`, `frappe_core` | 68 | 35 | 243 | 113 |
+| 0 | `erp_quality`, `frappe_core` | 68 | 36 | 243 | 121 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 0 | 873 | 0 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **35** | **4654** | **113** |
+| **Total** | | **1517** | **36** | **4654** | **121** |
 
 ## Progres
 
@@ -79,6 +79,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-06-003 | selesai | 2026-12-22 | Query pencarian Link field (search_link) dan registri query kustom | frappe_core::search: search_link/search_widget (field pencarian, filter, enabled/disabled, relevansi, label judul, ignore_user_permissions tervalidasi), Registry::search_query dan standard_query; /api/method/frappe.desk.search.search_link. Belum: DocType terjemahan, include_image, permission select. |
 | FRM-07-001 | selesai | 2026-12-22 | Antrian job latar belakang persisten (enqueue, retry, timeout, antrian short/long) | frappe_core::queue: antrian persisten di DocType tambahan Rust Job (queue short/default/long, args, dedup job_id, retry berjeda, timeout/recover, for update skip locked, baris ikut transaksi pemanggil), Registry::job, loop pekerja queue::work. Tabel hanya dibuat lewat queue::ensure_table (opt-in). Belum dipasang di erpnext-server karena belum ada modul yang mengantrikan job. Job Python tetap di RQ (ADR-003). |
 | FRM-07-002 | selesai | 2026-12-22 | Scheduler cron (all, hourly, daily, weekly, monthly, versi _long, cron kustom) | frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration, Forwarder/BenchForwarder untuk job Python (ADR-003 opsi 1). tick: is_scheduler_inactive (maintenance_mode, pause_scheduler, disable_scheduler, System Settings.enable_scheduler), is_dormant dan schedule_jobs_based_on_activity (Frappe Cloud), job app di disabled_apps dilewati; SchedulerSettings::load dari site config. CI GitHub (f8cabc6): fmt, clippy --all-features, 93 tes lulus di memori dan PostgreSQL 18. Proses loop: scheduler::run_loop (sync_jobs, scheduler_tick_interval, setting site per tick) lewat erpnext-server --scheduler. BenchForwarder + SchedulerSettings diuji di bench CI (bench.yml): job Python diteruskan, dijalankan worker, log Complete. Seluruh frekuensi dan cron kustom sudah ada dan teruji. |
+| FRM-08-001 | selesai | 2026-12-22 | Kerangka laporan: Script Report, Query Report, Report Builder; filter dan ekspor | frappe_core::report: registri Script Report (kolom, data, filter), role dan permission report, saringan User Permission kolom Link, baris total, ekspor CSV (permission export, aman dari rumus spreadsheet), /api/method/frappe.desk.query_report.run. Belum: Query Report SQL, Report Builder, Custom/Prepared Report, Excel. |
 | FRM-09-001 | selesai | 2026-12-22 | Version (riwayat perubahan field), Comment, Activity log | Version log (frappe_core::version), Comment (frappe_core::collab::add_comment, cache _comments, sanitasi HTML ketat; rename menambah komentar Edit), DocType Activity Log terdaftar. Belum: entri Activity Log otomatis (menunggu login), mention/notifikasi, get_formatted pada Version. |
 | FRM-09-002 | dikerjakan | 2026-12-22 | Assignment (ToDo), Tag, Auto Repeat (dokumen berulang) | Penugasan ToDo (assign/close/cancel seperti assign_to.py, _assign, komentar Assigned, share otomatis) dan Tag (add_tag/remove_tag, _user_tags, Tag Link) di frappe_core::collab. Belum: Auto Repeat (butuh pemetaan dokumen dan job), Assignment Rule, notifikasi. |
 | FRM-09-005 | selesai | 2026-12-22 | Rename dokumen dan pembaruan semua Link yang merujuk | frappe_core::rename::rename (rename dan merge): cek seperti validate_rename, hook before_rename/after_rename, pembaruan Link (Single dan baris anak), Dynamic Link, field autoname, parent baris anak, Version; Store::rename (SQL update di PostgreSQL). Belum: rename DocType, File, ToDo, user settings, __Auth. Tes rename. |

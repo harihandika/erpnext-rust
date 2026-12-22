@@ -513,6 +513,16 @@ fn unported_routes_are_forwarded_to_python() -> TestResult {
             (StatusCode::IM_A_TEAPOT, &json!("doctype=ToDo"))
         );
 
+        // Sesi dibuat dan dibaca Python (cache Redis): login, logout, dan get_logged_user diteruskan.
+        for uri in [
+            "/api/method/login",
+            "/api/method/logout",
+            "/api/method/frappe.auth.get_logged_user",
+        ] {
+            let (status, body) = from_proxy("POST", uri).send(&app).await?;
+            assert_eq!(status, StatusCode::IM_A_TEAPOT, "{uri}: {body}");
+        }
+
         let (status, body) = from_proxy("POST", "/api/resource/Quality%20Goal/G1?run_method=x")
             .send(&app)
             .await?;

@@ -24,6 +24,7 @@ use crate::doctypes::{
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     crate::search::register(reg);
+    crate::report::register(reg);
     reg.load_json(DOCTYPE_JSON)?
         .controller::<ActivityLog>()
         .controller::<Address>()

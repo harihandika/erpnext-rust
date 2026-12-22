@@ -41,6 +41,7 @@ pub mod pg;
 pub mod query;
 pub mod queue;
 pub mod rename;
+pub mod report;
 pub mod resource;
 mod sanitize;
 pub mod scheduler;

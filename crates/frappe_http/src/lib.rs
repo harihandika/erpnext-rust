@@ -550,12 +550,18 @@ async fn call_method(State(app): State<App>, Path(path): Path<String>, request: 
     if app.0.proxy.is_none() && matches!(path.as_str(), "login" | "logout") {
         return login_or_logout(app, path == "login", request).await;
     }
-    let known = app.0.registry.method(&path).is_some() || path == LOGGED_USER;
-    if let Some(proxy) = app.0.proxy.as_ref().filter(|_| !known) {
+    // Dengan upstream, `login`, `logout`, dan `get_logged_user` tetap dijawab Python.
+    if let Some(proxy) = app
+        .0
+        .proxy
+        .as_ref()
+        .filter(|_| app.0.registry.method(&path).is_none())
+    {
         return proxy.forward(request).await;
     }
     let result = run(app, request, move |ctx, req| {
         if path == LOGGED_USER {
+            // Hanya tercapai tanpa upstream.
             // `get_logged_user` tidak `allow_guest`.
             return if ctx.user == GUEST {
                 Err(Error::PermissionDenied("Not permitted".into()))
