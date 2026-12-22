@@ -1831,9 +1831,9 @@
   "bergantung_pada": "SET-01-001, FRM-04-002",
   "catatan": "129 baris controller, 109 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Default global dan aktivasi mata uang: crates/erp_setup/src/global_defaults.rs, tests/global_defaults.rs (memory+PG). Belum: property setter rounded total/in words, POS Profile, cek versi SQLite."
  },
  {
   "id": "SET-02-013",
@@ -21703,9 +21703,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "133 baris controller, 153 baris tes; child: Appointment Booking Slots",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller diport penuh: crates/erp_crm/src/booking.rs, tests/booking.rs (memory+PG). Menambah DocType inti Frappe Assignment Rule User."
  },
  {
   "id": "CRM-03-002",
@@ -23143,9 +23143,9 @@
   "bergantung_pada": "AST-01-001, FRM-04-002",
   "catatan": "96 baris controller, 82 baris tes; child: Maintenance Team Member",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller diport (pesan memakai id user, bukan nama tampilan): crates/erp_assets/src/team.rs, tests/team.rs (memory+PG)."
  },
  {
   "id": "AST-02-005",

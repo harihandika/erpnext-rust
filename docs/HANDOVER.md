@@ -19,7 +19,7 @@ Status per tugas ada di [status.json](rencana-kerja/status.json); ringkasannya:
 | Accounts | master, bagan akun standar, General Ledger + Payment Ledger, Journal Entry, Sales Invoice, Purchase Invoice, Payment Entry | `crates/erp_accounts_core/tests`, `crates/erp_accounts/tests` |
 | Stock | valuasi FIFO/LIFO/Moving Average, Stock Ledger + Bin, master stok, Stock Entry (receipt/issue/transfer), Stock Reconciliation, Purchase Receipt, Delivery Note, GL perpetual inventory | `crates/erp_stock_core/tests`, `crates/erp_stock/tests` |
 
-Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **263 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
+Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **266 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
 
 **Yang perlu diperhatikan sebelum dipakai sungguhan:**
 

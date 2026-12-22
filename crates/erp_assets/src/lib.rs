@@ -11,13 +11,17 @@ pub mod doctypes {
 
 mod masters;
 
+mod team;
+
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
 
 /// Mendaftarkan DocType modul ini dan controller yang sudah ada.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
-    reg.load_json(DOCTYPE_JSON)?.controller::<AssetShiftFactor>();
+    reg.load_json(DOCTYPE_JSON)?
+        .controller::<AssetMaintenanceTeam>()
+        .controller::<AssetShiftFactor>();
     Ok(reg)
 }
 

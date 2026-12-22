@@ -39,11 +39,11 @@ Fase (0-5)
 |---|---|---|---|---|---|
 | 0 | `erp_quality`, `frappe_core` | 68 | 37 | 243 | 124 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 44 | 873 | 78 |
-| 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 11 | 424 | 13 |
+| 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 12 | 424 | 16 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 14 | 1889 | 54 |
-| 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 14 | 972 | 27 |
+| 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 15 | 972 | 28 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 19 | 253 | 21 |
-| **Total** | | **1517** | **139** | **4654** | **317** |
+| **Total** | | **1517** | **141** | **4654** | **321** |
 
 ## Progres
 
@@ -110,6 +110,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ACC-05-026 | dikerjakan | 2026-12-22 | Transaksi: Purchase Invoice | erp_accounts::purchase_invoice: pembelian tanpa stok, pajak tambah/potong, GL utang/beban/pajak/pembulatan, outstanding, cancel, bayar lewat Payment Entry; tests/invoice_payment.rs (memory+PG). Belum: update_stock, is_paid, retur, uang muka, pajak Valuation, TDS, PO/PR, differential test dengan Python.  Susunan GL (termasuk valuta asing dan pajak potong) identik dengan composer Python pada 20.000 invoice acak (tests/pi_gl_golden.rs); bug nilai akun beban valuta asing diperbaiki. |
 | ACC-05-029 | dikerjakan | 2026-12-22 | Transaksi: Sales Invoice | erp_accounts::sales_invoice: penjualan tanpa stok, taxes_and_totals, GL piutang/pajak/pendapatan/pembulatan, outstanding dan status, cancel; tests/invoice_payment.rs (memory+PG). Belum: update_stock, POS, retur, uang muka, write off, price list otomatis, payment schedule, SO/DN, differential test dengan Python.  Susunan GL (termasuk multi mata uang) identik dengan composer Python pada 20.000 invoice acak (tests/si_gl_golden.rs). |
 | AST-01-001 | selesai | 2026-12-22 | Model 26 DocType (12 child table) untuk `erp_assets` | Struct dibangkitkan di crates/erp_assets/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| AST-02-004 | selesai | 2026-12-22 | Master: Asset Maintenance Team | Logika controller diport (pesan memakai id user, bukan nama tampilan): crates/erp_assets/src/team.rs, tests/team.rs (memory+PG). |
 | AST-02-005 | selesai | 2026-12-22 | Master: Asset Shift Factor | Logika controller Python diport penuh: crates/erp_assets/src/masters.rs; test tests/masters.rs (memory+PG). |
 | BLK-01-001 | selesai | 2026-12-22 | Model 2 DocType (0 child table) untuk `erp_bulk_transaction` | Struct dibangkitkan di crates/erp_bulk_transaction/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | BLK-02-002 | selesai | 2026-12-22 | Master: Bulk Transaction Log Detail | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_bulk_transaction/tests/plain.rs (memory+PG). |
@@ -128,6 +129,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | CRM-02-009 | selesai | 2026-12-22 | Master: Opportunity Lost Reason | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 | CRM-02-010 | selesai | 2026-12-22 | Master: Opportunity Type | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 | CRM-02-012 | selesai | 2026-12-22 | Master: Sales Stage | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
+| CRM-03-001 | selesai | 2026-12-22 | Settings: Appointment Booking Settings | Logika controller diport penuh: crates/erp_crm/src/booking.rs, tests/booking.rs (memory+PG). Menambah DocType inti Frappe Assignment Rule User. |
 | EDI-01-001 | selesai | 2026-12-22 | Model 2 DocType (0 child table) untuk `erp_edi` | Struct dibangkitkan di crates/erp_edi/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | FRM-01-001 | selesai | 2026-12-21 | Workspace Cargo, CI (fmt, clippy, test), konvensi error dan logging | Workspace (edition 2024, lint workspace), rust-toolchain, rustfmt, CI GitHub Actions (fmt, clippy -D warnings, test), frappe_core::Error dan frappe_core::logging. |
 | FRM-01-002 | selesai | 2026-12-22 | Konfigurasi site/tenant (satu site = satu database), secrets, environment | frappe_core::conf: SiteConfig (common_site_config + site_config), DbConfig dengan override FRAPPE_DB_* seperti Python, encryption_key untuk secret; satu site per proses (erpnext-server). Teruji di tes unit dan bench CI. |
@@ -228,6 +230,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | SET-02-023 | dikerjakan | 2026-12-22 | Master: UOM | erp_setup::controllers: enabled dan merge. Belum: tes Python. |
 | SET-02-024 | selesai | 2026-12-22 | Master: UOM Conversion Factor | Validasi nilai, UOM beda, dan duplikat dua arah diport dan diuji. |
 | SET-02-025 | selesai | 2026-12-22 | Master: Vehicle | Validasi tanggal asuransi dan cek karbon diport dan diuji. |
+| SET-03-002 | dikerjakan | 2026-12-22 | Settings: Global Defaults | Default global dan aktivasi mata uang: crates/erp_setup/src/global_defaults.rs, tests/global_defaults.rs (memory+PG). Belum: property setter rounded total/in words, POS Profile, cek versi SQLite. |
 | STK-01-001 | selesai | 2026-12-22 | Model 40 DocType (12 child table) untuk `erp_stock_core` | 40 DocType dibangkitkan di erp_stock_core; round-trip tests/models.rs (memory+PG). |
 | STK-01-002 | selesai | 2026-12-22 | Model 1 DocType (1 child table) untuk `erp_setup` | Struct dibangkitkan di crates/erp_setup/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | STK-01-003 | selesai | 2026-12-22 | Model 1 DocType (1 child table) untuk `erp_party` | Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |

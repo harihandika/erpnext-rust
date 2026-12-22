@@ -5,7 +5,7 @@ Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_buying` (fase 3), `erp_sel
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 78  
-**Selesai:** 6 tugas, 8 dari 137 poin  
+**Selesai:** 7 tugas, 11 dari 137 poin  
 **Total poin relatif:** 137  
 **Sebaran ukuran:** S 56, M 19, L 3
 
@@ -56,7 +56,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| CRM-03-001 | - | Settings: Appointment Booking Settings | M | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 133 baris controller, 153 baris tes; child: Appointment Booking Slots |
+| CRM-03-001 | selesai | Settings: Appointment Booking Settings | M | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | Logika controller diport penuh: crates/erp_crm/src/booking.rs, tests/booking.rs (memory+PG). Menambah DocType inti Frappe Assignment Rule User. |
 | CRM-03-002 | - | Settings: CRM Settings | S | 2 | `erp_crm` | CRM-01-001, FRM-04-002 | 103 baris controller, 63 baris tes; child: Frappe CRM Allowed User |
 
 ## CRM-04 Logika inti (engine)

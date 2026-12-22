@@ -69,7 +69,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_st
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | SET-03-001 | - | Settings: Authorization Control | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 331 baris controller, 296 baris tes |
-| SET-03-002 | - | Settings: Global Defaults | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | 129 baris controller, 109 baris tes |
+| SET-03-002 | dikerjakan | Settings: Global Defaults | M | 1 | `erp_setup` | SET-01-001, FRM-04-002 | Default global dan aktivasi mata uang: crates/erp_setup/src/global_defaults.rs, tests/global_defaults.rs (memory+PG). Belum: property setter rounded total/in... |
 
 ## SET-04 Logika inti (engine)
 

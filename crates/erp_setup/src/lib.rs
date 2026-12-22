@@ -10,6 +10,8 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+mod global_defaults;
+
 pub use doctypes::*;
 
 pub mod controllers;
