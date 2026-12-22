@@ -527,6 +527,8 @@ name = "erp-setup"
 version = "0.1.0"
 dependencies = [
  "frappe-core",
+ "frappe-meta",
+ "serde_json",
 ]
 
 [[package]]

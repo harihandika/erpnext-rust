@@ -1,14 +1,22 @@
-# scaffold: dibangkitkan tools/gen_docs.py (hapus baris ini untuk mengedit manual)
 [package]
 name = "erp-setup"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Lapisan 2"
+description = "Modul Setup"
+build = "build.rs"
 
 [lints]
 workspace = true
 
 [dependencies]
+frappe-meta = { path = "../frappe_meta" }
 frappe-core = { path = "../frappe_core" }
+
+[build-dependencies]
+frappe-meta = { path = "../frappe_meta" }
+
+[dev-dependencies]
+frappe-core = { path = "../frappe_core", features = ["postgres"] }
+serde_json.workspace = true

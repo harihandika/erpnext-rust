@@ -1561,9 +1561,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "596 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_setup: struct 40 DocType dibangkitkan dari JSON ERPNext; tabel PostgreSQL dibuat dari metadata dan round-trip semua DocType non-Single lulus."
  },
  {
   "id": "SET-01-002",

@@ -1,38 +1,13 @@
-//! Modul Setup. Fondasi semua modul: perusahaan (Company), karyawan dasar, struktur organisasi, dan master pengelompokan (Customer Group, Supplier Group, Item Group, Territory, Sales Person) yang berbentuk pohon. Juga UOM, Brand, Holiday List, kurs mata uang, aturan otorisasi, Email Digest, dan setup wizard.
+//! Modul Setup (port `erpnext/setup`): perusahaan, karyawan, struktur organisasi, dan master pengelompokan
+//! berbentuk pohon; juga UOM, Brand, Holiday List, kurs, aturan otorisasi, dan setup wizard.
 //!
-//! Lapisan dependensi: 2.
+//! Lapisan dependensi: 2. Rencana kerja: `docs/rencana-kerja/M01-setup.md`.
 //!
-//! _Scaffold dibangkitkan `tools/gen_docs.py`; hapus baris ini untuk mengedit manual._
-//!
-//! DocType yang direncanakan di crate ini:
-//! - Authorization Control
-//! - Authorization Rule
-//! - Branch
-//! - Brand
-//! - Company
-//! - Currency Exchange
-//! - Customer Group
-//! - Department
-//! - Designation
-//! - Driver
-//! - Email Digest
-//! - Employee
-//! - Employee Group
-//! - Global Defaults
-//! - Holiday List
-//! - Incoterm
-//! - Item Group
-//! - Party Type
-//! - Quotation Lost Reason
-//! - Sales Partner
-//! - Sales Person
-//! - Supplier Group
-//! - Terms and Conditions
-//! - Territory
-//! - Transaction Deletion Record
-//! - UOM
-//! - UOM Conversion Factor
-//! - Vehicle
+//! - Struct DocType dibangkitkan dari JSON ERPNext di `doctypes/` oleh `build.rs` (SET-01-001).
 
-// Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
-extern crate frappe_core as _;
+/// Struct DocType hasil codegen.
+pub mod doctypes {
+    include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
+}
+
+pub use doctypes::*;
