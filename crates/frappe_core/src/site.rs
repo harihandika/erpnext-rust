@@ -70,6 +70,7 @@ pub fn apply_system_settings(ctx: &mut Ctx<'_>) -> Result<()> {
         float_precision: precision(&row, "float_precision"),
         number_format_precision: number_format_precision(&text(&row, "number_format")),
     };
+    ctx.number_format = text(&row, "number_format");
     let check = |key: &str| cint(row.get(key).unwrap_or(&Value::Null), 0) != 0;
     ctx.permission.strict_user_permissions = check("apply_strict_user_permissions");
     ctx.permission.disable_document_sharing = check("disable_document_sharing");

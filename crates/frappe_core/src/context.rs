@@ -267,6 +267,8 @@ pub struct Ctx<'a> {
     pub user: String,
     /// Setting angka sistem.
     pub numbers: NumberSettings,
+    /// `System Settings.number_format` (kosong = `#,###.##`), untuk tampilan.
+    pub number_format: String,
     /// Sumber waktu UTC; ganti di tes agar hasil deterministik.
     pub clock: fn() -> NaiveDateTime,
     /// Selisih zona waktu site dari UTC dalam detik (`System Settings.time_zone`); Asia/Jakarta = 25200.
@@ -320,6 +322,7 @@ impl<'a> Ctx<'a> {
             registry,
             user: user.into(),
             numbers: NumberSettings::default(),
+            number_format: String::new(),
             clock: system_now,
             utc_offset_secs: 0,
             flags: Flags::default(),

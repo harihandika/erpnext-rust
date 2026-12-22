@@ -103,7 +103,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 | FRM-09-003 | selesai | File attachment dan penyimpanan file | M | 0 | `frappe_core` | FRM-06-001 | frappe_core::files: DocType File, unggah ke public/private files (nama aman, dedup content_hash, ukuran dan jumlah lampiran maksimum, konten aktif publik dib... |
 | FRM-09-004 | - | Data Import/Export (CSV/Excel) generik per DocType | L | 0 | `frappe_core` | FRM-04-002 | - |
 | FRM-09-005 | selesai | Rename dokumen dan pembaruan semua Link yang merujuk | M | 0 | `frappe_core` | FRM-04-002 | frappe_core::rename::rename (rename dan merge): cek seperti validate_rename, hook before_rename/after_rename, pembaruan Link (Single dan baris anak), Dynamic... |
-| FRM-09-006 | - | Terjemahan dan format angka/tanggal/mata uang per pengguna | M | 0 | `frappe_core` | - | - |
+| FRM-09-006 | dikerjakan | Terjemahan dan format angka/tanggal/mata uang per pengguna | M | 0 | `frappe_core` | - | frappe_core::format: fmt_money (semua format angka, currency, hide_currency_symbol), money_in_words dan in_words (Inggris, lakh/crore), golden test dari kode... |
 
 ## FRM-10 DocType bawaan Frappe
 
@@ -118,6 +118,6 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| FRM-11-001 | - | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | L | 0 | `frappe_core` | FRM-03-002 | - |
+| FRM-11-001 | dikerjakan | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | L | 0 | `frappe_core` | FRM-03-002 | tools/golden/frappe_stub.py menjalankan fungsi Python Frappe/ERPNext asli (lewat AST, frappe tiruan) untuk membuat golden test; dipakai money.py. Belum: perb... |
 | FRM-11-002 | - | Data uji dan fixture standar (Company, Item, Customer, Supplier) untuk semua modul | M | 0 | `frappe_core` | FRM-11-001 | - |
 | FRM-11-003 | - | Migrasi data dari database ERPNext yang ada (bila memilih skema baru) atau verifikasi kompatibilitas skema | L | 0 | `frappe_core` | FRM-03-002 | - |
