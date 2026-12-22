@@ -17,9 +17,11 @@
 pub mod auth;
 pub mod conf;
 pub mod context;
+mod data_option;
 pub mod defaults;
 pub mod document;
 pub mod error;
+pub mod links;
 pub mod logging;
 pub mod method;
 pub mod naming;
@@ -37,6 +39,7 @@ pub mod site;
 pub mod store;
 pub mod users;
 pub mod validate;
+pub mod version;
 
 pub use context::{Ctx, Flags, Registry, TRANSACTION_RETRIES};
 pub use document::{Action, Controller};
@@ -49,7 +52,7 @@ pub use pg::{PgPool, PgStore, PooledStore};
 pub use store::{MemoryStore, Row, Store, test_store};
 
 /// JSON DocType inti Frappe yang dipakai `frappe_core`: User, User Type, Role, Has Role, User Permission, DocShare,
-/// Scheduled Job Type, Scheduled Job Log, System Settings, dan DefaultValue. Isinya subset field dari `frappe/core/doctype/*` (nama, tipe, dan opsi
+/// Scheduled Job Type, Scheduled Job Log, System Settings, DefaultValue, dan Version. Isinya subset field dari `frappe/core/doctype/*` (nama, tipe, dan opsi
 /// field sama), cukup untuk membaca tabel database bersama dan membuat tabel tes. Daftarkan dengan
 /// `registry.load_json(frappe_core::CORE_DOCTYPE_JSON)`.
 pub const CORE_DOCTYPE_JSON: &[&str] = &[
@@ -63,4 +66,5 @@ pub const CORE_DOCTYPE_JSON: &[&str] = &[
     include_str!("../core/scheduled_job_log.json"),
     include_str!("../core/system_settings.json"),
     include_str!("../core/defaultvalue.json"),
+    include_str!("../core/version.json"),
 ];

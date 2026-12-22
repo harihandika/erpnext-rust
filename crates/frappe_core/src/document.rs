@@ -11,7 +11,10 @@
 //!
 //! Single DocType dibaca dan ditulis lewat [`crate::single`] (`tabSingles`), dengan alur hook yang sama.
 //!
-//! Belum: cek back-link saat cancel/delete, Version log (FRM-09-001), delete Single DocType.
+//! Setelah cancel dan sebelum hapus, back-link dicek ([`crate::links`]); perubahan dicatat di Version bila DocType
+//! `track_changes` ([`crate::version`]).
+//!
+//! Belum: delete Single DocType, mengembalikan nomor series terakhir saat hapus (`revert_series_if_last`).
 
 use frappe_meta::serde::Serialize;
 use frappe_meta::serde::de::DeserializeOwned;
@@ -19,13 +22,28 @@ use frappe_meta::serde_json::{self, Value};
 use frappe_meta::{DocStatus, DocType, DocTypeInfo, FieldType};
 
 use crate::context::Ctx;
+use crate::links::{self, LinkCheck};
 use crate::permissions::{self, Perm};
 use crate::store::{self, Row};
 use crate::validate::{self, is_blank};
-use crate::{Error, Result, naming, single};
+use crate::{Error, Result, naming, single, version};
 
 macro_rules! hooks {
-    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {
+    ($($(#[$doc:meta])* $name:ident => $event:ident),* $(,)?) => {
+        /// Nama event dokumen, sama dengan kunci `doc_events` di `hooks.py` ([`crate::Registry::doc_event`]).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[allow(missing_docs)]
+        pub enum DocEvent {
+            $($event),*
+        }
+
+        /// Hook dokumen, sama dengan method controller Python. Semua default kosong.
+        pub trait Controller: DocTypeInfo + Serialize + DeserializeOwned {
+            /// `doc.ignore_linked_doctypes`: DocType yang rujukannya diabaikan saat cek back-link pada cancel.
+            fn ignore_linked_doctypes(&self) -> &[&str] {
+                &[]
+            }
+
         $(
             $(#[$doc])*
             fn $name(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -33,47 +51,69 @@ macro_rules! hooks {
                 Ok(())
             }
         )*
+        }
+
+        fn method_for<T: Controller>(event: DocEvent) -> fn(&mut T, &mut Ctx<'_>) -> Result<()> {
+            match event {
+                $(DocEvent::$event => T::$name),*
+            }
+        }
     };
 }
 
-/// Hook dokumen, sama dengan method controller Python. Semua default kosong.
-pub trait Controller: DocTypeInfo + Serialize + DeserializeOwned {
-    hooks! {
-        /// Dokumen baru, sebelum dinamai.
-        before_insert,
-        /// Sebelum aturan penamaan dijalankan.
-        before_naming,
-        /// Penamaan khusus: isi `self.base_mut().name`; bila tetap kosong, aturan `autoname` DocType dipakai.
-        autoname,
-        /// Sebelum `validate` (save dan submit), juga saat `ignore_validate`.
-        before_validate,
-        /// Validasi bisnis (save dan submit).
-        validate,
-        /// Setelah `validate` saat save.
-        before_save,
-        /// Setelah `validate` saat submit.
-        before_submit,
-        /// Sebelum cancel.
-        before_cancel,
-        /// Sebelum menyimpan perubahan field `allow_on_submit`.
-        before_update_after_submit,
-        /// Setelah baris baru ditulis.
-        after_insert,
-        /// Setelah save (juga dijalankan sebelum `on_submit`).
-        on_update,
-        /// Setelah submit: posting GL/stok dilakukan di sini.
-        on_submit,
-        /// Setelah cancel: posting dibalik di sini.
-        on_cancel,
-        /// Setelah update setelah submit.
-        on_update_after_submit,
-        /// Setelah setiap perubahan.
-        on_change,
-        /// Sebelum dokumen dihapus.
-        on_trash,
-        /// Setelah dokumen dihapus.
-        after_delete,
+/// Handler `doc_events` lintas modul: menerima DocType dan dokumen sebagai [`Row`]; perubahan pada baris
+/// diterapkan ke dokumen.
+pub type DocEventHandler = fn(&mut Ctx<'_>, &str, &mut Row) -> Result<()>;
+
+/// `run_method`: method controller, lalu handler `doc_events`.
+fn run<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, event: DocEvent) -> Result<()> {
+    method_for::<T>(event)(doc, ctx)?;
+    let handlers = ctx.registry.doc_events_for(T::DOCTYPE, event);
+    if !handlers.is_empty() {
+        let mut row = to_row(doc)?;
+        for handler in handlers {
+            handler(ctx, T::DOCTYPE, &mut row)?;
+        }
+        *doc = from_row(row)?;
     }
+    Ok(())
+}
+
+hooks! {
+        /// Dokumen baru, sebelum dinamai.
+        before_insert => BeforeInsert,
+        /// Sebelum aturan penamaan dijalankan.
+        before_naming => BeforeNaming,
+        /// Penamaan khusus: isi `self.base_mut().name`; bila tetap kosong, aturan `autoname` DocType dipakai.
+        autoname => Autoname,
+        /// Sebelum `validate` (save dan submit), juga saat `ignore_validate`.
+        before_validate => BeforeValidate,
+        /// Validasi bisnis (save dan submit).
+        validate => Validate,
+        /// Setelah `validate` saat save.
+        before_save => BeforeSave,
+        /// Setelah `validate` saat submit.
+        before_submit => BeforeSubmit,
+        /// Sebelum cancel.
+        before_cancel => BeforeCancel,
+        /// Sebelum menyimpan perubahan field `allow_on_submit`.
+        before_update_after_submit => BeforeUpdateAfterSubmit,
+        /// Setelah baris baru ditulis.
+        after_insert => AfterInsert,
+        /// Setelah save (juga dijalankan sebelum `on_submit`).
+        on_update => OnUpdate,
+        /// Setelah submit: posting GL/stok dilakukan di sini.
+        on_submit => OnSubmit,
+        /// Setelah cancel: posting dibalik di sini.
+        on_cancel => OnCancel,
+        /// Setelah update setelah submit.
+        on_update_after_submit => OnUpdateAfterSubmit,
+        /// Setelah setiap perubahan.
+        on_change => OnChange,
+        /// Sebelum dokumen dihapus.
+        on_trash => OnTrash,
+        /// Setelah dokumen dihapus.
+        after_delete => AfterDelete,
 }
 
 /// Jenis penyimpanan (`doc._action`).
@@ -298,36 +338,59 @@ fn write(ctx: &mut Ctx<'_>, meta: &DocType, row: &Row, is_new: bool) -> Result<(
 
 fn run_before<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, action: Action) -> Result<()> {
     if matches!(action, Action::Save | Action::Submit) {
-        doc.before_validate(ctx)?;
+        run(ctx, doc, DocEvent::BeforeValidate)?;
     }
     if ctx.flags.ignore_validate {
         return Ok(());
     }
     match action {
         Action::Save => {
-            doc.validate(ctx)?;
-            doc.before_save(ctx)
+            run(ctx, doc, DocEvent::Validate)?;
+            run(ctx, doc, DocEvent::BeforeSave)
         }
         Action::Submit => {
-            doc.validate(ctx)?;
-            doc.before_submit(ctx)
+            run(ctx, doc, DocEvent::Validate)?;
+            run(ctx, doc, DocEvent::BeforeSubmit)
         }
-        Action::Cancel => doc.before_cancel(ctx),
-        Action::UpdateAfterSubmit => doc.before_update_after_submit(ctx),
+        Action::Cancel => run(ctx, doc, DocEvent::BeforeCancel),
+        Action::UpdateAfterSubmit => run(ctx, doc, DocEvent::BeforeUpdateAfterSubmit),
     }
 }
 
-fn run_after<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, action: Action) -> Result<()> {
+/// `run_post_save_methods`. `old` = versi sebelum disimpan (untuk amend: dokumen yang di-amend).
+fn run_after<T: Controller>(
+    ctx: &mut Ctx<'_>,
+    meta: &DocType,
+    doc: &mut T,
+    action: Action,
+    old: Option<Row>,
+) -> Result<()> {
     match action {
-        Action::Save => doc.on_update(ctx)?,
+        Action::Save => run(ctx, doc, DocEvent::OnUpdate)?,
         Action::Submit => {
-            doc.on_update(ctx)?;
-            doc.on_submit(ctx)?;
+            run(ctx, doc, DocEvent::OnUpdate)?;
+            run(ctx, doc, DocEvent::OnSubmit)?;
         }
-        Action::Cancel => doc.on_cancel(ctx)?,
-        Action::UpdateAfterSubmit => doc.on_update_after_submit(ctx)?,
+        Action::Cancel => {
+            run(ctx, doc, DocEvent::OnCancel)?;
+            // `check_no_back_links_exist`
+            if !ctx.flags.ignore_links {
+                let ignored: Vec<String> = doc
+                    .ignore_linked_doctypes()
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect();
+                let ignored: Vec<&str> = ignored.iter().map(String::as_str).collect();
+                links::check(ctx, meta, &doc.base().name, LinkCheck::Cancel, &ignored)?;
+            }
+        }
+        Action::UpdateAfterSubmit => run(ctx, doc, DocEvent::OnUpdateAfterSubmit)?,
     }
-    doc.on_change(ctx)
+    if let Some(old) = old {
+        let row = to_row(doc)?;
+        version::save(ctx, meta, &old, &row)?;
+    }
+    run(ctx, doc, DocEvent::OnChange)
 }
 
 /// `validate_higher_perm_levels`: field `permlevel` > 0 yang tidak boleh ditulis pengguna dikembalikan ke nilai
@@ -420,12 +483,12 @@ fn insert_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T) -> Result<()> {
         validate::links(ctx, meta, &mut row, true)?;
     }
     *doc = from_row(row)?;
-    doc.before_insert(ctx)?;
-    doc.before_naming(ctx)?;
+    run(ctx, doc, DocEvent::BeforeInsert)?;
+    run(ctx, doc, DocEvent::BeforeNaming)?;
     let mut row = to_row(doc)?;
     if !naming::prepare(ctx, meta, &mut row)? {
         *doc = from_row(row)?;
-        doc.autoname(ctx)?;
+        run(ctx, doc, DocEvent::Autoname)?;
         row = to_row(doc)?;
     }
     naming::finish(ctx, meta, &mut row)?;
@@ -445,10 +508,16 @@ fn insert_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T) -> Result<()> {
             )));
         }
     }
+    validate::unique(ctx, meta, &row)?;
     write(ctx, meta, &row, true)?;
     *doc = from_row(row)?;
-    doc.after_insert(ctx)?;
-    run_after(ctx, doc, action)
+    run(ctx, doc, DocEvent::AfterInsert)?;
+    let old = if amended_from.is_empty() || !meta.track_changes {
+        None
+    } else {
+        load(ctx, meta, &amended_from)?
+    };
+    run_after(ctx, meta, doc, action, old)
 }
 
 /// Menyimpan dokumen (`doc.save()`): insert bila belum bernama, selain itu update dengan cek konflik
@@ -539,9 +608,13 @@ fn save_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, key: &(String, Stri
     if action == Action::UpdateAfterSubmit {
         validate::update_after_submit(ctx.registry, meta, &prev, &row)?;
     }
+    if action != Action::Cancel {
+        validate::set_only_once(ctx.registry, meta, &prev, &row)?;
+        validate::unique(ctx, meta, &row)?;
+    }
     write(ctx, meta, &row, false)?;
     *doc = from_row(row)?;
-    run_after(ctx, doc, action)
+    run_after(ctx, meta, doc, action, Some(prev))
 }
 
 /// Submit dokumen (`doc.submit()`).
@@ -558,6 +631,15 @@ pub fn cancel<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T) -> Result<()> {
 
 /// Menghapus dokumen (`frappe.delete_doc`). Dokumen submit harus dibatalkan dulu.
 pub fn delete<T: Controller>(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
+    delete_with::<T>(ctx, name, false)
+}
+
+/// `delete_doc(..., force=True)`: seperti [`delete`] tanpa cek back-link.
+pub fn force_delete<T: Controller>(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
+    delete_with::<T>(ctx, name, true)
+}
+
+fn delete_with<T: Controller>(ctx: &mut Ctx<'_>, name: &str, force: bool) -> Result<()> {
     ctx.transaction(|ctx| {
         let meta = ctx.doctype(T::DOCTYPE)?;
         // `delete_doc`: `get_doc(doctype, name, for_update=True)`.
@@ -572,7 +654,28 @@ pub fn delete<T: Controller>(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
                 meta.name
             )));
         }
-        doc.on_trash(ctx)?;
+        run(ctx, &mut doc, DocEvent::OnTrash)?;
+        run(ctx, &mut doc, DocEvent::OnChange)?;
+        let linked = if force {
+            Ok(())
+        } else {
+            links::check(ctx, meta, name, LinkCheck::Delete, &[])
+        };
+        if let Err(e) = linked {
+            let can_disable = meta
+                .fields
+                .iter()
+                .any(|f| f.fieldname == "enabled" || f.fieldname == "disabled");
+            return Err(match e {
+                Error::Validation { kind, .. } if can_disable && kind == "LinkExistsError" => {
+                    Error::validation_kind(
+                        "LinkExistsError",
+                        format!("You can disable this {} instead of deleting it.", meta.name),
+                    )
+                }
+                other => other,
+            });
+        }
         for (_, child) in meta.table_fields() {
             let filters = [
                 ("parent", Value::from(name)),
@@ -581,7 +684,20 @@ pub fn delete<T: Controller>(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
             ctx.store.delete(child, &filters)?;
         }
         ctx.store.delete(&meta.name, &[("name", Value::from(name))])?;
-        doc.after_delete(ctx)
+        // `delete_dynamic_links`: share dan riwayat dokumen ikut dihapus.
+        for (table, type_field, name_field) in [
+            ("DocShare", "share_doctype", "share_name"),
+            ("Version", "ref_doctype", "docname"),
+        ] {
+            if ctx.registry.has(table) {
+                let filters = [
+                    (type_field, Value::from(meta.name.as_str())),
+                    (name_field, Value::from(name)),
+                ];
+                ctx.store.delete(table, &filters)?;
+            }
+        }
+        run(ctx, &mut doc, DocEvent::AfterDelete)
     })
 }
 

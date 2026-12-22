@@ -1,8 +1,7 @@
 //! Validasi generik berbasis metadata (FRM-04-003). Port dari `BaseDocument._validate_*` dan
 //! `Document._validate_links` / `validate_update_after_submit`.
 //!
-//! Belum: validasi opsi Data (Email/Phone/URL), min/max, `set_only_once`, sanitasi HTML, dan `unique`
-//! (dijaga constraint database).
+//! Belum: validasi field `Phone` per kode negara dan sanitasi HTML.
 
 use frappe_meta::rust_decimal::Decimal;
 use frappe_meta::serde_json::Value;
@@ -12,7 +11,7 @@ use crate::context::{Ctx, Registry};
 use crate::num::{cint, flt};
 use crate::schema::VARCHAR_LEN;
 use crate::store::{self, Row};
-use crate::{Error, Result};
+use crate::{Error, Result, data_option};
 
 /// Nilai dianggap kosong (`None`, `""`, `[]`).
 pub fn is_blank(v: Option<&Value>) -> bool {
@@ -134,6 +133,8 @@ pub fn values(reg: &Registry, meta: &DocType, row: &Row) -> Result<()> {
                     format!("{}: Value cannot be negative for {}", r.meta.name, r.label(f)),
                 ));
             }
+            min_max(&r, f, v.unwrap_or(&Value::Null))?;
+            data_field(&r, f, v.unwrap_or(&Value::Null))?;
             if r.meta.issingle {
                 continue;
             }
@@ -169,6 +170,140 @@ pub fn values(reg: &Registry, meta: &DocType, row: &Row) -> Result<()> {
                 }
                 _ => {}
             }
+        }
+    }
+    Ok(())
+}
+
+/// `_validate_min_max_value` (properti `min_value`/`max_value` field angka; 0 berarti tanpa batas).
+fn min_max(r: &RowRef<'_>, f: &DocField, v: &Value) -> Result<()> {
+    if !(f.fieldtype.is_float_like() || f.fieldtype == FieldType::Int) {
+        return Ok(());
+    }
+    let limit = |key: &str| {
+        let n = flt(f.extra.get(key).unwrap_or(&Value::Null));
+        (!n.is_zero()).then_some(n)
+    };
+    let value = flt(v);
+    let broken = match (limit("min_value"), limit("max_value")) {
+        (Some(min), _) if value < min => Some(format!("Value cannot be less than {min} for")),
+        (_, Some(max)) if value > max => Some(format!("Value cannot be greater than {max} for")),
+        _ => None,
+    };
+    match broken {
+        Some(msg) => Err(Error::validation(format!(
+            "{msg} {}: {}",
+            r.meta.name,
+            r.label(f)
+        ))),
+        None => Ok(()),
+    }
+}
+
+const STANDARD_USERS: &[&str] = &["Guest", "Administrator"];
+
+/// `_validate_data_fields`: opsi field Data (`Email`, `Name`, `Phone`, `URL`, `IBAN`) dan skema URL Attach.
+/// Field `Phone` (validasi nomor per negara, butuh data `phonenumbers`) belum dicek.
+fn data_field(r: &RowRef<'_>, f: &DocField, v: &Value) -> Result<()> {
+    let data = text(Some(v));
+    let invalid =
+        |kind: &'static str, what: &str| Err(Error::validation_kind(kind, format!("{data} {what}")));
+    let bad_url = || Err(Error::validation(format!("'{data}' is not a valid URL")));
+    if matches!(f.fieldtype, FieldType::Attach | FieldType::AttachImage) && data_option::unsafe_url(&data) {
+        return bad_url();
+    }
+    if f.fieldtype != FieldType::Data {
+        return Ok(());
+    }
+    match f.options.as_deref() {
+        Some("Email") => {
+            let owner = text(r.row.get("owner"));
+            if STANDARD_USERS.contains(&owner.as_str()) && STANDARD_USERS.contains(&data.as_str()) {
+                return Ok(());
+            }
+            match data_option::invalid_email(&data) {
+                Some(bad) => Err(Error::validation_kind(
+                    "InvalidEmailAddressError",
+                    format!("{bad} is not a valid Email Address"),
+                )),
+                None => Ok(()),
+            }
+        }
+        Some("Name") if !data_option::person_name(data.trim()) => {
+            invalid("InvalidNameError", "is not a valid Name")
+        }
+        Some("Phone") if !data_option::phone(data.trim()) => {
+            invalid("InvalidPhoneNumberError", "is not a valid Phone Number")
+        }
+        Some("URL") if !data_option::url(&data) || data_option::unsafe_url(&data) => bad_url(),
+        Some("IBAN") if !data_option::iban(&data) => {
+            Err(Error::validation(format!("'{data}' is not a valid IBAN")))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Field `set_only_once` tidak boleh berubah setelah dibuat (`validate_set_only_once`). Seperti Python, hanya
+/// field induk; tabel anak dibandingkan per baris.
+pub fn set_only_once(reg: &Registry, meta: &DocType, prev: &Row, row: &Row) -> Result<()> {
+    for f in meta.fields.iter().filter(|f| f.set_only_once) {
+        let (a, b) = (prev.get(&f.fieldname), row.get(&f.fieldname));
+        let same = if f.fieldtype.is_table() {
+            let child = reg.get(f.options.as_deref().unwrap_or(""))?;
+            let rows = |v: Option<&Value>| -> Vec<Row> {
+                v.and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_object)
+                    .map(|r| {
+                        child
+                            .value_fields()
+                            .map(|f| {
+                                (
+                                    f.fieldname.clone(),
+                                    r.get(&f.fieldname).cloned().unwrap_or(Value::Null),
+                                )
+                            })
+                            .chain([("name".to_string(), r.get("name").cloned().unwrap_or(Value::Null))])
+                            .collect()
+                    })
+                    .collect()
+            };
+            rows(a) == rows(b)
+        } else {
+            a.unwrap_or(&Value::Null) == b.unwrap_or(&Value::Null)
+        };
+        if !same {
+            return Err(Error::validation_kind(
+                "CannotChangeConstantError",
+                format!("Value cannot be changed for {}", f.title()),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Field `unique` tidak boleh sama dengan dokumen lain. Python mengandalkan constraint database lalu memberi
+/// `UniqueValidationError`; di sini dicek lebih dulu (constraint tetap menjaga penyimpanan serentak).
+pub fn unique(ctx: &mut Ctx<'_>, meta: &DocType, row: &Row) -> Result<()> {
+    if meta.issingle {
+        return Ok(());
+    }
+    let name = row.get("name").cloned().unwrap_or(Value::Null);
+    for f in meta
+        .fields
+        .iter()
+        .filter(|f| f.unique && f.fieldtype.stores_value())
+    {
+        let Some(v) = row.get(&f.fieldname).filter(|v| !is_blank(Some(v))) else {
+            continue;
+        };
+        let others = ctx.store.find(&meta.name, &[(f.fieldname.as_str(), v.clone())])?;
+        if others.iter().any(|o| o.get("name") != Some(&name)) {
+            return Err(Error::validation_kind(
+                "UniqueValidationError",
+                format!("{} must be unique", f.title()),
+            ));
         }
     }
     Ok(())

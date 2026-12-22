@@ -309,7 +309,10 @@ fn hooks_run_in_frappe_order() -> Result<()> {
         ]
     );
     document::delete::<Probe>(&mut ctx, "QA-MEET-26-12-21-001")?;
-    assert_eq!(HOOKS.with(|h| h.take()), ["on_trash", "after_delete"]);
+    assert_eq!(
+        HOOKS.with(|h| h.take()),
+        ["on_trash", "on_change", "after_delete"]
+    );
     Ok(())
 }
 

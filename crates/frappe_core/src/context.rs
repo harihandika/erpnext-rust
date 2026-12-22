@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use frappe_meta::DocType;
 use frappe_meta::chrono::{DateTime, Duration, NaiveDateTime};
 
-use crate::document::Controller;
+use crate::document::{Controller, DocEvent, DocEventHandler};
 use crate::method::Method;
 use crate::num::NumberSettings;
 use crate::permissions::{DocHook, PermissionSettings, QueryHook};
@@ -29,6 +29,8 @@ pub struct Registry {
     resources: HashMap<String, Resource>,
     methods: HashMap<String, Method>,
     website_user_check: HashSet<String>,
+    doc_events: HashMap<(String, DocEvent), Vec<DocEventHandler>>,
+    ignore_links_on_delete: HashSet<String>,
 }
 
 impl Registry {
@@ -121,6 +123,37 @@ impl Registry {
             .or_default()
             .push(hook);
         self
+    }
+
+    /// Hook `doc_events` app: `handler` dijalankan setelah method controller untuk `event` pada `doctype`
+    /// (`"*"` = semua DocType). Urutan seperti Frappe: handler DocType itu dulu, lalu `"*"`, sesuai urutan daftar.
+    pub fn doc_event(&mut self, doctype: &str, event: DocEvent, handler: DocEventHandler) -> &mut Self {
+        self.doc_events
+            .entry((doctype.to_string(), event))
+            .or_default()
+            .push(handler);
+        self
+    }
+
+    pub(crate) fn doc_events_for(&self, doctype: &str, event: DocEvent) -> Vec<DocEventHandler> {
+        [doctype, "*"]
+            .iter()
+            .filter_map(|k| self.doc_events.get(&((*k).to_string(), event)))
+            .flatten()
+            .copied()
+            .collect()
+    }
+
+    /// Hook `ignore_links_on_delete` app: rujukan dari `doctype` tidak menghalangi hapus. Bawaan Frappe
+    /// ([`crate::links::IGNORE_LINKS_ON_DELETE`]) selalu berlaku.
+    pub fn ignore_links_on_delete(&mut self, doctype: &str) -> &mut Self {
+        self.ignore_links_on_delete.insert(doctype.to_string());
+        self
+    }
+
+    pub(crate) fn ignores_links_on_delete(&self, doctype: &str) -> bool {
+        crate::links::IGNORE_LINKS_ON_DELETE.contains(&doctype)
+            || self.ignore_links_on_delete.contains(doctype)
     }
 
     /// Job terjadwal (`scheduler_events`). `method` = nama method Python yang digantikan, agar baris

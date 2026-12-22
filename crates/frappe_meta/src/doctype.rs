@@ -102,6 +102,9 @@ pub struct DocField {
     /// Tidak disalin saat dokumen diduplikasi atau di-amend.
     #[serde(default, with = "bool_int")]
     pub no_copy: bool,
+    /// Tidak boleh diubah setelah dokumen dibuat.
+    #[serde(default, with = "bool_int")]
+    pub set_only_once: bool,
     /// Tidak boleh negatif.
     #[serde(default, with = "bool_int")]
     pub non_negative: bool,

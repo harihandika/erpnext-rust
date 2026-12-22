@@ -283,9 +283,9 @@
   "bergantung_pada": "FRM-04-001, FRM-03-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "dikerjakan",
+  "status": "selesai",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "insert/save/submit/cancel/amend/delete dalam satu transaksi, cek timestamp, sinkron tabel anak; permission (FRM-05) dicek; diuji di memori dan PostgreSQL. Belum: cek back-link saat delete, Version log."
+  "status_catatan": "insert/save/submit/cancel/amend/delete dalam satu transaksi, cek timestamp, sinkron tabel anak; permission (FRM-05) dicek; diuji di memori dan PostgreSQL. Belum: cek back-link saat delete, Version log. 22 Des 2026 (malam): cek back-link statis dan Dynamic Link sesudah on_cancel dan sebelum hapus (frappe_core::links, LinkExistsError, ignore_links_on_delete, ignore_linked_doctypes, force_delete), on_change saat hapus, DocShare/Version ikut terhapus, Version log. Tes document_rules di memori dan PostgreSQL. Sisa kecil: delete Single, revert_series_if_last saat hapus."
  },
  {
   "id": "FRM-04-003",
@@ -301,9 +301,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "dikerjakan",
+  "status": "selesai",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::validate: mandatory, Link/Dynamic Link + dokumen batal, Select, fetch_from, non_negative, panjang, allow_on_submit. Belum: unique (dibebankan ke index DB), set_only_once, opsi Data (Email/Phone/URL)."
+  "status_catatan": "frappe_core::validate: mandatory, Link/Dynamic Link + dokumen batal, Select, fetch_from, non_negative, panjang, allow_on_submit. Belum: unique (dibebankan ke index DB), set_only_once, opsi Data (Email/Phone/URL). 22 Des 2026 (malam): set_only_once, unique (UniqueValidationError), min/max, opsi Data Email/Name/Phone/URL/IBAN dan skema URL Attach. Sisa kecil: field Phone per kode negara, sanitasi HTML."
  },
  {
   "id": "FRM-04-004",
@@ -337,9 +337,9 @@
   "bergantung_pada": "FRM-04-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Registry::doc_event(doctype atau *, DocEvent, handler) dijalankan sesudah method controller dengan urutan Frappe (DocType lalu *); Registry::ignore_links_on_delete. Registri hook lain (scheduler_events, has_permission, permission_query_conditions, naming_series_variables, whitelist) sudah ada. Tes doc_events_run_after_controller_hooks."
  },
  {
   "id": "FRM-05-001",
@@ -607,9 +607,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Version log (frappe_core::version): get_diff field, baris tambah/hapus/ubah, amend; dicatat saat track_changes dan Version terdaftar. Belum: get_formatted/judul Link pada nilai, Comment, Activity Log."
  },
  {
   "id": "FRM-09-002",

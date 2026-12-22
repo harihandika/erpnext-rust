@@ -1,0 +1,18 @@
+{
+ "doctype": "DocType",
+ "name": "Version",
+ "module": "Core",
+ "autoname": "hash",
+ "naming_rule": "Random",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "permissions": [
+  {"export": 1, "read": 1, "report": 1, "role": "System Manager"},
+  {"delete": 1, "read": 1, "role": "Administrator"}
+ ],
+ "fields": [
+  {"fieldname": "ref_doctype", "fieldtype": "Link", "label": "DocType", "options": "DocType", "reqd": 1},
+  {"fieldname": "docname", "fieldtype": "Data", "label": "Document Name", "reqd": 1},
+  {"fieldname": "data", "fieldtype": "Code", "label": "Data", "hidden": 1}
+ ]
+}

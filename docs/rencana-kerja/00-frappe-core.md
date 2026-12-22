@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 12 tugas, 46 dari 217 poin  
+**Selesai:** 15 tugas, 60 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -55,10 +55,10 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | FRM-04-001 | selesai | Trait DocController dengan hook validate, before_save, on_update, on_submit, on_cancel, on_trash, dll. | M | 0 | `frappe_core` | FRM-02-002 | frappe_core::document::Controller: 17 hook default kosong, urutan sama dengan frappe/model/document.py (diuji). |
-| FRM-04-002 | dikerjakan | Pipeline insert/save/submit/cancel/amend/delete dalam satu transaksi DB | L | 0 | `frappe_core` | FRM-04-001, FRM-03-002 | insert/save/submit/cancel/amend/delete dalam satu transaksi, cek timestamp, sinkron tabel anak; permission (FRM-05) dicek; diuji di memori dan PostgreSQL. Be... |
-| FRM-04-003 | dikerjakan | Validasi generik: mandatory, Link ada, Select valid, fetch_from, allow_on_submit, unique | M | 0 | `frappe_core` | FRM-04-002 | frappe_core::validate: mandatory, Link/Dynamic Link + dokumen batal, Select, fetch_from, non_negative, panjang, allow_on_submit. Belum: unique (dibebankan ke... |
+| FRM-04-002 | selesai | Pipeline insert/save/submit/cancel/amend/delete dalam satu transaksi DB | L | 0 | `frappe_core` | FRM-04-001, FRM-03-002 | insert/save/submit/cancel/amend/delete dalam satu transaksi, cek timestamp, sinkron tabel anak; permission (FRM-05) dicek; diuji di memori dan PostgreSQL. Be... |
+| FRM-04-003 | selesai | Validasi generik: mandatory, Link ada, Select valid, fetch_from, allow_on_submit, unique | M | 0 | `frappe_core` | FRM-04-002 | frappe_core::validate: mandatory, Link/Dynamic Link + dokumen batal, Select, fetch_from, non_negative, panjang, allow_on_submit. Belum: unique (dibebankan ke... |
 | FRM-04-004 | selesai | Naming: naming series (tabSeries), autoname field/hash/format, amend NAMA-1 | M | 0 | `frappe_core` | FRM-04-002, FRM-03-006 | frappe_core::naming: field:, naming_series:, format:, ekspresi #, Prompt, hash, amend NAMA-1, Single, variabel series dari registri (FY/ABBR dst. didaftarkan... |
-| FRM-04-005 | - | Event bus doc_events (hook lintas modul) dan registri hook per app | M | 0 | `frappe_core` | FRM-04-001 | - |
+| FRM-04-005 | selesai | Event bus doc_events (hook lintas modul) dan registri hook per app | M | 0 | `frappe_core` | FRM-04-001 | Registry::doc_event(doctype atau *, DocEvent, handler) dijalankan sesudah method controller dengan urutan Frappe (DocType lalu *); Registry::ignore_links_on_... |
 
 ## FRM-05 Permission dan pengguna
 
@@ -98,7 +98,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| FRM-09-001 | - | Version (riwayat perubahan field), Comment, Activity log | M | 0 | `frappe_core` | FRM-04-002 | - |
+| FRM-09-001 | dikerjakan | Version (riwayat perubahan field), Comment, Activity log | M | 0 | `frappe_core` | FRM-04-002 | Version log (frappe_core::version): get_diff field, baris tambah/hapus/ubah, amend; dicatat saat track_changes dan Version terdaftar. Belum: get_formatted/ju... |
 | FRM-09-002 | - | Assignment (ToDo), Tag, Auto Repeat (dokumen berulang) | M | 0 | `frappe_core` | FRM-04-002, FRM-07-002 | - |
 | FRM-09-003 | - | File attachment dan penyimpanan file | M | 0 | `frappe_core` | FRM-06-001 | - |
 | FRM-09-004 | - | Data Import/Export (CSV/Excel) generik per DocType | L | 0 | `frappe_core` | FRM-04-002 | - |
