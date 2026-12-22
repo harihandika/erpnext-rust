@@ -15,10 +15,15 @@
 //! Status per tugas ada di `docs/rencana-kerja/status.json`; ringkasan di `docs/HANDOVER.md`.
 
 pub mod auth;
+pub mod builtin;
 pub mod conf;
 pub mod context;
 mod data_option;
 pub mod defaults;
+/// Struct DocType bawaan Frappe hasil codegen (Currency, Address, Contact, ...).
+pub mod doctypes {
+    include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
+}
 pub mod document;
 pub mod error;
 pub mod links;

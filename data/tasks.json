@@ -31,9 +31,9 @@
   "bergantung_pada": "FRM-01-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::conf: SiteConfig (common_site_config + site_config), DbConfig dengan override FRAPPE_DB_* seperti Python, encryption_key untuk secret; satu site per proses (erpnext-server). Teruji di tes unit dan bench CI."
  },
  {
   "id": "FRM-01-003",
@@ -715,9 +715,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::doctypes (codegen dari JSON frappe/frappe) + builtin::register: Currency, Country (kode ISO alpha-2), Language (regex, default pengguna), Gender, Salutation. Belum: impor data negara/mata uang/bahasa bawaan. Tes builtin."
  },
  {
   "id": "FRM-10-002",
@@ -733,9 +733,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Address (autoname, link dari kontak pemilik, alamat utama/pengiriman tunggal), Contact (nama lengkap, email/telepon utama, tautan User, kontak utama tunggal), Dynamic Link (link_title, dedup). Belum: template alamat Jinja, API get_default_address/address_query."
  },
  {
   "id": "FRM-10-003",
@@ -751,9 +751,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "UTM Campaign/Source/Medium, Module Def, Error Log, Event (validate). Belum: komunikasi/pengulangan/sinkron Google Event, validate_placement Module Def."
  },
  {
   "id": "FRM-10-004",

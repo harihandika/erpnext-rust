@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 15 tugas, 60 dari 217 poin  
+**Selesai:** 19 tugas, 68 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -26,7 +26,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | FRM-01-001 | selesai | Workspace Cargo, CI (fmt, clippy, test), konvensi error dan logging | M | 0 | `frappe_core` | - | Workspace (edition 2024, lint workspace), rust-toolchain, rustfmt, CI GitHub Actions (fmt, clippy -D warnings, test), frappe_core::Error dan frappe_core::log... |
-| FRM-01-002 | - | Konfigurasi site/tenant (satu site = satu database), secrets, environment | M | 0 | `frappe_core` | FRM-01-001 | - |
+| FRM-01-002 | selesai | Konfigurasi site/tenant (satu site = satu database), secrets, environment | M | 0 | `frappe_core` | FRM-01-001 | frappe_core::conf: SiteConfig (common_site_config + site_config), DbConfig dengan override FRAPPE_DB_* seperti Python, encryption_key untuk secret; satu site... |
 | FRM-01-003 | menunggu | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | S | 0 | `frappe_core` | - | Database diputuskan (docs/keputusan/ADR-001-database.md): DB bersama dulu, skema baru menyusul. Frontend (API Frappe vs UI baru) belum diputuskan. |
 
 ## FRM-02 Metadata dan model
@@ -109,9 +109,9 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| FRM-10-001 | - | DocType bawaan: Currency, Country, Language, Gender, Salutation | S | 0 | `frappe_core` | FRM-04-002 | - |
-| FRM-10-002 | - | DocType bawaan: Address, Contact, Dynamic Link (relasi ke Customer/Supplier/Lead) | M | 0 | `frappe_core` | FRM-04-002 | - |
-| FRM-10-003 | - | DocType bawaan: UTM Campaign/Source/Medium, Module Def, Error Log, Event | S | 0 | `frappe_core` | FRM-04-002 | - |
+| FRM-10-001 | selesai | DocType bawaan: Currency, Country, Language, Gender, Salutation | S | 0 | `frappe_core` | FRM-04-002 | frappe_core::doctypes (codegen dari JSON frappe/frappe) + builtin::register: Currency, Country (kode ISO alpha-2), Language (regex, default pengguna), Gender... |
+| FRM-10-002 | selesai | DocType bawaan: Address, Contact, Dynamic Link (relasi ke Customer/Supplier/Lead) | M | 0 | `frappe_core` | FRM-04-002 | Address (autoname, link dari kontak pemilik, alamat utama/pengiriman tunggal), Contact (nama lengkap, email/telepon utama, tautan User, kontak utama tunggal)... |
+| FRM-10-003 | selesai | DocType bawaan: UTM Campaign/Source/Medium, Module Def, Error Log, Event | S | 0 | `frappe_core` | FRM-04-002 | UTM Campaign/Source/Medium, Module Def, Error Log, Event (validate). Belum: komunikasi/pengulangan/sinkron Google Event, validate_placement Module Def. |
 | FRM-10-004 | - | Boot, startup, domains, dan konfigurasi app (port erpnext/startup, domains, config, hooks.py) | M | 0 | `frappe_core` | FRM-04-005 | - |
 
 ## FRM-11 Pengujian dan migrasi

@@ -133,3 +133,14 @@ pub fn add_share(
     row.insert("user".into(), user.map_or(Value::Null, Value::from));
     insert_raw(ctx, "DocShare", row).map(drop)
 }
+
+/// `frappe.utils.get_user_by_email`: nama User dengan email itu.
+pub fn user_by_email(ctx: &mut Ctx<'_>, email: &str) -> Result<Option<String>> {
+    Ok(ctx
+        .store
+        .find("User", &[("email", frappe_meta::serde_json::Value::from(email))])?
+        .first()
+        .and_then(|r| r.get("name"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string))
+}
