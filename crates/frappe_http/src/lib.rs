@@ -516,6 +516,9 @@ impl Store for Lease {
     fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
         self.inner()?.query(doctype, query)
     }
+    fn find_for_update(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        self.inner()?.find_for_update(doctype, filters)
+    }
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         self.inner()?.insert(doctype, row)
     }

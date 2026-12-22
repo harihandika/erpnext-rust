@@ -158,6 +158,18 @@ pub struct Order {
     pub kind: Kind,
 }
 
+/// Kunci baris hasil query (`for_update`, `wait`, `skip_locked` di `frappe.db.get_values`). `MemoryStore`
+/// mengabaikannya.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowLock {
+    /// `for update`: tunggu sampai baris bebas.
+    Wait,
+    /// `for update nowait` (`wait=False`): langsung [`Error::LockTimeout`] bila baris terkunci.
+    NoWait,
+    /// `for update skip locked`: lewati baris yang sedang dikunci.
+    SkipLocked,
+}
+
 /// Query siap jalan di [`Store::query`](crate::Store::query).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StoreQuery {
@@ -171,6 +183,8 @@ pub struct StoreQuery {
     pub offset: usize,
     /// Jumlah baris maksimum.
     pub limit: Option<usize>,
+    /// Kunci baris sampai transaksi selesai.
+    pub lock: Option<RowLock>,
 }
 
 impl StoreQuery {
@@ -576,6 +590,8 @@ pub struct ListQuery {
     pub limit_start: usize,
     /// Jumlah baris maksimum; `None` tanpa batas.
     pub limit: Option<usize>,
+    /// Kunci baris hasil (`for_update=True`).
+    pub lock: Option<RowLock>,
 }
 
 impl Default for ListQuery {
@@ -587,6 +603,7 @@ impl Default for ListQuery {
             order_by: None,
             limit_start: 0,
             limit: None,
+            lock: None,
         }
     }
 }
@@ -615,6 +632,12 @@ impl ListQuery {
     /// Batasi jumlah baris.
     pub fn limit(mut self, limit: usize) -> ListQuery {
         self.limit = Some(limit);
+        self
+    }
+
+    /// Kunci baris hasil sampai transaksi selesai.
+    pub fn lock(mut self, lock: RowLock) -> ListQuery {
+        self.lock = Some(lock);
         self
     }
 }
@@ -654,6 +677,7 @@ pub fn store_query(meta: &DocType, query: &ListQuery) -> Result<StoreQuery> {
         order: order(meta, query.order_by.as_deref())?,
         offset: query.limit_start,
         limit: query.limit,
+        lock: query.lock,
     })
 }
 

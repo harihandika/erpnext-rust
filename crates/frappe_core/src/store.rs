@@ -29,9 +29,13 @@ pub trait Store: Send {
     fn commit(&mut self) -> Result<()>;
     /// Batalkan transaksi.
     fn rollback(&mut self) -> Result<()>;
-    /// Baris yang cocok dengan semua filter, urut `idx` lalu `name`. SQL: `select ... for update` bila di
-    /// dalam transaksi tulis.
+    /// Baris yang cocok dengan semua filter, urut `idx` lalu `name`.
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>>;
+    /// Seperti [`Store::find`] dan mengunci baris sampai transaksi selesai (`select ... for update`, FRM-03-006).
+    /// Bawaan: tanpa kunci (store di memori hanya dipakai satu thread).
+    fn find_for_update(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        self.find(doctype, filters)
+    }
     /// Baris yang memenuhi `query` (FRM-03-003): kondisi, urutan, `offset`/`limit`. Bawaan: semua baris dari
     /// [`Store::find`] lalu [`query::run_in_memory`]; store SQL menerjemahkannya ke `where`/`order by`/`limit`.
     fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
@@ -78,6 +82,9 @@ impl<S: Store + ?Sized> Store for Box<S> {
     }
     fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
         (**self).query(doctype, query)
+    }
+    fn find_for_update(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        (**self).find_for_update(doctype, filters)
     }
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         (**self).insert(doctype, row)
@@ -137,6 +144,13 @@ pub fn get(store: &mut dyn Store, doctype: &str, name: &str) -> Result<Option<Ro
         .find(doctype, &[("name", Value::from(name))])?
         .into_iter()
         .next())
+}
+
+/// Kunci baris `name` sampai transaksi selesai (`frappe.get_doc(..., for_update=True)`); `true` bila baris ada.
+pub fn lock(store: &mut dyn Store, doctype: &str, name: &str) -> Result<bool> {
+    Ok(!store
+        .find_for_update(doctype, &[("name", Value::from(name))])?
+        .is_empty())
 }
 
 /// Variabel lingkungan berisi URL PostgreSQL untuk tes, mis. `postgres://user:pass@localhost/erprust_test`.

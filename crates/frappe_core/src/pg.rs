@@ -23,7 +23,7 @@ use postgres::types::ToSql;
 use postgres::{Client, NoTls};
 
 use crate::conf::DbConfig;
-use crate::query::{Condition, Kind, Op, StoreQuery};
+use crate::query::{Condition, Kind, Op, RowLock, StoreQuery};
 use crate::schema::{
     CurrentColumn, Dialect, alter_table, auth_table, create_table, series_table, singles_table,
 };
@@ -48,8 +48,20 @@ impl std::fmt::Debug for PgStore {
     }
 }
 
+/// Error driver ke [`Error`]. Seperti `PostgresExceptionUtil.is_deadlocked`/`is_timedout`: deadlock dan
+/// serialization failure menjadi [`Error::Deadlock`], lock tidak tersedia dan query dibatalkan menjadi
+/// [`Error::LockTimeout`].
 fn db(e: postgres::Error) -> Error {
-    Error::Database(e.as_db_error().map_or_else(|| e.to_string(), ToString::to_string))
+    let message = e.as_db_error().map_or_else(|| e.to_string(), ToString::to_string);
+    match e.code() {
+        Some(c) if *c == SqlState::T_R_DEADLOCK_DETECTED || *c == SqlState::T_R_SERIALIZATION_FAILURE => {
+            Error::Deadlock(message)
+        }
+        Some(c) if *c == SqlState::LOCK_NOT_AVAILABLE || *c == SqlState::QUERY_CANCELED => {
+            Error::LockTimeout(message)
+        }
+        _ => Error::Database(message),
+    }
 }
 
 fn quote(ident: &str) -> String {
@@ -249,6 +261,11 @@ impl PgStore {
         Ok(s)
     }
 
+    /// Schema sementara dari [`PgStore::temp_schema`], mis. untuk membuka koneksi kedua ke tabel yang sama di tes.
+    pub fn schema(&self) -> Option<&str> {
+        self.temp_schema.as_deref()
+    }
+
     /// Jalankan SQL mentah (DDL, fixture). Bukan untuk kode modul (ADR-001).
     pub fn execute(&mut self, sql: &str) -> Result<()> {
         self.columns.clear();
@@ -353,6 +370,30 @@ impl PgStore {
             sql.extend(self.sync_table(dt)?);
         }
         Ok(sql)
+    }
+
+    /// `select` semua kolom dengan filter kesamaan; `suffix` mis. `" for update"`.
+    fn select(&mut self, doctype: &str, filters: Filters<'_>, suffix: &str) -> Result<Vec<Row>> {
+        let cols = self.columns(doctype)?;
+        let mut params = Vec::new();
+        let filter = where_clause(&cols, filters, &mut params);
+        let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
+        let sql = format!(
+            "select {} from {}{filter} order by idx, name{suffix}",
+            select.join(", "),
+            table(doctype)
+        );
+        let refs: Vec<&(dyn ToSql + Sync)> = params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
+        let rows = self.client.query(&sql, &refs).map_err(db)?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                cols.iter()
+                    .enumerate()
+                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
+                    .collect()
+            })
+            .collect())
     }
 
     fn columns(&mut self, doctype: &str) -> Result<Columns> {
@@ -575,6 +616,9 @@ impl Store for PooledStore {
     fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
         self.conn()?.query(doctype, query)
     }
+    fn find_for_update(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        self.conn()?.find_for_update(doctype, filters)
+    }
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         self.conn()?.insert(doctype, row)
     }
@@ -634,26 +678,11 @@ impl Store for PgStore {
     }
 
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
-        let cols = self.columns(doctype)?;
-        let mut params = Vec::new();
-        let filter = where_clause(&cols, filters, &mut params);
-        let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
-        let sql = format!(
-            "select {} from {}{filter} order by idx, name",
-            select.join(", "),
-            table(doctype)
-        );
-        let refs: Vec<&(dyn ToSql + Sync)> = params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
-        let rows = self.client.query(&sql, &refs).map_err(db)?;
-        Ok(rows
-            .iter()
-            .map(|r| {
-                cols.iter()
-                    .enumerate()
-                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
-                    .collect()
-            })
-            .collect())
+        self.select(doctype, filters, "")
+    }
+
+    fn find_for_update(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        self.select(doctype, filters, " for update")
     }
 
     fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
@@ -700,6 +729,12 @@ impl Store for PgStore {
         if query.offset > 0 {
             page.push_str(&format!(" offset {}", query.offset));
         }
+        page.push_str(match query.lock {
+            None => "",
+            Some(RowLock::Wait) => " for update",
+            Some(RowLock::NoWait) => " for update nowait",
+            Some(RowLock::SkipLocked) => " for update skip locked",
+        });
         let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
         let sql = format!(
             "select {} from {}{filter}{order}{page}",

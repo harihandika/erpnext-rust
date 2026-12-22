@@ -246,6 +246,7 @@ pub fn list_docs(ctx: &mut Ctx<'_>, doctype: &str, args: &ListArgs) -> Result<Ve
         order_by: args.order_by.clone(),
         limit_start: args.limit_start,
         limit: (args.limit_page_length > 0).then_some(args.limit_page_length),
+        lock: None,
     };
     Ok(query::get_list(ctx, doctype, &list)?
         .into_iter()

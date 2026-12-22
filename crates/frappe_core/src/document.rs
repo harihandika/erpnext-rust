@@ -498,6 +498,11 @@ fn save_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, key: &(String, Stri
     let name = text(&row, "name").to_string();
     apply_defaults(ctx, meta, &mut row)?;
     permissions::check_row(ctx, meta, &row, Perm::Write)?;
+    // `load_doc_before_save`: `get_doc(..., for_update=True)` mengunci baris induk sampai commit, sehingga dua
+    // penyimpanan serentak antre dan yang kedua kena `check_if_latest`.
+    if !meta.issingle {
+        store::lock(ctx.store, &meta.name, &name)?;
+    }
     let prev = load(ctx, meta, &name)?.ok_or_else(|| Error::not_found(&meta.name, &name))?;
     // `check_if_latest`: kolom yang tidak ada sama dengan null (Single yang belum pernah disimpan).
     let modified = |r: &Row| r.get("modified").cloned().unwrap_or(Value::Null);
@@ -555,6 +560,10 @@ pub fn cancel<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T) -> Result<()> {
 pub fn delete<T: Controller>(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
     ctx.transaction(|ctx| {
         let meta = ctx.doctype(T::DOCTYPE)?;
+        // `delete_doc`: `get_doc(doctype, name, for_update=True)`.
+        if !meta.issingle {
+            store::lock(ctx.store, &meta.name, name)?;
+        }
         let mut doc: T = get(ctx, name)?;
         permissions::check_row(ctx, meta, &to_row(&doc)?, Perm::Delete)?;
         if doc.base().docstatus == DocStatus::Submitted {

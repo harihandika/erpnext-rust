@@ -66,15 +66,20 @@ const ROLES: [&str; 4] = ["System Manager", "Quality Manager", "Stock User", "Em
 pub fn setup() -> Result<(Registry, Box<dyn Store>)> {
     let reg = registry()?;
     let mut s = test_store(&reg)?;
+    seed(&reg, &mut *s)?;
+    Ok((reg, s))
+}
+
+/// Isi awal [`setup`] untuk store yang dibuat sendiri (mis. `PgStore::temp_schema` di tes konkurensi).
+pub fn seed(reg: &Registry, s: &mut dyn Store) -> Result<()> {
     {
-        let mut c = ctx(&mut *s, &reg);
+        let mut c = ctx(s, reg);
         users::add_user(&mut c, "Administrator", "Administrator", &[])?;
         for role in ROLES {
             users::add_role(&mut c, role, true)?;
         }
     }
-    s.insert("UOM", row(json!({"name": "Percent"})))?;
-    Ok((reg, s))
+    s.insert("UOM", row(json!({"name": "Percent"})))
 }
 
 /// `make_fenced_user(email, roles)` dari `erpnext/tests/permission_test_utils.py`.

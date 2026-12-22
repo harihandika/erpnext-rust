@@ -12,6 +12,8 @@
 //! | `frappe.PermissionError` | [`Error::PermissionDenied`] |
 //! | `frappe.AuthenticationError` | [`Error::Authentication`] |
 //! | `frappe.TimestampMismatchError` | [`Error::Conflict`] |
+//! | `frappe.QueryDeadlockError` | [`Error::Deadlock`] |
+//! | `frappe.QueryTimeoutError` | [`Error::LockTimeout`] |
 //!
 //! Error khusus modul (mis. `StockOverReturnError`) memakai [`Error::Validation`] dengan `kind`.
 
@@ -69,6 +71,13 @@ pub enum Error {
         /// Nama dokumen.
         name: String,
     },
+    /// Transaksi dibatalkan database karena deadlock atau konflik tulis serentak (PostgreSQL `40P01`/`40001`);
+    /// aman diulang ([`Error::is_retryable`]).
+    #[error("query deadlocked: {0}")]
+    Deadlock(String),
+    /// Menunggu lock terlalu lama atau query dibatalkan (PostgreSQL `55P03`/`57014`); aman diulang.
+    #[error("query timed out: {0}")]
+    LockTimeout(String),
     /// Kesalahan database (koneksi, SQL, tabel tidak ada).
     #[error("database error: {0}")]
     Database(String),
@@ -105,6 +114,11 @@ impl Error {
         }
     }
 
+    /// `frappe.db.is_deadlocked(e) or frappe.db.is_timedout(e)`: transaksi boleh diulang dari awal.
+    pub fn is_retryable(&self) -> bool {
+        matches!(self, Error::Deadlock(_) | Error::LockTimeout(_))
+    }
+
     /// Kode HTTP yang dipakai Frappe untuk error ini (`http_status_code` di `frappe/exceptions.py`).
     pub fn http_status(&self) -> u16 {
         match self {
@@ -119,7 +133,11 @@ impl Error {
             Error::Duplicate { .. } => 409,
             Error::PermissionDenied(_) => 403,
             Error::Authentication(_) => 401,
-            Error::Database(_) | Error::Meta(_) | Error::Json(_) => 500,
+            Error::Deadlock(_)
+            | Error::LockTimeout(_)
+            | Error::Database(_)
+            | Error::Meta(_)
+            | Error::Json(_) => 500,
         }
     }
 
@@ -133,6 +151,8 @@ impl Error {
             Error::PermissionDenied(_) => "PermissionError",
             Error::Authentication(_) => "AuthenticationError",
             Error::Conflict { .. } => "TimestampMismatchError",
+            Error::Deadlock(_) => "QueryDeadlockError",
+            Error::LockTimeout(_) => "QueryTimeoutError",
             Error::Database(_) => "DatabaseError",
             Error::Meta(_) => "MetaError",
             Error::Json(_) => "JSONError",

@@ -491,7 +491,7 @@ fn execute(ctx: &mut Ctx<'_>, row: &Row, job: Job) -> Result<JobRun> {
     let create_log = flag(row, "create_log");
     tracing::info!(%method, "Scheduled Job Start");
     let log = log_status(ctx, &name, create_log, None, "Start", None)?;
-    let error = ctx.transaction(job).err().map(|e| e.to_string());
+    let error = ctx.transaction_with_retry(job).err().map(|e| e.to_string());
     let status = if error.is_some() { "Failed" } else { "Complete" };
     tracing::info!(%method, status, error = error.as_deref().unwrap_or(""), "Scheduled Job {status}");
     log_status(ctx, &name, create_log, log, status, error.as_deref())?;

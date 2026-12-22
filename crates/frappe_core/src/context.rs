@@ -167,6 +167,9 @@ pub fn system_now() -> NaiveDateTime {
         .unwrap_or_default()
 }
 
+/// Jumlah ulang maksimum [`Ctx::transaction_with_retry`] (`retry < 5` di `execute_job`).
+pub const TRANSACTION_RETRIES: u32 = 5;
+
 /// Konteks satu operasi: database, metadata, pengguna, dan setting. Setara `frappe.local` di Python,
 /// tetapi diteruskan secara eksplisit.
 pub struct Ctx<'a> {
@@ -190,6 +193,8 @@ pub struct Ctx<'a> {
     pub(crate) before_save: HashMap<(String, String), Row>,
     /// `frappe.flags.commit`: transaksi permintaan disimpan walau metodenya GET ([`Ctx::transaction_with`]).
     pub commit: bool,
+    /// Jeda sebelum mengulang transaksi ([`Ctx::transaction_with_retry`]); ganti di tes agar tidak menunggu.
+    pub sleep: fn(std::time::Duration),
     depth: u32,
 }
 
@@ -229,6 +234,7 @@ impl<'a> Ctx<'a> {
             permission: PermissionSettings::default(),
             before_save: HashMap::new(),
             commit: false,
+            sleep: std::thread::sleep,
             depth: 0,
         }
     }
@@ -261,6 +267,24 @@ impl<'a> Ctx<'a> {
     /// di hook mana pun membatalkan seluruh operasi.
     pub fn transaction<R>(&mut self, f: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
         self.transaction_with(true, f)
+    }
+
+    /// [`Ctx::transaction`] yang diulang bila database membatalkannya karena deadlock atau lock timeout
+    /// ([`Error::is_retryable`]), seperti `execute_job` di `frappe/utils/background_jobs.py`: rollback, tunggu
+    /// `retry + 1` detik, paling banyak [`TRANSACTION_RETRIES`] kali ulang. Di dalam transaksi lain tidak diulang
+    /// (transaksi terluar sudah batal), error diteruskan ke pemanggil.
+    pub fn transaction_with_retry<R>(&mut self, mut f: impl FnMut(&mut Self) -> Result<R>) -> Result<R> {
+        let mut retry = 0;
+        loop {
+            match self.transaction(&mut f) {
+                Err(e) if self.depth == 0 && retry < TRANSACTION_RETRIES && e.is_retryable() => {
+                    tracing::warn!(retry, error = %e, "transaksi diulang");
+                    (self.sleep)(std::time::Duration::from_secs(u64::from(retry) + 1));
+                    retry += 1;
+                }
+                out => return out,
+            }
+        }
     }
 
     /// Transaksi satu permintaan (`sync_database`): hasil yang berhasil disimpan bila `commit` (metode HTTP POST,

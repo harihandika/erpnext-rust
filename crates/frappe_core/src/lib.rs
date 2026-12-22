@@ -38,7 +38,7 @@ pub mod store;
 pub mod users;
 pub mod validate;
 
-pub use context::{Ctx, Flags, Registry};
+pub use context::{Ctx, Flags, Registry, TRANSACTION_RETRIES};
 pub use document::{Action, Controller};
 pub use error::{Error, Result};
 /// Metadata DocType (parser, tipe field, codegen).
