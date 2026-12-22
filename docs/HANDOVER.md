@@ -18,11 +18,11 @@ Status per tugas ada di [status.json](rencana-kerja/status.json); ringkasannya:
 | Accounts | master, bagan akun standar, General Ledger + Payment Ledger, Journal Entry, Sales Invoice, Purchase Invoice, Payment Entry | `crates/erp_accounts_core/tests`, `crates/erp_accounts/tests` |
 | Stock | valuasi FIFO/LIFO/Moving Average, Stock Ledger + Bin, master stok, Stock Entry (receipt/issue/transfer), Stock Reconciliation, Purchase Receipt, Delivery Note, GL perpetual inventory | `crates/erp_stock_core/tests`, `crates/erp_stock/tests` |
 
-Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **238 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
+Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **246 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
 
 **Yang perlu diperhatikan sebelum dipakai sungguhan:**
 
-- Dokumen transaksi (Journal Entry, Sales/Purchase Invoice, Payment Entry, Stock Entry, Stock Reconciliation, Purchase Receipt, Delivery Note) baru diuji dengan skenario buatan sendiri, **belum** dibandingkan dengan ERPNext Python yang berjalan. Yang sudah dibandingkan langsung dengan kode Python asli: `taxes_and_totals`, `status_updater`, FIFO/LIFO, saldo stok, pembulatan, bagan akun standar, pemrosesan dan penyeimbangan peta GL, serta susunan GL Sales Invoice (bukan validasi dan alur dokumennya).
+- Dokumen transaksi (Journal Entry, Sales/Purchase Invoice, Payment Entry, Stock Entry, Stock Reconciliation, Purchase Receipt, Delivery Note) baru diuji dengan skenario buatan sendiri, **belum** dibandingkan dengan ERPNext Python yang berjalan. Yang sudah dibandingkan langsung dengan kode Python asli: `taxes_and_totals`, `status_updater`, FIFO/LIFO, saldo stok, pembulatan, bagan akun standar, pemrosesan dan penyeimbangan peta GL, serta susunan GL Sales Invoice dan Purchase Invoice (bukan validasi dan alur dokumennya).
 - `erpnext-server` **belum** mendaftarkan crate modul baru, jadi endpoint HTTP untuk dokumen-dokumen itu masih diteruskan ke Python. Jangan didaftarkan sebelum differential test.
 - `reserved_qty` dan `ordered_qty` di Bin **tidak** diisi oleh Sales/Purchase Order Rust, jadi stok proyeksi dan reorder di Python akan salah bila order dibuat lewat Rust.
 - Fitur yang belum ada ditolak dengan pesan "not supported yet" (mis. update stok di invoice, retur, POS, serial/batch, product bundle, tagihan yang menunjuk order saja padahal barang sudah dikirim/diterima).

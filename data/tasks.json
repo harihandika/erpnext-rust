@@ -5595,7 +5595,7 @@
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "erp_accounts::purchase_invoice: pembelian tanpa stok, pajak tambah/potong, GL utang/beban/pajak/pembulatan, outstanding, cancel, bayar lewat Payment Entry; tests/invoice_payment.rs (memory+PG). Belum: update_stock, is_paid, retur, uang muka, pajak Valuation, TDS, PO/PR, differential test dengan Python."
+  "status_catatan": "erp_accounts::purchase_invoice: pembelian tanpa stok, pajak tambah/potong, GL utang/beban/pajak/pembulatan, outstanding, cancel, bayar lewat Payment Entry; tests/invoice_payment.rs (memory+PG). Belum: update_stock, is_paid, retur, uang muka, pajak Valuation, TDS, PO/PR, differential test dengan Python.  Susunan GL (termasuk valuta asing dan pajak potong) identik dengan composer Python pada 20.000 invoice acak (tests/pi_gl_golden.rs); bug nilai akun beban valuta asing diperbaiki."
  },
  {
   "id": "ACC-05-027",

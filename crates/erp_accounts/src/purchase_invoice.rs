@@ -409,6 +409,7 @@ impl PurchaseInvoice {
             let amount = money.flt(float(item.net_amount));
             let account = s(&item.expense_account);
             let own = account_currency(ctx, account)?;
+            let ctx_rounding = money.rounding;
             let mut entry = voucher.entry(
                 ctx,
                 &Side {
@@ -416,7 +417,12 @@ impl PurchaseInvoice {
                     against: &supplier,
                     account_currency: &own,
                     base,
-                    in_account: pick(&own, base, amount),
+                    // `set_balance_in_account_currency`: akun valuta asing memakai `flt(base / kurs, 2)`
+                    in_account: pick(
+                        &own,
+                        base,
+                        frappe_core::float::rounded(base / float(self.conversion_rate), 2, ctx_rounding),
+                    ),
                     in_transaction: amount,
                 },
                 transaction,
