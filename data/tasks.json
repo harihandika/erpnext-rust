@@ -5341,9 +5341,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001",
   "catatan": "1382 baris controller, 1255 baris tes; posting GL; child: Journal Entry Account, Tax Withholding Entry",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_accounts::journal_entry: validasi, multi mata uang, submit ke GL/Payment Ledger, cancel, amend; tests/journal_entry.rs (memory+PG). Belum: referensi invoice/order, kurs otomatis lengkap, pajak potong, aset, inter company, akun stok, batas kredit, differential test dengan Python."
  },
  {
   "id": "ACC-05-013",

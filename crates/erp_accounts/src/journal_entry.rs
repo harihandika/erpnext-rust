@@ -1,0 +1,587 @@
+//! Journal Entry (ACC-05-012, sebagian). Port `accounts/doctype/journal_entry/journal_entry.py` dan
+//! `services/gl_composer.py`.
+//!
+//! Submit memposting General Ledger (dan Payment Ledger untuk akun piutang/utang); cancel membalikkannya.
+//!
+//! Belum: kurs otomatis untuk akun valuta asing (rate harus diisi atau ada di Currency Exchange), referensi ke
+//! invoice/order (validasi, outstanding, status), pemotongan pajak, aset, inter company, invoice discounting,
+//! akun stok saat perpetual inventory, batas kredit, dan `get_outstanding_invoices`.
+
+use erp_accounts_core::GlEntry;
+use erp_accounts_core::controllers::get_fiscal_year;
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::masters::validate_account_head;
+use frappe_core::document::Controller;
+use frappe_core::float::rounded;
+use frappe_core::format::money_in_words;
+use frappe_core::meta::DocStatus;
+use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
+use frappe_core::meta::serde_json::Value;
+use frappe_core::num::cint;
+use frappe_core::store::{self, Row};
+use frappe_core::{Ctx, Error, Result, single};
+
+use crate::{JournalEntry, JournalEntryAccount};
+
+fn set(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|v| !v.is_empty())
+}
+
+fn s(value: &Option<String>) -> &str {
+    value.as_deref().unwrap_or("")
+}
+
+fn throw<T>(message: impl Into<String>) -> Result<T> {
+    Err(Error::validation(message))
+}
+
+fn text<'r>(row: &'r Row, key: &str) -> &'r str {
+    row.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn float(value: Decimal) -> f64 {
+    value.to_f64().unwrap_or(0.0)
+}
+
+fn decimal(value: f64) -> Decimal {
+    Decimal::from_f64(value).map_or(Decimal::ZERO, |d| d.round_dp(9).normalize())
+}
+
+fn row_of(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Row> {
+    Ok(store::get(ctx.store, doctype, name)?.unwrap_or_default())
+}
+
+/// Presisi field mata uang dan `flt(x, p)` memakai metode pembulatan sistem.
+struct Money {
+    precision: u32,
+    rounding: frappe_core::num::Rounding,
+}
+
+impl Money {
+    fn of(ctx: &Ctx<'_>) -> Money {
+        Money {
+            precision: ctx
+                .numbers
+                .currency_precision
+                .unwrap_or(ctx.numbers.number_format_precision),
+            rounding: ctx.numbers.rounding,
+        }
+    }
+
+    fn flt(&self, value: f64) -> f64 {
+        rounded(value, self.precision, self.rounding)
+    }
+}
+
+fn company_currency(ctx: &mut Ctx<'_>, company: &str) -> Result<String> {
+    Ok(text(&row_of(ctx, "Company", company)?, "default_currency").to_string())
+}
+
+/// Jenis akun pihak: dari master Party Type, atau bawaan ERPNext.
+fn party_account_type(ctx: &mut Ctx<'_>, party_type: &str) -> Result<Option<String>> {
+    if ctx.registry.has("Party Type") {
+        if let Some(row) = store::get(ctx.store, "Party Type", party_type)? {
+            return Ok(Some(text(&row, "account_type").to_string()));
+        }
+    }
+    Ok(match party_type {
+        "Customer" => Some("Receivable".into()),
+        "Supplier" => Some("Payable".into()),
+        "Employee" | "Shareholder" => Some(String::new()),
+        _ => None,
+    })
+}
+
+impl JournalEntry {
+    fn system_gain_loss(&self) -> bool {
+        s(&self.voucher_type) == "Exchange Gain Or Loss" && self.multi_currency && self.is_system_generated
+    }
+
+    fn zero_allowed(&self) -> bool {
+        s(&self.voucher_type) == "Exchange Gain Or Loss" && self.multi_currency
+    }
+
+    fn validate_party(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        for (i, d) in self.accounts.iter().enumerate() {
+            let idx = i + 1;
+            let account_type = match set(&d.party_type) {
+                Some(party_type) => match party_account_type(ctx, party_type)? {
+                    Some(t) => Some((party_type, t)),
+                    None => return throw(format!("Row {idx}: {party_type} is not a valid Party Type")),
+                },
+                None => None,
+            };
+            let kind = text(&row_of(ctx, "Account", s(&d.account))?, "account_type").to_string();
+            if !matches!(kind.as_str(), "Receivable" | "Payable") {
+                continue;
+            }
+            match account_type {
+                Some((party_type, party_kind)) if set(&d.party).is_some() => {
+                    if party_kind != kind && party_type != "Employee" {
+                        return throw(format!(
+                            "Row {idx}: Account {} and Party Type {party_type} have different account types",
+                            s(&d.account)
+                        ));
+                    }
+                }
+                _ if !self.party_not_required => {
+                    return throw(format!(
+                        "Row {idx}: Party Type and Party is required for Receivable / Payable account {}",
+                        s(&d.account)
+                    ));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_advance(&self) -> Result<()> {
+        for (i, d) in self.accounts.iter().enumerate() {
+            let idx = i + 1;
+            let reference = s(&d.reference_type);
+            if matches!(reference, "Sales Invoice" | "Purchase Invoice" | "Journal Entry") {
+                continue;
+            }
+            let party_type = s(&d.party_type);
+            let advance = s(&d.is_advance);
+            let normal = (party_type == "Customer" && d.credit > Decimal::ZERO)
+                || (party_type == "Supplier" && d.debit > Decimal::ZERO);
+            if !normal && matches!(reference, "Sales Order" | "Purchase Order") && advance != "Yes" {
+                return throw(format!(
+                    "Row {idx}: Payment against Sales/Purchase Order should always be marked as advance"
+                ));
+            }
+            if advance == "Yes" {
+                if party_type == "Customer" && d.debit > Decimal::ZERO {
+                    return throw(format!("Row {idx}: Advance against Customer must be credit"));
+                }
+                if party_type == "Supplier" && d.credit > Decimal::ZERO {
+                    return throw(format!("Row {idx}: Advance against Supplier must be debit"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Mata uang dan kurs per baris, lalu nilai dalam mata uang company.
+    fn set_amounts(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let company_currency = company_currency(ctx, s(&self.company))?;
+        let money = Money::of(ctx);
+        let mut foreign = false;
+        for d in &mut self.accounts {
+            let account = row_of(ctx, "Account", s(&d.account))?;
+            d.account_currency = Some(match text(&account, "account_currency") {
+                "" => company_currency.clone(),
+                currency => currency.to_string(),
+            });
+            d.account_type = Some(text(&account, "account_type").to_string());
+            foreign |= s(&d.account_currency) != company_currency;
+        }
+        if foreign && !self.multi_currency {
+            return throw("Please check Multi Currency option to allow accounts with other currency");
+        }
+        for (i, d) in self.accounts.iter_mut().enumerate() {
+            if s(&d.account_currency) == company_currency {
+                d.exchange_rate = Decimal::ONE;
+            } else if d.exchange_rate.is_zero() || d.exchange_rate == Decimal::ONE {
+                if let Some(rate) =
+                    exchange_rate(ctx, s(&d.account_currency), &company_currency, self.posting_date)?
+                {
+                    d.exchange_rate = rate;
+                }
+            }
+            if d.exchange_rate.is_zero() {
+                return throw(format!("Row {}: Exchange Rate is mandatory", i + 1));
+            }
+        }
+        if self.zero_allowed() {
+            return Ok(());
+        }
+        for d in &mut self.accounts {
+            let debit = money.flt(float(d.debit_in_account_currency));
+            let credit = money.flt(float(d.credit_in_account_currency));
+            d.debit_in_account_currency = decimal(debit);
+            d.credit_in_account_currency = decimal(credit);
+            d.debit = decimal(money.flt(debit * float(d.exchange_rate)));
+            d.credit = decimal(money.flt(credit * float(d.exchange_rate)));
+        }
+        Ok(())
+    }
+
+    fn set_totals(&mut self, ctx: &Ctx<'_>) -> Result<()> {
+        let money = Money::of(ctx);
+        let (mut debit, mut credit) = (0.0, 0.0);
+        for d in &self.accounts {
+            if !d.debit.is_zero() && !d.credit.is_zero() {
+                return throw("You cannot credit and debit same account at the same time");
+            }
+            debit = money.flt(debit + money.flt(float(d.debit)));
+            credit = money.flt(credit + money.flt(float(d.credit)));
+        }
+        self.total_debit = decimal(debit);
+        self.total_credit = decimal(credit);
+        self.difference = decimal(money.flt(debit - credit));
+        Ok(())
+    }
+
+    /// `validate_against_jv`.
+    fn validate_against_journal(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        for (i, row) in self.accounts.iter().enumerate() {
+            if s(&row.reference_type) != "Journal Entry" {
+                continue;
+            }
+            let account = s(&row.account);
+            let reference = s(&row.reference_name);
+            if !self.system_gain_loss() {
+                let root_type = text(&row_of(ctx, "Account", account)?, "root_type").to_string();
+                if root_type == "Asset" && row.debit > Decimal::ZERO {
+                    return throw(format!(
+                        "Row #{}: For {account}, you can select reference document only if account gets credited",
+                        i + 1
+                    ));
+                }
+                if root_type == "Liability" && row.credit > Decimal::ZERO {
+                    return throw(format!(
+                        "Row #{}: For {account}, you can select reference document only if account gets debited",
+                        i + 1
+                    ));
+                }
+            }
+            if reference == self.base.name {
+                return throw("You can not enter current voucher in 'Against Journal Entry' column");
+            }
+            let filters = [
+                ("account", Value::from(account)),
+                ("docstatus", Value::from(1)),
+                ("parent", Value::from(reference)),
+            ];
+            let against: Vec<Row> = ctx
+                .store
+                .find("Journal Entry Account", &filters)?
+                .into_iter()
+                .filter(|r| matches!(text(r, "reference_type"), "" | "Sales Order" | "Purchase Order"))
+                .collect();
+            if against.is_empty() {
+                if s(&self.voucher_type) != "Exchange Gain Or Loss" {
+                    return throw(format!(
+                        "Journal Entry {reference} does not have account {account} or already matched against other voucher"
+                    ));
+                }
+                continue;
+            }
+            let side = if row.credit > Decimal::ZERO {
+                "debit"
+            } else {
+                "credit"
+            };
+            let unmatched = against.iter().any(|r| {
+                r.get(side)
+                    .is_some_and(|v| frappe_core::num::flt(v) > Decimal::ZERO)
+            });
+            if !unmatched && !self.system_gain_loss() {
+                return throw(format!(
+                    "Against Journal Entry {reference} does not have any unmatched {side} entry"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn set_against_account(&mut self) {
+        let names = |pick: fn(&JournalEntryAccount) -> Decimal, accounts: &[JournalEntryAccount]| {
+            let mut out: Vec<String> = Vec::new();
+            for d in accounts.iter().filter(|d| pick(d) > Decimal::ZERO) {
+                let name = set(&d.party).unwrap_or_else(|| s(&d.account)).to_string();
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+            out.join(", ")
+        };
+        let debited = names(|d| d.debit, &self.accounts);
+        let credited = names(|d| d.credit, &self.accounts);
+        for d in &mut self.accounts {
+            if d.debit > Decimal::ZERO {
+                d.against_account = Some(credited.clone());
+            }
+            if d.credit > Decimal::ZERO {
+                d.against_account = Some(debited.clone());
+            }
+        }
+    }
+
+    /// `set_print_format_fields`.
+    fn set_print_fields(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let (mut party_type, mut party) = (String::new(), String::new());
+        let (mut bank, mut party_amount) = (Decimal::ZERO, Decimal::ZERO);
+        let (mut bank_currency, mut party_currency) = (String::new(), String::new());
+        for row in &self.accounts {
+            let amount = if row.debit_in_account_currency.is_zero() {
+                row.credit_in_account_currency
+            } else {
+                row.debit_in_account_currency
+            };
+            if matches!(s(&row.party_type), "Customer" | "Supplier") && set(&row.party).is_some() {
+                party_type = s(&row.party_type).into();
+                if party.is_empty() {
+                    party = s(&row.party).into();
+                }
+                if party == s(&row.party) {
+                    party_amount += amount;
+                    party_currency = s(&row.account_currency).into();
+                }
+            } else {
+                let kind = text(&row_of(ctx, "Account", s(&row.account))?, "account_type").to_string();
+                if matches!(kind.as_str(), "Bank" | "Cash") {
+                    bank += amount;
+                    bank_currency = s(&row.account_currency).into();
+                }
+            }
+        }
+        let (mut total, mut currency) = (Decimal::ZERO, None);
+        if !party_type.is_empty() && !party.is_empty() {
+            let field = if party_type == "Customer" {
+                "customer_name"
+            } else {
+                "supplier_name"
+            };
+            let name = if ctx.registry.has(&party_type) {
+                text(&row_of(ctx, &party_type, &party)?, field).to_string()
+            } else {
+                String::new()
+            };
+            self.pay_to_recd_from = Some(if name.is_empty() { party } else { name });
+            (total, currency) = if bank.is_zero() {
+                (party_amount, Some(party_currency))
+            } else {
+                (bank, Some(bank_currency))
+            };
+        }
+        self.total_amount = total;
+        self.total_amount_in_words = Some(money_in_words(ctx, total, currency.as_deref())?);
+        self.total_amount_currency = currency;
+        Ok(())
+    }
+
+    /// `build_gl_map`.
+    pub fn gl_map(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Posting>> {
+        let company = s(&self.company).to_string();
+        let date = self.posting_date.unwrap_or_else(|| ctx.now().date());
+        let fiscal_year = get_fiscal_year(ctx, date, Some(&company))?.0;
+        let money = Money::of(ctx);
+        let mut transaction_currency = company_currency(ctx, &company)?;
+        let mut transaction_rate = 1.0;
+        if self.multi_currency {
+            if let Some(row) = self
+                .accounts
+                .iter()
+                .find(|r| s(&r.account_currency) != transaction_currency)
+            {
+                transaction_currency = s(&row.account_currency).to_string();
+                transaction_rate = float(row.exchange_rate);
+            }
+        }
+        let mut gl_map = Vec::new();
+        for d in &self.accounts {
+            if d.debit.is_zero() && d.credit.is_zero() && s(&self.voucher_type) != "Exchange Gain Or Loss" {
+                continue;
+            }
+            let (debit, credit) = (money.flt(float(d.debit)), money.flt(float(d.credit)));
+            let in_account = (
+                money.flt(float(d.debit_in_account_currency)),
+                money.flt(float(d.credit_in_account_currency)),
+            );
+            let in_transaction = if transaction_currency == s(&d.account_currency) {
+                in_account
+            } else {
+                (debit / transaction_rate, credit / transaction_rate)
+            };
+            let remarks: Vec<&str> = [set(&d.user_remark), set(&self.remark)]
+                .into_iter()
+                .flatten()
+                .collect();
+            let advance = matches!(s(&d.reference_type), "Sales Order" | "Purchase Order");
+            let mut entry = GlEntry {
+                company: self.company.clone(),
+                posting_date: Some(date),
+                fiscal_year: Some(fiscal_year.clone()),
+                voucher_type: Some("Journal Entry".into()),
+                voucher_no: Some(self.base.name.clone()),
+                voucher_subtype: self.voucher_type.clone(),
+                is_opening: Some(set(&self.is_opening).unwrap_or("No").into()),
+                account: d.account.clone(),
+                party_type: d.party_type.clone(),
+                party: d.party.clone(),
+                due_date: self.due_date,
+                against: d.against_account.clone(),
+                debit: decimal(debit),
+                credit: decimal(credit),
+                account_currency: d.account_currency.clone(),
+                debit_in_account_currency: decimal(in_account.0),
+                credit_in_account_currency: decimal(in_account.1),
+                transaction_currency: Some(transaction_currency.clone()),
+                transaction_exchange_rate: decimal(transaction_rate),
+                debit_in_transaction_currency: decimal(in_transaction.0),
+                credit_in_transaction_currency: decimal(in_transaction.1),
+                against_voucher_type: d.reference_type.clone(),
+                against_voucher: d.reference_name.clone(),
+                remarks: Some(remarks.join("\n")),
+                voucher_detail_no: d.reference_detail_no.clone(),
+                cost_center: d.cost_center.clone(),
+                project: d.project.clone(),
+                finance_book: self.finance_book.clone(),
+                ..GlEntry::default()
+            };
+            for (key, value) in [
+                ("advance_voucher_type", &d.advance_voucher_type),
+                ("advance_voucher_no", &d.advance_voucher_no),
+            ] {
+                if let Some(value) = set(value) {
+                    entry.extra.insert(key.into(), Value::from(value));
+                }
+            }
+            if advance {
+                entry.against_voucher_type = Some("Journal Entry".into());
+                entry.against_voucher = Some(self.base.name.clone());
+            }
+            gl_map.push(entry.into());
+        }
+        Ok(gl_map)
+    }
+
+    fn posting_options(ctx: &mut Ctx<'_>) -> Result<PostingOptions> {
+        let mut options = PostingOptions::default();
+        if ctx.registry.has("Accounts Settings") {
+            let merge = single::get_value(ctx, "Accounts Settings", "merge_similar_account_heads")?;
+            options.merge_entries = cint(&merge, 0) != 0;
+        }
+        Ok(options)
+    }
+}
+
+/// Kurs terbaru dari Currency Exchange pada atau sebelum `date`.
+fn exchange_rate(
+    ctx: &mut Ctx<'_>,
+    from: &str,
+    to: &str,
+    date: Option<frappe_core::meta::chrono::NaiveDate>,
+) -> Result<Option<Decimal>> {
+    if !ctx.registry.has("Currency Exchange") {
+        return Ok(None);
+    }
+    let date = date
+        .unwrap_or_else(|| ctx.now().date())
+        .format("%Y-%m-%d")
+        .to_string();
+    let filters = [
+        ("from_currency", Value::from(from)),
+        ("to_currency", Value::from(to)),
+    ];
+    Ok(ctx
+        .store
+        .find("Currency Exchange", &filters)?
+        .into_iter()
+        .filter(|r| text(r, "date") <= date.as_str())
+        .max_by(|a, b| text(a, "date").cmp(text(b, "date")))
+        .and_then(|r| r.get("exchange_rate").map(frappe_core::num::flt)))
+}
+
+impl Controller for JournalEntry {
+    fn ignore_linked_doctypes(&self) -> &[&str] {
+        &[
+            "GL Entry",
+            "Stock Ledger Entry",
+            "Payment Ledger Entry",
+            "Advance Payment Ledger Entry",
+        ]
+    }
+
+    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if s(&self.voucher_type) == "Opening Entry" {
+            self.is_opening = Some("Yes".into());
+        }
+        if set(&self.is_opening).is_none() {
+            self.is_opening = Some("No".into());
+        }
+        self.clearance_date = None;
+        if self.accounts.is_empty() {
+            return throw("Accounts table cannot be blank.");
+        }
+        let company = s(&self.company).to_string();
+        for (i, d) in self.accounts.iter().enumerate() {
+            if let Some(account) = set(&d.account) {
+                validate_account_head(ctx, i + 1, account, &company, "Journal Entry")?;
+            }
+        }
+        self.validate_party(ctx)?;
+        self.validate_advance()?;
+        self.set_amounts(ctx)?;
+        if !self.zero_allowed() {
+            if let Some(i) = self
+                .accounts
+                .iter()
+                .position(|d| d.debit.is_zero() && d.credit.is_zero())
+            {
+                return throw(format!(
+                    "Row {}: Both Debit and Credit values cannot be zero",
+                    i + 1
+                ));
+            }
+        }
+        self.set_totals(ctx)?;
+        self.validate_against_journal(ctx)?;
+        if self.base.docstatus == DocStatus::Draft {
+            self.set_against_account();
+        }
+        if let Some(cheque) = set(&self.cheque_no) {
+            let Some(date) = self.cheque_date else {
+                return Err(Error::validation_kind(
+                    "MandatoryError",
+                    "Please enter Reference date",
+                ));
+            };
+            if !self.custom_remark {
+                self.remark = Some(format!("Reference #{cheque} dated {}", date.format("%d-%m-%Y")));
+            }
+        }
+        self.set_print_fields(ctx)?;
+        if set(&self.title).is_none() {
+            self.title = set(&self.pay_to_recd_from)
+                .map(str::to_string)
+                .or_else(|| self.accounts.first().and_then(|a| a.account.clone()));
+        }
+        Ok(())
+    }
+
+    fn before_submit(&mut self, _ctx: &mut Ctx<'_>) -> Result<()> {
+        if !self.zero_allowed() && !self.difference.is_zero() {
+            return throw(format!(
+                "Total Debit must be equal to Total Credit. The difference is {}",
+                self.difference.normalize()
+            ));
+        }
+        Ok(())
+    }
+
+    fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        // validate_cheque_info
+        if s(&self.voucher_type) == "Bank Entry"
+            && (set(&self.cheque_no).is_none() || self.cheque_date.is_none())
+        {
+            return throw("Reference No & Reference Date is required for Bank Entry");
+        }
+        if self.cheque_date.is_some() && set(&self.cheque_no).is_none() {
+            return throw("Reference No is mandatory if you entered Reference Date");
+        }
+        let options = Self::posting_options(ctx)?;
+        let gl_map = self.gl_map(ctx)?;
+        make_gl_entries(ctx, gl_map, options)
+    }
+
+    fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let options = Self::posting_options(ctx)?;
+        reverse_gl_entries(ctx, "Journal Entry", &self.base.name, options)
+    }
+}
