@@ -13,6 +13,7 @@ pub mod balance;
 pub mod controllers;
 pub mod ledger;
 pub mod masters;
+pub mod settings;
 pub mod valuation;
 
 pub use doctypes::*;
@@ -37,6 +38,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<ShipmentParcelTemplate>()
         .controller::<StockEntryType>()
         .controller::<StockLedgerEntry>()
+        .controller::<StockSettings>()
         .controller::<UomCategory>()
         .controller::<Warehouse>()
         .controller::<WarehouseType>();

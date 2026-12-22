@@ -202,3 +202,34 @@ fn negative_stock_and_moving_average() -> Result<()> {
     assert!(error.to_string().starts_with("Disabled Warehouse"), "{error}");
     Ok(())
 }
+
+#[test]
+fn stock_settings_validation() -> Result<()> {
+    setup!(ctx);
+    ctx.flags.ignore_links = true;
+    let mut settings: erp_stock_core::StockSettings = frappe_core::single::get_doc(&mut ctx)?;
+    settings.valuation_method = Some("FIFO".into());
+    document::save(&mut ctx, &mut settings)?;
+    // item tanpa metode valuasi sendiri yang sudah punya transaksi mengunci metode bawaan
+    ctx.store.insert(
+        "Item",
+        row(json!({"name": "X", "item_code": "X", "is_stock_item": 1, "stock_uom": "Nos", "docstatus": 0}))?,
+    )?;
+    post(&mut ctx, sle("X", "IN-X", 1, 1, 1))?;
+    let mut settings: erp_stock_core::StockSettings = frappe_core::single::get_doc(&mut ctx)?;
+    settings.valuation_method = Some("Moving Average".into());
+    let error = document::save(&mut ctx, &mut settings).expect_err("terkunci");
+    assert!(
+        error.to_string().starts_with("Can't change the valuation method"),
+        "{error}"
+    );
+    let mut settings: erp_stock_core::StockSettings = frappe_core::single::get_doc(&mut ctx)?;
+    settings.allow_negative_stock = true;
+    settings.enable_stock_reservation = true;
+    let error = document::save(&mut ctx, &mut settings).expect_err("konflik");
+    assert!(
+        error.to_string().contains("Stock Reservation is enabled"),
+        "{error}"
+    );
+    Ok(())
+}

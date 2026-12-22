@@ -3307,9 +3307,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "279 baris controller, 113 baris tes; child: Repost Allowed Types",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi Accounts Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: property setter penyembunyi form, jadwal auto reconcile."
  },
  {
   "id": "ACC-02-006",
@@ -10453,9 +10453,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "400 baris controller, 278 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi Stock Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: naming series Item, property setter, cek repost/reservasi."
  },
  {
   "id": "STK-02-021",

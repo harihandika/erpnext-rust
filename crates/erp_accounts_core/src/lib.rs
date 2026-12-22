@@ -13,6 +13,7 @@ pub mod chart;
 pub mod controllers;
 pub mod general_ledger;
 pub mod masters;
+pub mod settings;
 
 pub use doctypes::*;
 
@@ -30,6 +31,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(CHILD_DOCTYPE_JSON)?
         .load_json(DOCTYPE_JSON)?
         .controller::<Account>()
+        .controller::<AccountsSettings>()
         .controller::<AccountCategory>()
         .controller::<AccountingPeriod>()
         .controller::<BankAccountSubtype>()

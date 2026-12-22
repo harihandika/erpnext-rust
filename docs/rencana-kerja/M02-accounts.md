@@ -97,7 +97,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| ACC-03-001 | - | Settings: Accounts Settings | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 279 baris controller, 113 baris tes; child: Repost Allowed Types |
+| ACC-03-001 | dikerjakan | Settings: Accounts Settings | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi Accounts Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: property setter penyembunyi form, jadwal auto reconcile. |
 | ACC-03-002 | - | Settings: Bank Clearance | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 456 baris controller, 204 baris tes; child: Bank Clearance Detail |
 | ACC-03-003 | - | Settings: Bank Reconciliation Tool | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 1774 baris controller, 1001 baris tes |
 | ACC-03-004 | - | Settings: Bisect Accounting Statements | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 227 baris controller, 64 baris tes |

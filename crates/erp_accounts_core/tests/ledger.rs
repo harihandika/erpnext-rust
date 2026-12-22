@@ -3,8 +3,8 @@
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::{
-    Account, AccountingPeriod, BankAccount, BankAccountBalance, BankAccountSubtype, BankAccountType,
-    CostCenter, CouponCode, DunningType, FinanceBook, FiscalYear, GlEntry, ItemTaxTemplate,
+    Account, AccountingPeriod, AccountsSettings, BankAccount, BankAccountBalance, BankAccountSubtype,
+    BankAccountType, CostCenter, CouponCode, DunningType, FinanceBook, FiscalYear, GlEntry, ItemTaxTemplate,
     JournalEntryTemplate, ModeOfPayment, MonthlyDistribution, PartyLink, PaymentTerm, PaymentTermsTemplate,
     SalesTaxesAndChargesTemplate, ShareType, Shareholder, ShippingRule, SubscriptionPlan, TaxCategory,
     TaxRule,
@@ -514,6 +514,39 @@ fn other_masters() -> Result<()> {
     assert_eq!(
         message(holder),
         "Share balances can only be changed through Share Transfer"
+    );
+    Ok(())
+}
+
+#[test]
+fn accounts_settings_validation() -> Result<()> {
+    setup!(ctx);
+    // setiap percobaan memuat ulang dokumen: simpan yang gagal meninggalkan `modified` baru di objek
+    let save = |ctx: &mut Ctx<'_>, stale: i64, queue: i64, both: bool| -> Result<()> {
+        let mut settings: AccountsSettings = frappe_core::single::get_doc(ctx)?;
+        settings.allow_stale = false;
+        settings.stale_days = stale;
+        settings.auto_reconciliation_job_trigger = 15;
+        settings.reconciliation_queue_size = queue;
+        settings.add_taxes_from_item_tax_template = true; // bawaan JSON-nya sudah 1
+        settings.add_taxes_from_taxes_and_charges_template = both;
+        settings.enable_common_party_accounting = true;
+        document::save(ctx, &mut settings)
+    };
+    assert_eq!(
+        message(save(&mut ctx, 0, 10, false)),
+        "Stale Days should start from 1."
+    );
+    assert_eq!(
+        message(save(&mut ctx, 1, 2, false)),
+        "Queue Size should be between 5 and 100"
+    );
+    assert!(message(save(&mut ctx, 1, 10, true)).starts_with("You cannot enable both"));
+    save(&mut ctx, 1, 10, false)?;
+    assert_eq!(
+        frappe_core::defaults::get_default(&mut ctx, "enable_common_party_accounting", "__default")?
+            .as_deref(),
+        Some("1")
     );
     Ok(())
 }
