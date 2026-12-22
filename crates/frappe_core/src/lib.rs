@@ -28,6 +28,7 @@ pub mod num;
 pub mod permissions;
 #[cfg(feature = "postgres")]
 pub mod pg;
+pub mod query;
 pub mod resource;
 pub mod scheduler;
 pub mod schema;

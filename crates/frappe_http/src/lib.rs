@@ -31,6 +31,7 @@ use axum::routing::{any, get};
 use frappe_core::conf::SiteConfig;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::permissions::GUEST;
+use frappe_core::query::StoreQuery;
 use frappe_core::resource::{self, ListArgs};
 use frappe_core::store::Filters;
 use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, method, site};
@@ -511,6 +512,9 @@ impl Store for Lease {
     }
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
         self.inner()?.find(doctype, filters)
+    }
+    fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
+        self.inner()?.query(doctype, query)
     }
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         self.inner()?.insert(doctype, row)

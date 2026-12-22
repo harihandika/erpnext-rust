@@ -14,6 +14,7 @@ use frappe_meta::serde_json::Value;
 use frappe_meta::{DocField, DocPerm, DocType};
 
 use crate::document::{self, Controller, to_row};
+use crate::query::{self, StoreQuery};
 use crate::store::{self, Filters, Row};
 use crate::{Ctx, Error, Result, nestedset};
 
@@ -626,25 +627,60 @@ fn insufficient(doctype: &str) -> Error {
     denied(format!("Insufficient Permission for <strong>{doctype}</strong>"))
 }
 
-/// `frappe.get_list`: baris `doctype` yang cocok dengan `filters` dan boleh dilihat `ctx.user`, dengan aturan
-/// `add_permission_conditions`: tanpa role read/select hanya dokumen yang di-share; selain itu (pembuat untuk
-/// `if_owner` ATAU User Permission) DAN hook query, lalu dokumen yang di-share selalu ikut.
-pub fn get_list(ctx: &mut Ctx<'_>, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+/// Saringan baris untuk `frappe.get_list` (`add_permission_conditions`).
+struct ListCheck {
+    /// Tanpa role read/select: hanya dokumen yang di-share.
+    shared_only: bool,
+    shared: Vec<String>,
+    owner_only: bool,
+    conditions: Vec<(String, Vec<String>)>,
+    hooks: Vec<QueryHook>,
+}
+
+impl ListCheck {
+    fn apply(&self, ctx: &mut Ctx<'_>, rows: Vec<Row>) -> Result<Vec<Row>> {
+        let shared = |row: &Row| self.shared.contains(&text(row, "name"));
+        if self.shared_only {
+            return Ok(rows.into_iter().filter(|r| shared(r)).collect());
+        }
+        let (user, strict) = (ctx.user.clone(), ctx.permission.strict_user_permissions);
+        let mut out = Vec::new();
+        for row in rows {
+            let mut ok = (!self.owner_only || text(&row, "owner") == user)
+                && self.conditions.iter().all(|(field, docs)| {
+                    let v = text(&row, field);
+                    (!strict && v.is_empty()) || docs.contains(&v)
+                });
+            for hook in &self.hooks {
+                ok = ok && hook(ctx, &row)?;
+            }
+            if ok || shared(&row) {
+                out.push(row);
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Aturan `add_permission_conditions` untuk `ctx.user`; `None` bila semua baris boleh dilihat.
+fn list_check(ctx: &mut Ctx<'_>, doctype: &str) -> Result<Option<ListCheck>> {
     if !has_permission(ctx, doctype, Perm::Select, None)? {
         return Err(insufficient(doctype));
     }
     let meta = ctx.doctype(doctype)?;
-    let rows = ctx.store.find(doctype, filters)?;
     let rp = role_permissions(ctx, meta, false)?;
     let shared = shared_names(ctx, doctype, Perm::Read, None)?;
     if !(rp.get(Perm::Read) || rp.get(Perm::Select)) {
         if shared.is_empty() {
             return Err(insufficient(doctype));
         }
-        return Ok(rows
-            .into_iter()
-            .filter(|r| shared.contains(&text(r, "name")))
-            .collect());
+        return Ok(Some(ListCheck {
+            shared_only: true,
+            shared,
+            owner_only: false,
+            conditions: Vec::new(),
+            hooks: Vec::new(),
+        }));
     }
     let owner_only = requires_owner_constraint(&rp);
     let conditions = if owner_only {
@@ -654,24 +690,40 @@ pub fn get_list(ctx: &mut Ctx<'_>, doctype: &str, filters: Filters<'_>) -> Resul
     };
     let hooks = ctx.registry.query_hooks_for(doctype);
     if !owner_only && conditions.is_empty() && hooks.is_empty() {
-        return Ok(rows);
+        return Ok(None);
     }
-    let (user, strict) = (ctx.user.clone(), ctx.permission.strict_user_permissions);
-    let mut out = Vec::new();
-    for row in rows {
-        let mut ok = (!owner_only || text(&row, "owner") == user)
-            && conditions.iter().all(|(field, docs)| {
-                let v = text(&row, field);
-                (!strict && v.is_empty()) || docs.contains(&v)
-            });
-        for hook in &hooks {
-            ok = ok && hook(ctx, &row)?;
-        }
-        if ok || shared.contains(&text(&row, "name")) {
-            out.push(row);
+    Ok(Some(ListCheck {
+        shared_only: false,
+        shared,
+        owner_only,
+        conditions,
+        hooks,
+    }))
+}
+
+/// `frappe.get_list`: baris `doctype` yang cocok dengan `filters` dan boleh dilihat `ctx.user`, dengan aturan
+/// `add_permission_conditions`: tanpa role read/select hanya dokumen yang di-share; selain itu (pembuat untuk
+/// `if_owner` ATAU User Permission) DAN hook query, lalu dokumen yang di-share selalu ikut.
+pub fn get_list(ctx: &mut Ctx<'_>, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+    let check = list_check(ctx, doctype)?;
+    let rows = ctx.store.find(doctype, filters)?;
+    match check {
+        None => Ok(rows),
+        Some(check) => check.apply(ctx, rows),
+    }
+}
+
+/// Seperti [`get_list`] untuk [`StoreQuery`]. Bila ada aturan baris, store dibaca tanpa `offset`/`limit`, disaring,
+/// lalu baru dipotong, sehingga halaman tetap benar.
+pub fn query_list(ctx: &mut Ctx<'_>, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
+    match list_check(ctx, doctype)? {
+        None => ctx.store.query(doctype, query),
+        Some(check) => {
+            let rows = ctx.store.query(doctype, &query.unpaged())?;
+            let rows = check.apply(ctx, rows)?;
+            Ok(query::page(rows, query.offset, query.limit))
         }
     }
-    Ok(out)
 }
 
 /// `requires_owner_constraint`: read/select hanya ada lewat aturan `if_owner`.

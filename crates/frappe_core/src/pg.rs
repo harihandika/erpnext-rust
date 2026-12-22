@@ -23,6 +23,7 @@ use postgres::types::ToSql;
 use postgres::{Client, NoTls};
 
 use crate::conf::DbConfig;
+use crate::query::{Condition, Kind, Op, StoreQuery};
 use crate::schema::{
     CurrentColumn, Dialect, alter_table, auth_table, create_table, series_table, singles_table,
 };
@@ -119,6 +120,59 @@ fn where_clause(cols: &[(String, String)], filters: Filters<'_>, params: &mut Ve
         String::new()
     } else {
         format!(" where {}", parts.join(" and "))
+    }
+}
+
+/// SQL satu [`Condition`] dengan parameter bertipe kolom. Kolom yang tidak ada di tabel dianggap NULL; kolom JSON
+/// dan operator `like` dibandingkan sebagai teks (`_cast_json_column`, `Cast(..., "varchar")`).
+fn condition_sql(cols: &[(String, String)], c: &Condition, params: &mut Vec<Option<String>>) -> String {
+    let (column, udt) = match cols.iter().find(|(name, _)| *name == c.column) {
+        Some((name, udt)) if c.kind != Kind::Json => (quote(name), udt.as_str()),
+        Some((name, _)) => (format!("{}::text", quote(name)), "text"),
+        None => ("null::text".to_string(), "text"),
+    };
+    let expr = match &c.fallback {
+        Some(f) => {
+            params.push(to_text(f, udt));
+            format!("coalesce({column}, {})", param(params.len(), udt))
+        }
+        None => column.clone(),
+    };
+    let textual = matches!(c.op, Op::Like | Op::NotLike);
+    let (expr, udt) = if textual {
+        (format!("({expr})::text"), "text")
+    } else {
+        (expr, udt)
+    };
+    let mut bind = |v: &Value| {
+        params.push(to_text(v, udt));
+        param(params.len(), udt)
+    };
+    let first = c.values.first().cloned().unwrap_or(Value::Null);
+    let compare = |op: &str, bind: &mut dyn FnMut(&Value) -> String| format!("{expr} {op} {}", bind(&first));
+    match c.op {
+        Op::Always(true) => "true".into(),
+        Op::Always(false) => "false".into(),
+        Op::IsNull => format!("{column} is null"),
+        Op::IsNotNull => format!("{column} is not null"),
+        Op::NullOrEq => format!("({column} is null or {column} = {})", bind(&first)),
+        Op::Eq => compare("=", &mut bind),
+        Op::Ne => compare("<>", &mut bind),
+        Op::Lt => compare("<", &mut bind),
+        Op::Gt => compare(">", &mut bind),
+        Op::Le => compare("<=", &mut bind),
+        Op::Ge => compare(">=", &mut bind),
+        Op::Like => compare("ilike", &mut bind),
+        Op::NotLike => compare("not like", &mut bind),
+        Op::In | Op::NotIn => {
+            let list: Vec<String> = c.values.iter().map(&mut bind).collect();
+            let op = if c.op == Op::In { "in" } else { "not in" };
+            format!("{expr} {op} ({})", list.join(", "))
+        }
+        Op::Between => match c.values.as_slice() {
+            [from, to] => format!("{expr} between {} and {}", bind(from), bind(to)),
+            _ => "false".into(),
+        },
     }
 }
 
@@ -518,6 +572,9 @@ impl Store for PooledStore {
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
         self.conn()?.find(doctype, filters)
     }
+    fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
+        self.conn()?.query(doctype, query)
+    }
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         self.conn()?.insert(doctype, row)
     }
@@ -583,6 +640,65 @@ impl Store for PgStore {
         let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
         let sql = format!(
             "select {} from {}{filter} order by idx, name",
+            select.join(", "),
+            table(doctype)
+        );
+        let refs: Vec<&(dyn ToSql + Sync)> = params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
+        let rows = self.client.query(&sql, &refs).map_err(db)?;
+        Ok(rows
+            .iter()
+            .map(|r| {
+                cols.iter()
+                    .enumerate()
+                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
+                    .collect()
+            })
+            .collect())
+    }
+
+    fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
+        let cols = self.columns(doctype)?;
+        let mut params = Vec::new();
+        let conditions: Vec<String> = query
+            .conditions
+            .iter()
+            .map(|c| condition_sql(&cols, c, &mut params))
+            .collect();
+        let mut parts = conditions;
+        if !query.or_conditions.is_empty() {
+            let any: Vec<String> = query
+                .or_conditions
+                .iter()
+                .map(|c| condition_sql(&cols, c, &mut params))
+                .collect();
+            parts.push(format!("({})", any.join(" or ")));
+        }
+        let filter = if parts.is_empty() {
+            String::new()
+        } else {
+            format!(" where {}", parts.join(" and "))
+        };
+        let order: Vec<String> = query
+            .order
+            .iter()
+            .filter(|o| cols.iter().any(|(c, _)| *c == o.column))
+            .map(|o| format!("{} {}", quote(&o.column), if o.desc { "desc" } else { "asc" }))
+            .collect();
+        let order = if order.is_empty() {
+            String::new()
+        } else {
+            format!(" order by {}", order.join(", "))
+        };
+        let mut page = String::new();
+        if let Some(limit) = query.limit {
+            page.push_str(&format!(" limit {limit}"));
+        }
+        if query.offset > 0 {
+            page.push_str(&format!(" offset {}", query.offset));
+        }
+        let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
+        let sql = format!(
+            "select {} from {}{filter}{order}{page}",
             select.join(", "),
             table(doctype)
         );

@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use frappe_meta::serde_json::{Map, Value};
 
+use crate::query::{self, StoreQuery};
 use crate::{Error, Result};
 
 /// Satu baris dokumen: nama kolom -> nilai dalam format API Frappe.
@@ -31,6 +32,11 @@ pub trait Store: Send {
     /// Baris yang cocok dengan semua filter, urut `idx` lalu `name`. SQL: `select ... for update` bila di
     /// dalam transaksi tulis.
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>>;
+    /// Baris yang memenuhi `query` (FRM-03-003): kondisi, urutan, `offset`/`limit`. Bawaan: semua baris dari
+    /// [`Store::find`] lalu [`query::run_in_memory`]; store SQL menerjemahkannya ke `where`/`order by`/`limit`.
+    fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
+        Ok(query::run_in_memory(self.find(doctype, &[])?, query))
+    }
     /// Sisipkan baris baru; [`Error::Duplicate`] bila `name` sudah ada.
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()>;
     /// Ubah kolom yang ada di `row` berdasarkan `name` (kolom lain tetap); [`Error::NotFound`] bila tidak ada.
@@ -69,6 +75,9 @@ impl<S: Store + ?Sized> Store for Box<S> {
     }
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
         (**self).find(doctype, filters)
+    }
+    fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
+        (**self).query(doctype, query)
     }
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         (**self).insert(doctype, row)
