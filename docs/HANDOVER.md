@@ -10,7 +10,7 @@ Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](
 
 ## Yang sudah jadi (terverifikasi)
 
-Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `f8cabc6` (22 Des 2026) lulus: **93 tes, 0 gagal** di memori dan di PostgreSQL.
+Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `09087bc` (22 Des 2026) lulus: **106 tes, 0 gagal** di memori dan di PostgreSQL.
 
 Sebelumnya di laptop ini 74 tes lulus di memori dan PostgreSQL 18.7 lokal (`erprust_test`). Tes lokal sekarang terhalang antivirus kantor (lihat Kendala lingkungan).
 
@@ -68,6 +68,7 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
   - List: filter hanya `=`, `order_by` hanya kolom, pengurutan dan `limit` di memori (Store belum punya `order_by`/`limit`).
   - DocType tanpa controller Rust mendapat 404. Reverse proxy yang meneruskannya ke Python belum diatur.
   - Belum: `/api/method`, `/api/v2`, `run_method`, `expand_links`, child table langsung, mask field.
+  - Driver `postgres` sinkron panik bila dipakai atau di-drop di thread async. Semua akses store harus lewat `spawn_blocking`, termasuk saat membuang `App`/`SharedStore` yang memegang `PgStore`.
 - `users::add_*` menulis baris langsung tanpa controller User/User Permission (validasi duplikat default dan sebagainya belum ada).
 - `ignore_permissions` berlaku untuk seluruh `Ctx`, jadi simpan bertingkat di hook ikut dilewati. Di Python flag ini per dokumen.
 - Belum ada di pipeline: cek back-link saat delete, Version log, unique (dibebankan ke index DB), `set_only_once`, naming autoincrement/UUID/Document Naming Rule.
