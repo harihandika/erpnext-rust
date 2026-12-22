@@ -44,7 +44,7 @@ pub use error::{Error, Result};
 pub use frappe_meta as meta;
 pub use permissions::Perm;
 #[cfg(feature = "postgres")]
-pub use pg::PgStore;
+pub use pg::{PgPool, PgStore, PooledStore};
 pub use store::{MemoryStore, Row, Store, test_store};
 
 /// JSON DocType inti Frappe yang dipakai `frappe_core`: User, User Type, Role, Has Role, User Permission, DocShare,

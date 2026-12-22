@@ -6,11 +6,14 @@
 //!   melayani semua tipe kolom. Hasil baca dinormalkan ke format yang sama dengan `document::to_row`
 //!   (desimal tanpa nol di belakang, waktu dengan 6 digit mikrodetik).
 //! - Single DocType disimpan di `tabSingles` (`doctype`, `field`, `value` teks), seperti Frappe (FRM-03-004).
+//! - [`PgPool`] memakai ulang koneksi site antarpermintaan. Cache kolom dikosongkan setiap kali koneksi diambil,
+//!   jadi kolom baru dari `bench migrate` atau custom field langsung terlihat.
 
 use std::collections::HashMap;
 use std::str::FromStr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use frappe_meta::chrono::{NaiveDateTime, NaiveTime};
 use frappe_meta::rust_decimal::Decimal;
@@ -226,6 +229,223 @@ impl PgStore {
         cols.iter()
             .filter_map(|(c, udt)| row.get(c).map(|v| ((c.clone(), udt.clone()), to_text(v, udt))))
             .unzip()
+    }
+}
+
+/// Batas waktu bawaan menunggu koneksi bebas saat pool penuh.
+pub const CHECKOUT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Koneksi yang menganggur lebih lama dari ini ditutup saat diambil, bukan dipakai ulang.
+pub const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+
+#[derive(Default)]
+struct PoolState {
+    open: usize,
+    idle: Vec<(PgStore, Instant)>,
+}
+
+/// Pool koneksi PostgreSQL untuk satu site (FRM-03-001). Frappe membuka koneksi baru setiap permintaan; Rust memakai
+/// ulang koneksi yang sudah disiapkan [`PgStore::connect_site`] (`search_path`, `REPEATABLE READ`).
+///
+/// - Paling banyak `max_open` koneksi terbuka. Bila penuh, [`PgPool::get`] menunggu sampai [`CHECKOUT_TIMEOUT`].
+/// - Saat dikembalikan, transaksi yang tertinggal (error atau panik di tengah) di-`rollback`. Koneksi yang putus
+///   atau menganggur lebih dari [`IDLE_TIMEOUT`] dibuang.
+/// - Cache kolom dikosongkan setiap kali koneksi diambil, sama seperti koneksi baru.
+pub struct PgPool {
+    site: DbConfig,
+    max_open: usize,
+    idle_timeout: Duration,
+    checkout_timeout: Duration,
+    state: Mutex<PoolState>,
+    freed: Condvar,
+}
+
+impl std::fmt::Debug for PgPool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PgPool")
+            .field("site", &self.site)
+            .field("max_open", &self.max_open)
+            .field("open", &self.open_connections())
+            .field("idle", &self.idle_connections())
+            .finish_non_exhaustive()
+    }
+}
+
+impl PgPool {
+    /// Pool untuk `site` dengan paling banyak `max_open` koneksi (minimal 1).
+    pub fn new(site: DbConfig, max_open: usize) -> PgPool {
+        PgPool {
+            site,
+            max_open: max_open.max(1),
+            idle_timeout: IDLE_TIMEOUT,
+            checkout_timeout: CHECKOUT_TIMEOUT,
+            state: Mutex::default(),
+            freed: Condvar::new(),
+        }
+    }
+
+    /// Ganti [`IDLE_TIMEOUT`].
+    pub fn idle_timeout(mut self, timeout: Duration) -> PgPool {
+        self.idle_timeout = timeout;
+        self
+    }
+
+    /// Ganti [`CHECKOUT_TIMEOUT`].
+    pub fn checkout_timeout(mut self, timeout: Duration) -> PgPool {
+        self.checkout_timeout = timeout;
+        self
+    }
+
+    fn lock(&self) -> MutexGuard<'_, PoolState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Jumlah koneksi terbuka (dipakai dan menganggur).
+    pub fn open_connections(&self) -> usize {
+        self.lock().open
+    }
+
+    /// Jumlah koneksi menganggur di pool.
+    pub fn idle_connections(&self) -> usize {
+        self.lock().idle.len()
+    }
+
+    /// Koneksi untuk satu permintaan; kembali ke pool saat [`PooledStore`] di-drop.
+    pub fn get(self: &Arc<Self>) -> Result<PooledStore> {
+        let deadline = Instant::now() + self.checkout_timeout;
+        let mut stale = Vec::new();
+        let mut state = self.lock();
+        loop {
+            if let Some((mut store, since)) = state.idle.pop() {
+                if since.elapsed() >= self.idle_timeout || store.client.is_closed() {
+                    state.open -= 1;
+                    stale.push(store);
+                    continue;
+                }
+                drop(state);
+                store.columns.clear();
+                return Ok(self.lend(store));
+            }
+            if state.open < self.max_open {
+                state.open += 1;
+                drop(state);
+                drop(stale);
+                return match PgStore::connect_site(&self.site) {
+                    Ok(store) => Ok(self.lend(store)),
+                    Err(e) => {
+                        self.lock().open -= 1;
+                        self.freed.notify_one();
+                        Err(e)
+                    }
+                };
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(Error::Database(format!(
+                    "pool koneksi penuh: {} koneksi terpakai",
+                    self.max_open
+                )));
+            }
+            state = self
+                .freed
+                .wait_timeout(state, deadline - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    fn lend(self: &Arc<Self>, store: PgStore) -> PooledStore {
+        PooledStore {
+            store: Some(store),
+            pool: Arc::clone(self),
+        }
+    }
+}
+
+/// Koneksi pinjaman dari [`PgPool`]; memenuhi [`Store`].
+pub struct PooledStore {
+    store: Option<PgStore>,
+    pool: Arc<PgPool>,
+}
+
+impl std::fmt::Debug for PooledStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PooledStore").finish_non_exhaustive()
+    }
+}
+
+impl PooledStore {
+    fn conn(&mut self) -> Result<&mut PgStore> {
+        self.store
+            .as_mut()
+            .ok_or_else(|| Error::Database("koneksi sudah dikembalikan ke pool".into()))
+    }
+
+    /// Jalankan SQL mentah ([`PgStore::execute`]).
+    pub fn execute(&mut self, sql: &str) -> Result<()> {
+        self.conn()?.execute(sql)
+    }
+}
+
+impl Drop for PooledStore {
+    fn drop(&mut self) {
+        let Some(mut store) = self.store.take() else {
+            return;
+        };
+        let healthy = !store.client.is_closed() && store.client.batch_execute("rollback").is_ok();
+        let mut state = self.pool.lock();
+        if healthy {
+            state.idle.push((store, Instant::now()));
+        } else {
+            state.open -= 1;
+        }
+        drop(state);
+        self.pool.freed.notify_one();
+    }
+}
+
+impl Store for PooledStore {
+    fn begin(&mut self) -> Result<()> {
+        self.conn()?.begin()
+    }
+    fn commit(&mut self) -> Result<()> {
+        self.conn()?.commit()
+    }
+    fn rollback(&mut self) -> Result<()> {
+        self.conn()?.rollback()
+    }
+    fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        self.conn()?.find(doctype, filters)
+    }
+    fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
+        self.conn()?.insert(doctype, row)
+    }
+    fn update(&mut self, doctype: &str, row: Row) -> Result<()> {
+        self.conn()?.update(doctype, row)
+    }
+    fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize> {
+        self.conn()?.delete(doctype, filters)
+    }
+    fn next_series(&mut self, key: &str) -> Result<u64> {
+        self.conn()?.next_series(key)
+    }
+    fn singles(&mut self, doctype: &str) -> Result<Row> {
+        self.conn()?.singles(doctype)
+    }
+    fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()> {
+        self.conn()?.set_singles(doctype, values, replace)
+    }
+    fn encrypted_password(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        self.conn()?.encrypted_password(doctype, name, fieldname)
+    }
+    fn set_encrypted_password(
+        &mut self,
+        doctype: &str,
+        name: &str,
+        fieldname: &str,
+        value: &str,
+    ) -> Result<()> {
+        self.conn()?
+            .set_encrypted_password(doctype, name, fieldname, value)
     }
 }
 

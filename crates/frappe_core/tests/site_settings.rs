@@ -1,5 +1,5 @@
 //! Setting site dari System Settings ke `Ctx` (`frappe_core::site`) dan koneksi PostgreSQL dari site config
-//! (`PgStore::connect_site`).
+//! (`PgStore::connect_site`, `PgPool`).
 
 use frappe_core::conf::{DbConfig, SiteConfig};
 use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime};
@@ -75,13 +75,11 @@ fn only_postgres_is_supported() -> Result<()> {
     Ok(())
 }
 
-/// Dengan `FRAPPE_TEST_PG_URL`: sambung memakai `db_*` site config, lalu cek `search_path` dan isolasi
-/// `REPEATABLE READ` seperti Frappe.
+/// `db_*` site config dari `FRAPPE_TEST_PG_URL` (None bila tidak diset). URL tidak pernah dicetak.
 #[cfg(feature = "postgres")]
-#[test]
-fn connects_like_frappe_postgres() -> Result<()> {
+fn test_site() -> Result<Option<DbConfig>> {
     let Ok(url) = std::env::var("FRAPPE_TEST_PG_URL") else {
-        return Ok(());
+        return Ok(None);
     };
     let parsed: postgres::Config = url
         .parse()
@@ -104,7 +102,18 @@ fn connects_like_frappe_postgres() -> Result<()> {
     let conf = SiteConfig {
         values: values.as_object().cloned().unwrap_or_default(),
     };
-    let mut store = frappe_core::PgStore::connect_site(&DbConfig::from_conf_with(&conf, |_| None)?)?;
+    DbConfig::from_conf_with(&conf, |_| None).map(Some)
+}
+
+/// Dengan `FRAPPE_TEST_PG_URL`: sambung memakai `db_*` site config, lalu cek `search_path` dan isolasi
+/// `REPEATABLE READ` seperti Frappe.
+#[cfg(feature = "postgres")]
+#[test]
+fn connects_like_frappe_postgres() -> Result<()> {
+    let Some(site) = test_site()? else {
+        return Ok(());
+    };
+    let mut store = frappe_core::PgStore::connect_site(&site)?;
     store.execute(
         "do $$ begin \
            if current_setting('transaction_isolation') <> 'repeatable read' \
@@ -113,4 +122,56 @@ fn connects_like_frappe_postgres() -> Result<()> {
            end if; \
          end $$",
     )
+}
+
+/// Pool: koneksi dipakai ulang (tabel temp sesi masih ada), transaksi yang tertinggal di-rollback, jumlah koneksi
+/// dibatasi, dan koneksi yang terlalu lama menganggur diganti.
+#[cfg(feature = "postgres")]
+#[test]
+fn pool_reuses_rolls_back_and_limits() -> Result<()> {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use frappe_core::{PgPool, Store};
+
+    let Some(site) = test_site()? else {
+        return Ok(());
+    };
+    let pool = Arc::new(PgPool::new(site.clone(), 2).checkout_timeout(Duration::from_millis(200)));
+    {
+        let mut store = pool.get()?;
+        store.execute("create temp table pool_probe (n int)")?;
+        store.begin()?;
+        store.execute("insert into pool_probe values (1)")?;
+    }
+    assert_eq!((pool.open_connections(), pool.idle_connections()), (1, 1));
+    let mut a = pool.get()?;
+    a.execute(
+        "do $$ begin \
+           if (select count(*) from pool_probe) > 0 then \
+             raise exception 'transaksi yang tertinggal tidak di-rollback'; \
+           end if; \
+         end $$",
+    )?;
+    let _b = pool.get()?;
+    assert_eq!(pool.open_connections(), 2);
+    let full = pool.get().err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(full.contains("pool koneksi penuh"), "{full}");
+    drop(a);
+    let _c = pool.get()?;
+    assert_eq!(
+        pool.open_connections(),
+        2,
+        "koneksi yang dikembalikan dipakai lagi"
+    );
+
+    let fresh = Arc::new(PgPool::new(site, 1).idle_timeout(Duration::ZERO));
+    fresh.get()?.execute("create temp table pool_probe (n int)")?;
+    fresh.get()?.execute("create temp table pool_probe (n int)")?;
+    assert_eq!(
+        fresh.open_connections(),
+        1,
+        "koneksi lama ditutup, bukan ditambah"
+    );
+    Ok(())
 }

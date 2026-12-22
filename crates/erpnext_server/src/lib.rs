@@ -1,7 +1,7 @@
 //! Server ERPNext Rust untuk satu site, dijalankan dari folder `frappe-bench/sites` seperti gunicorn Frappe.
 //!
 //! - Site config dibaca dari `<sites>/common_site_config.json` dan `<sites>/<site>/site_config.json`.
-//! - Setiap permintaan membuka koneksi PostgreSQL sendiri ([`PgDatabase`]), seperti Frappe tanpa PgBouncer.
+//! - Koneksi PostgreSQL dipinjam dari pool ([`PgDatabase`], `--db-pool`) dan dipakai ulang antarpermintaan.
 //! - `/api/resource` dan `/api/method` dilayani [`frappe_http`]. Dengan `--upstream`, rute yang belum diport
 //!   diteruskan ke gunicorn Python.
 //! - Dengan `--scheduler`, thread scheduler menjalankan job Rust dan meneruskan job Python lewat `bench execute`
@@ -11,17 +11,20 @@
 use std::error::Error as StdError;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use frappe_core::conf::{DbConfig, SiteConfig};
 use frappe_core::meta::serde_json::{self, Value};
-use frappe_core::pg::PgStore;
+use frappe_core::pg::PgPool;
 use frappe_core::scheduler::{self, BenchForwarder, SchedulerSettings};
 use frappe_core::{Error, Registry, Result, Store};
 use frappe_http::{App, Database};
 
 /// Alamat bawaan. Port 8001 agar tidak bentrok dengan gunicorn Frappe di 8000.
 pub const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 8001);
+
+/// Jumlah koneksi PostgreSQL bawaan per proses.
+pub const DEFAULT_DB_POOL: usize = 16;
 
 /// Bantuan baris perintah.
 pub const USAGE: &str = "\
@@ -33,6 +36,7 @@ Pemakaian: erpnext-server [opsi]
   --upstream URL       teruskan rute yang belum diport ke Python, mis. http://127.0.0.1:8000
   --scheduler          jalankan scheduler (matikan `bench schedule` Python, lihat ADR-003)
   --bench-dir FOLDER   folder frappe-bench untuk `bench execute` (bawaan: induk folder sites)
+  --db-pool N          koneksi PostgreSQL paling banyak (bawaan: 16)
   -h, --help           tampilkan bantuan ini
 
 Level log diatur lewat RUST_LOG, mis. RUST_LOG=info,frappe_http=debug.";
@@ -52,6 +56,8 @@ pub struct Args {
     pub scheduler: bool,
     /// `--bench-dir`.
     pub bench_dir: Option<PathBuf>,
+    /// `--db-pool`.
+    pub db_pool: usize,
 }
 
 impl Default for Args {
@@ -63,6 +69,7 @@ impl Default for Args {
             upstream: None,
             scheduler: false,
             bench_dir: None,
+            db_pool: DEFAULT_DB_POOL,
         }
     }
 }
@@ -95,6 +102,14 @@ impl Args {
                 }
                 "--upstream" => out.upstream = Some(value()?),
                 "--bench-dir" => out.bench_dir = Some(PathBuf::from(value()?)),
+                "--db-pool" => {
+                    let size = value()?;
+                    out.db_pool = size
+                        .parse()
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .ok_or_else(|| Error::validation(format!("Ukuran pool tidak valid: {size}")))?;
+                }
                 "--scheduler" => out.scheduler = true,
                 "-h" | "--help" => return Ok(None),
                 other => return Err(Error::validation(format!("Argumen tidak dikenal: {other}"))),
@@ -135,13 +150,13 @@ impl Args {
     }
 }
 
-/// Koneksi PostgreSQL baru untuk setiap permintaan, dari `db_*` site config ([`PgStore::connect_site`]).
+/// Koneksi PostgreSQL dari pool site ([`PgPool`]; koneksi dibuat dengan `db_*` site config).
 #[derive(Debug, Clone)]
-pub struct PgDatabase(pub DbConfig);
+pub struct PgDatabase(pub Arc<PgPool>);
 
 impl Database for PgDatabase {
     fn connect(&self) -> Result<Box<dyn Store>> {
-        Ok(Box::new(PgStore::connect_site(&self.0)?))
+        Ok(Box::new(self.0.get()?))
     }
 }
 
@@ -156,7 +171,7 @@ pub fn registry() -> Result<Registry> {
 /// Site config, koneksi database (dicek sekali), dan state HTTP untuk `site`.
 pub fn build_app(args: &Args, site: &str) -> Result<App> {
     let conf = SiteConfig::load(&args.sites_path, site)?;
-    let db = PgDatabase(DbConfig::from_conf(&conf)?);
+    let db = PgDatabase(Arc::new(PgPool::new(DbConfig::from_conf(&conf)?, args.db_pool)));
     drop(db.connect()?);
     let registry = registry()?;
     match &args.upstream {
@@ -289,6 +304,7 @@ mod tests {
             "0.0.0.0:9000",
             "--upstream=http://127.0.0.1:8000",
             "--scheduler",
+            "--db-pool=4",
         ])?
         .unwrap_or_default();
         assert_eq!(args.site.as_deref(), Some("erp.local"));
@@ -296,12 +312,15 @@ mod tests {
         assert_eq!(args.bind, SocketAddr::from(([0, 0, 0, 0], 9000)));
         assert_eq!(args.upstream.as_deref(), Some("http://127.0.0.1:8000"));
         assert!(args.scheduler);
+        assert_eq!(args.db_pool, 4);
+        assert_eq!(Args::default().db_pool, DEFAULT_DB_POOL);
         assert_eq!(args.bench_dir(), PathBuf::from("/bench/sites").join(".."));
         assert_eq!(parse(&["--scheduler", "--help"])?, None);
         let error = |args: &[&str]| parse(args).err().map(|e| e.to_string()).unwrap_or_default();
         assert_eq!(error(&["--site"]), "--site butuh nilai");
         assert_eq!(error(&["--bind", "localhost"]), "Alamat tidak valid: localhost");
         assert_eq!(error(&["--port", "1"]), "Argumen tidak dikenal: --port");
+        assert_eq!(error(&["--db-pool", "0"]), "Ukuran pool tidak valid: 0");
         Ok(())
     }
 
