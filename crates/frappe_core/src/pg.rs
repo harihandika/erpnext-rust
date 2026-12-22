@@ -23,7 +23,9 @@ use postgres::types::ToSql;
 use postgres::{Client, NoTls};
 
 use crate::conf::DbConfig;
-use crate::schema::{Dialect, auth_table, create_table, series_table, singles_table};
+use crate::schema::{
+    CurrentColumn, Dialect, alter_table, auth_table, create_table, series_table, singles_table,
+};
 use crate::store::{Filters, Row, Store, single_text};
 use crate::{Error, Registry, Result};
 
@@ -197,6 +199,106 @@ impl PgStore {
     pub fn execute(&mut self, sql: &str) -> Result<()> {
         self.columns.clear();
         self.client.batch_execute(sql).map_err(db)
+    }
+
+    /// Kolom tabel `table` di skema aktif, seperti `get_table_columns_description` Postgres Frappe, ditambah nama
+    /// constraint/index unik untuk dihapus bila field tidak lagi unik.
+    pub fn table_columns_description(&mut self, table: &str) -> Result<Vec<CurrentColumn>> {
+        let rows = self
+            .client
+            .query(
+                "select a.column_name::text, \
+                   (case lower(a.data_type) \
+                     when 'character varying' then concat('varchar(', a.character_maximum_length, ')') \
+                     when 'timestamp without time zone' then 'timestamp' \
+                     when 'time without time zone' then concat('time(', a.datetime_precision, ')') \
+                     when 'integer' then 'int' \
+                     when 'numeric' then concat('decimal(', a.numeric_precision, ',', a.numeric_scale, ')') \
+                     else a.data_type::text end)::text, \
+                   coalesce(bool_or(not b.is_unique), false), \
+                   split_part(a.column_default::text, '::', 1), \
+                   coalesce(bool_or(b.is_unique and not b.is_primary), false), \
+                   coalesce(a.is_nullable::text = 'NO', false), \
+                   coalesce(a.is_generated::text = 'ALWAYS', false), \
+                   max(b.constraint_name) filter (where b.is_unique and not b.is_primary), \
+                   max(b.index_name) filter (where b.is_unique and not b.is_primary) \
+                 from information_schema.columns a \
+                 left join ( \
+                   select att.attname::text as column_name, i.indisunique as is_unique, \
+                     i.indisprimary as is_primary, ic.relname::text as index_name, \
+                     con.conname::text as constraint_name \
+                   from pg_index i \
+                   join pg_class tc on tc.oid = i.indrelid \
+                   join pg_class ic on ic.oid = i.indexrelid \
+                   join pg_am am on am.oid = ic.relam \
+                   join pg_namespace n on n.oid = tc.relnamespace \
+                   join pg_attribute att on att.attrelid = tc.oid and att.attnum = i.indkey[0] \
+                   left join pg_constraint con on con.conindid = i.indexrelid and con.conrelid = tc.oid \
+                   where tc.relname::text = $1::text and n.nspname = current_schema() \
+                     and am.amname = 'btree' and i.indpred is null and i.indnatts = i.indnkeyatts \
+                 ) b on b.column_name = a.column_name::text \
+                 where a.table_name::text = $1::text and a.table_schema::text = current_schema() \
+                 group by a.column_name, a.data_type, a.column_default, a.character_maximum_length, \
+                   a.is_nullable, a.numeric_precision, a.numeric_scale, a.datetime_precision, a.is_generated \
+                 order by a.column_name",
+                &[&table],
+            )
+            .map_err(db)?;
+        Ok(rows
+            .iter()
+            .map(|r| CurrentColumn {
+                name: r.get(0),
+                column_type: r.get(1),
+                index: r.get(2),
+                default: r.get::<_, Option<String>>(3).filter(|d| !d.is_empty()),
+                unique: r.get(4),
+                not_nullable: r.get(5),
+                is_generated: r.get(6),
+                unique_constraint: r.get(7),
+                unique_index: r.get(8),
+            })
+            .collect())
+    }
+
+    /// `DBTable.sync()` untuk Postgres (FRM-03-002): buat tabel bila belum ada, selain itu samakan kolom, tipe,
+    /// default, dan index dengan DocType ([`alter_table`]). Mengembalikan perintah yang dijalankan (kosong bila
+    /// tabel sudah sesuai). Single dan DocType virtual tidak punya tabel.
+    ///
+    /// Di database bersama (ADR-001) skema tetap milik `bench migrate`; fungsi ini untuk DocType yang hanya ada di
+    /// Rust dan untuk database uji.
+    pub fn sync_table(&mut self, dt: &frappe_meta::DocType) -> Result<Vec<String>> {
+        if dt.issingle || dt.is_virtual {
+            return Ok(Vec::new());
+        }
+        let table = format!("tab{}", dt.name);
+        let exists: bool = self
+            .client
+            .query_one(
+                "select exists (select 1 from information_schema.tables \
+                 where table_schema::text = current_schema() and table_name::text = $1::text)",
+                &[&table],
+            )
+            .map_err(db)?
+            .get(0);
+        let sql = if exists {
+            alter_table(dt, &self.table_columns_description(&table)?)
+        } else {
+            create_table(dt, Dialect::Postgres)
+        };
+        for statement in &sql {
+            self.client.batch_execute(statement).map_err(db)?;
+        }
+        self.columns.remove(&dt.name);
+        Ok(sql)
+    }
+
+    /// [`PgStore::sync_table`] untuk semua DocType di registri.
+    pub fn sync_registry(&mut self, registry: &Registry) -> Result<Vec<String>> {
+        let mut sql = Vec::new();
+        for dt in registry.doctypes() {
+            sql.extend(self.sync_table(dt)?);
+        }
+        Ok(sql)
     }
 
     fn columns(&mut self, doctype: &str) -> Result<Columns> {

@@ -4,6 +4,10 @@
 //! `frappe/database/schema.py::get_definition`.
 //! Dengan database bersama (ADR-001) tabel dibuat oleh `bench migrate`; fungsi ini dipakai untuk database uji
 //! dan untuk memeriksa bahwa skema hasil Rust sama dengan skema Frappe.
+//!
+//! [`alter_table`] adalah port `PostgresTable.alter()`: perintah untuk menyamakan tabel yang sudah ada dengan
+//! DocType (kolom baru, tipe, default, index, unique). Belum: perubahan nullability (`not_nullable`), primary key
+//! UUID, validasi panjang varchar yang mengecil, dan versi MariaDB.
 
 use frappe_meta::{DocField, DocType, FieldType};
 
@@ -233,9 +237,18 @@ pub fn create_table(dt: &DocType, dialect: Dialect) -> Vec<String> {
     sql
 }
 
-/// Nama index satu kolom di Postgres (`get_qualified_index_name`), dipotong ke 63 byte seperti Frappe.
+/// Nama index satu kolom di Postgres (`get_single_column_index_name`).
 fn pg_index_name(table: &str, field: &str) -> String {
-    let base = format!("{table}_{field}");
+    pg_qualified_index_name(table, field, None)
+}
+
+/// `get_qualified_index_name` untuk satu kolom, dipotong ke 63 byte seperti Frappe.
+fn pg_qualified_index_name(table: &str, field: &str, suffix: Option<&str>) -> String {
+    let mut base = format!("{table}_{field}");
+    if let Some(suffix) = suffix {
+        base.push('_');
+        base.push_str(suffix);
+    }
     let name = format!("{base}_index");
     if name.len() <= 63 {
         return name;
@@ -246,6 +259,243 @@ fn pg_index_name(table: &str, field: &str) -> String {
         &name[..cut],
         &format!("{:x}", md5::compute(base.as_bytes()))[..10]
     )
+}
+
+/// Kolom yang sudah ada di tabel, seperti `get_table_columns_description` Postgres: `index`/`unique` berarti kolom
+/// ini kolom pertama sebuah index btree biasa (bukan parsial atau covering).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CurrentColumn {
+    /// Nama kolom.
+    pub name: String,
+    /// Tipe gaya Frappe: `varchar(140)`, `decimal(21,9)`, `int`, `timestamp`, `time(6)`, `text`, ...
+    pub column_type: String,
+    /// Default mentah tanpa cast, mis. `'Open'` atau `0`.
+    pub default: Option<String>,
+    /// Punya index biasa.
+    pub index: bool,
+    /// Punya index unik (bukan primary key).
+    pub unique: bool,
+    /// `NOT NULL`.
+    pub not_nullable: bool,
+    /// Kolom generated.
+    pub is_generated: bool,
+    /// Nama constraint `UNIQUE` yang memakai index unik itu, bila ada.
+    pub unique_constraint: Option<String>,
+    /// Nama index unik itu.
+    pub unique_index: Option<String>,
+}
+
+/// `NOT_NULL_TYPES` Frappe.
+fn not_null_type(ft: &FieldType) -> bool {
+    ft.is_float_like() || matches!(ft, FieldType::Check | FieldType::Int)
+}
+
+fn is_text_type(column_type: &str) -> bool {
+    column_type.starts_with("text") || column_type.starts_with("longtext")
+}
+
+fn text_value(s: &str) -> frappe_meta::serde_json::Value {
+    frappe_meta::serde_json::Value::String(s.into())
+}
+
+/// `get_using_clause`: cast lewat teks untuk tipe yang tidak dikonversi otomatis oleh Postgres.
+fn using_clause(field: &DocField, column_type: &str) -> String {
+    let cast = match column_type.split('(').next().unwrap_or_default() {
+        "date" => "date",
+        "timestamp" => "timestamp",
+        "time" => "time",
+        "json" => "json",
+        "uuid" => "uuid",
+        "decimal" => "numeric",
+        "smallint" => "numeric::smallint",
+        "int" => "numeric::int",
+        "bigint" => "numeric::bigint",
+        _ => return String::new(),
+    };
+    let mut value = format!("NULLIF(\"{}\"::text, '')", field.fieldname);
+    if not_null_type(&field.fieldtype) {
+        value = format!("COALESCE({value}, '0')");
+    }
+    format!("USING {value}::{cast}")
+}
+
+fn normalize_time(value: Option<&str>) -> Option<String> {
+    let value = value.filter(|v| !v.is_empty())?;
+    ["%H:%M:%S%.f", "%H:%M:%S", "%H:%M"]
+        .iter()
+        .find_map(|f| frappe_meta::chrono::NaiveTime::parse_from_str(value, f).ok())
+        .map_or_else(
+            || Some(value.to_string()),
+            |t| Some(t.format("%H:%M:%S%.6f").to_string()),
+        )
+}
+
+/// `DbColumn.default_changed` (termasuk varian desimal dan waktu).
+fn default_changed(field: &DocField, current: &CurrentColumn) -> bool {
+    let new = field.default.as_deref().filter(|d| !d.is_empty());
+    let raw = current.default.as_deref().filter(|d| *d != "NULL");
+    if current.column_type.contains("decimal") {
+        let parse = |v: Option<&str>| v.and_then(|v| v.trim().parse::<f64>().ok());
+        return match (raw.filter(|d| !d.is_empty()), new) {
+            (None, None) => false,
+            _ if parse(raw).unwrap_or(0.0) == 0.0 && parse(new).unwrap_or(0.0) == 0.0 => false,
+            (None, Some(n)) => n.trim().parse::<f64>().is_ok(),
+            (Some(_), None) => true,
+            (Some(_), Some(_)) => parse(raw) != parse(new),
+        };
+    }
+    let cur = raw.map(|d| {
+        d.trim_start_matches('\'')
+            .trim_end_matches('\'')
+            .replace("\\\\", "\\")
+    });
+    let ft = &field.fieldtype;
+    if matches!(ft, FieldType::Int | FieldType::Check) {
+        let int = |v: Option<&str>| crate::num::cint(&text_value(v.unwrap_or_default()), 0);
+        return int(cur.as_deref()) != int(new);
+    }
+    if ft.is_float_like() {
+        let float = |v: Option<&str>| crate::num::flt(&text_value(v.unwrap_or_default()));
+        return float(cur.as_deref()) != float(new);
+    }
+    if *ft == FieldType::Time {
+        return normalize_time(cur.as_deref()) != normalize_time(new);
+    }
+    let textual =
+        type_map(ft, Dialect::Postgres).is_some_and(|(t, _)| matches!(t, "varchar" | "longtext" | "text"));
+    if textual {
+        let cur = if current.not_nullable {
+            cur
+        } else {
+            Some(cur.unwrap_or_default())
+        };
+        return cur != Some(new.unwrap_or_default().to_string());
+    }
+    cur.as_deref() != new
+}
+
+/// Nilai `SET DEFAULT` untuk satu field (`PostgresTable.alter`, bagian `set_default`).
+fn default_expression(field: &DocField) -> String {
+    let default = field.default.as_deref().unwrap_or_default();
+    match &field.fieldtype {
+        FieldType::Check | FieldType::Int => crate::num::cint(&text_value(default), 0).to_string(),
+        ft if ft.is_float_like() => python_float(crate::num::flt(&text_value(default))),
+        _ if default.is_empty() || is_dynamic_default(default) => "NULL".into(),
+        _ => format!("'{}'", default.replace('\'', "''")),
+    }
+}
+
+/// Perintah untuk menyamakan tabel `tab<DocType>` yang sudah ada dengan DocType (`PostgresTable.alter()`); kosong
+/// bila tabel sudah sesuai. `current` adalah kolom tabel sekarang ([`CurrentColumn`]).
+pub fn alter_table(dt: &DocType, current: &[CurrentColumn]) -> Vec<String> {
+    let table = format!("tab{}", dt.name);
+    let find = |name: &str| current.iter().find(|c| c.name.eq_ignore_ascii_case(name));
+    let mut query = Vec::new();
+    let mut change_type: Vec<(&DocField, String)> = Vec::new();
+    let mut set_default: Vec<&DocField> = Vec::new();
+    let mut add_index: Vec<&DocField> = Vec::new();
+    let mut add_unique: Vec<&DocField> = Vec::new();
+    let mut drop_index: Vec<&DocField> = Vec::new();
+    let mut drop_unique: Vec<&CurrentColumn> = Vec::new();
+    for field in columns(dt) {
+        let Some(column_type) = column_type(field, Dialect::Postgres) else {
+            continue;
+        };
+        let indexable = !is_text_type(&column_type);
+        let Some(cur) = find(&field.fieldname) else {
+            if let Some(def) = column_definition(field, Dialect::Postgres) {
+                query.push(format!("ADD COLUMN \"{}\" {def}", field.fieldname));
+            }
+            if indexable && field.search_index {
+                add_index.push(field);
+            }
+            continue;
+        };
+        if cur.column_type != column_type {
+            change_type.push((field, column_type));
+        }
+        if indexable && field.unique && !cur.unique {
+            add_unique.push(field);
+        } else if indexable && cur.unique && !field.unique {
+            drop_unique.push(cur);
+        }
+        let dynamic = field.default.as_deref().is_some_and(is_dynamic_default);
+        if !dynamic && default_changed(field, cur) {
+            set_default.push(field);
+        }
+        if indexable && cur.index && !field.search_index {
+            drop_index.push(field);
+        } else if indexable && !cur.index && field.search_index {
+            add_index.push(field);
+        }
+    }
+    let meta_columns: Vec<String> = columns(dt).map(|f| f.fieldname.to_lowercase()).collect();
+    for cur in current {
+        let name = cur.name.to_lowercase();
+        let standard = DEFAULT_COLUMNS.contains(&name.as_str()) || OPTIONAL_COLUMNS.contains(&name.as_str());
+        if !meta_columns.contains(&name) && !standard && !cur.is_generated && cur.unique {
+            drop_unique.push(cur);
+        }
+    }
+
+    for (field, column_type) in &change_type {
+        let using = using_clause(field, column_type);
+        if !using.is_empty() {
+            query.push(format!("ALTER COLUMN \"{}\" DROP DEFAULT", field.fieldname));
+            if !set_default.iter().any(|f| f.fieldname == field.fieldname) {
+                set_default.push(*field);
+            }
+        }
+        let alter = format!("ALTER COLUMN \"{}\" TYPE {column_type} {using}", field.fieldname);
+        query.push(alter.trim_end().to_string());
+        if not_null_type(&field.fieldtype) {
+            query.push(format!("ALTER COLUMN \"{}\" SET NOT NULL", field.fieldname));
+        }
+    }
+    for field in set_default.iter().filter(|f| f.fieldname != "name") {
+        query.push(format!(
+            "ALTER COLUMN \"{}\" SET DEFAULT {}",
+            field.fieldname,
+            default_expression(field)
+        ));
+    }
+
+    let mut sql = Vec::new();
+    if !query.is_empty() {
+        sql.push(format!("ALTER TABLE \"{table}\" {}", query.join(", ")));
+    }
+    let create_index = |field: &str, suffix: Option<&str>| {
+        let unique = if suffix.is_some() { "UNIQUE " } else { "" };
+        format!(
+            "CREATE {unique}INDEX IF NOT EXISTS \"{}\" ON \"{table}\"(\"{field}\")",
+            pg_qualified_index_name(&table, field, suffix)
+        )
+    };
+    sql.extend(add_index.iter().map(|f| create_index(&f.fieldname, None)));
+    if dt.sort_field.as_deref() == Some("modified") && !find("modified").is_some_and(|c| c.index) {
+        sql.push(create_index("modified", None));
+    }
+    sql.extend(
+        add_unique
+            .iter()
+            .map(|f| create_index(&f.fieldname, Some("unique"))),
+    );
+    sql.extend(
+        drop_index
+            .iter()
+            .filter(|f| f.fieldname != "name")
+            .map(|f| format!("DROP INDEX IF EXISTS \"{}\"", pg_index_name(&table, &f.fieldname))),
+    );
+    for cur in drop_unique.iter().filter(|c| c.name != "name") {
+        if let Some(constraint) = &cur.unique_constraint {
+            sql.push(format!(
+                "ALTER TABLE \"{table}\" DROP CONSTRAINT IF EXISTS \"{constraint}\""
+            ));
+        } else if let Some(index) = &cur.unique_index {
+            sql.push(format!("DROP INDEX IF EXISTS \"{index}\""));
+        }
+    }
+    sql
 }
 
 /// Tabel `tabSeries` untuk naming series (dari `framework_*.sql` Frappe).
@@ -301,6 +551,121 @@ mod tests {
 
     fn field(v: frappe_meta::serde_json::Value) -> DocField {
         from_value(v).expect("field")
+    }
+
+    fn alter_doctype() -> Result<DocType, frappe_meta::serde_json::Error> {
+        from_value(json!({
+            "name": "Sync Probe", "module": "Test", "sort_field": "creation",
+            "fields": [
+                {"fieldname": "title", "fieldtype": "Data"},
+                {"fieldname": "code", "fieldtype": "Data", "search_index": 1},
+                {"fieldname": "qty", "fieldtype": "Int"},
+                {"fieldname": "ref", "fieldtype": "Data", "unique": 1},
+                {"fieldname": "status", "fieldtype": "Select", "options": "Open\nClosed", "default": "Open"},
+                {"fieldname": "note", "fieldtype": "Data"},
+                {"fieldname": "rate", "fieldtype": "Float", "default": "0"},
+                {"fieldname": "owner_name", "fieldtype": "Data", "default": "__user"}
+            ]
+        }))
+    }
+
+    fn col(name: &str, column_type: &str) -> CurrentColumn {
+        CurrentColumn {
+            name: name.into(),
+            column_type: column_type.into(),
+            ..CurrentColumn::default()
+        }
+    }
+
+    #[test]
+    fn alter_table_like_postgres_table_alter() -> Result<(), frappe_meta::serde_json::Error> {
+        let dt = alter_doctype()?;
+        let current = vec![
+            col("name", "varchar(140)"),
+            col("title", "varchar(140)"),
+            col("qty", "varchar(140)"),
+            col("ref", "varchar(140)"),
+            CurrentColumn {
+                default: Some("'Draft'".into()),
+                ..col("status", "varchar(140)")
+            },
+            CurrentColumn {
+                index: true,
+                ..col("note", "varchar(140)")
+            },
+            CurrentColumn {
+                default: Some("0".into()),
+                not_nullable: true,
+                ..col("rate", "decimal(21,9)")
+            },
+            CurrentColumn {
+                default: Some("'x'".into()),
+                ..col("owner_name", "varchar(140)")
+            },
+            CurrentColumn {
+                unique: true,
+                unique_constraint: Some("tabSync Probe_old_key".into()),
+                ..col("old", "varchar(140)")
+            },
+            CurrentColumn {
+                unique: true,
+                ..col("_user_tags", "text")
+            },
+        ];
+        assert_eq!(
+            alter_table(&dt, &current),
+            [
+                "ALTER TABLE \"tabSync Probe\" ADD COLUMN \"code\" varchar(140), \
+                 ALTER COLUMN \"qty\" DROP DEFAULT, \
+                 ALTER COLUMN \"qty\" TYPE int USING COALESCE(NULLIF(\"qty\"::text, ''), '0')::numeric::int, \
+                 ALTER COLUMN \"qty\" SET NOT NULL, \
+                 ALTER COLUMN \"status\" SET DEFAULT 'Open', \
+                 ALTER COLUMN \"qty\" SET DEFAULT 0",
+                "CREATE INDEX IF NOT EXISTS \"tabSync Probe_code_index\" ON \"tabSync Probe\"(\"code\")",
+                "CREATE UNIQUE INDEX IF NOT EXISTS \"tabSync Probe_ref_unique_index\" ON \"tabSync Probe\"(\"ref\")",
+                "DROP INDEX IF EXISTS \"tabSync Probe_note_index\"",
+                "ALTER TABLE \"tabSync Probe\" DROP CONSTRAINT IF EXISTS \"tabSync Probe_old_key\"",
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn alter_table_defaults_and_types() -> Result<(), frappe_meta::serde_json::Error> {
+        let dt: DocType = from_value(json!({
+            "name": "T", "module": "Test", "sort_field": "modified",
+            "fields": [
+                {"fieldname": "at", "fieldtype": "Time", "default": "10:30"},
+                {"fieldname": "day", "fieldtype": "Date"},
+                {"fieldname": "pct", "fieldtype": "Percent", "default": "12.5"},
+                {"fieldname": "body", "fieldtype": "Text", "search_index": 1}
+            ]
+        }))?;
+        let current = vec![
+            CurrentColumn {
+                default: Some("'10:30:00'".into()),
+                ..col("at", "time(6)")
+            },
+            col("day", "varchar(140)"),
+            CurrentColumn {
+                default: Some("12.500000000".into()),
+                not_nullable: true,
+                ..col("pct", "decimal(21,9)")
+            },
+            col("body", "text"),
+            CurrentColumn {
+                index: true,
+                ..col("modified", "timestamp")
+            },
+        ];
+        assert_eq!(
+            alter_table(&dt, &current),
+            ["ALTER TABLE \"tabT\" ALTER COLUMN \"day\" DROP DEFAULT, \
+                 ALTER COLUMN \"day\" TYPE date USING NULLIF(\"day\"::text, '')::date, \
+                 ALTER COLUMN \"day\" SET DEFAULT NULL"],
+            "waktu dan desimal yang sama tidak diubah; kolom teks tidak diberi index"
+        );
+        Ok(())
     }
 
     #[test]
