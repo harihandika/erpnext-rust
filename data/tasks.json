@@ -519,7 +519,7 @@
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration, Forwarder/BenchForwarder untuk job Python (ADR-003 opsi 1). CI GitHub (c038b3e): fmt, clippy --all-features, 86 tes lulus di memori dan PostgreSQL 18. Tertunda: cek is_scheduler_inactive (maintenance_mode, pause_scheduler, disable_scheduler dari site config, plus System Settings.enable_scheduler, dibaca dengan single::get_value) dan is_dormant; proses loop (bersama FRM-06)."
+  "status_catatan": "frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration, Forwarder/BenchForwarder untuk job Python (ADR-003 opsi 1). tick: is_scheduler_inactive (maintenance_mode, pause_scheduler, disable_scheduler, System Settings.enable_scheduler), is_dormant dan schedule_jobs_based_on_activity (Frappe Cloud), job app di disabled_apps dilewati; SchedulerSettings::load dari site config. CI GitHub (f8cabc6): fmt, clippy --all-features, 93 tes lulus di memori dan PostgreSQL 18. Tertunda: proses loop (bersama FRM-06), uji BenchForwarder dan site config di bench sungguhan."
  },
  {
   "id": "FRM-07-003",
