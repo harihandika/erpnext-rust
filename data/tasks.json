@@ -11263,9 +11263,9 @@
   "bergantung_pada": "STK-01-001",
   "catatan": "281 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_stock_core/src/valuation.rs (FIFO/LIFO, f64); 281.079 operasi acak identik bit-per-bit dengan Python, 400 kasus di-commit."
  },
  {
   "id": "STK-04-043",

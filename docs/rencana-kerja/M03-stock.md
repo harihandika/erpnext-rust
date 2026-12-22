@@ -5,7 +5,7 @@ Crate: `erp_setup` (fase 1), `erp_stock_core` (fase 1), `erp_party` (fase 2), `e
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_crm`.
 
 **Jumlah tugas:** 294  
-**Selesai:** 1 tugas, 8 dari 1012 poin  
+**Selesai:** 2 tugas, 11 dari 1012 poin  
 **Total poin relatif:** 1012  
 **Sebaran ukuran:** S 146, M 102, L 30, XL 16
 
@@ -123,7 +123,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-04-039 | - | Port `stock/doctype/serial_and_batch_bundle/services/voucher_link.py` | M | 1 | `erp_stock_core` | STK-01-001 | 296 baris Python |
 | STK-04-040 | - | Port `stock/doctype/purchase_receipt/mapper.py` | M | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 291 baris Python |
 | STK-04-041 | - | Port `stock/doctype/item/item_search.py` | M | 1 | `erp_stock_core` | STK-01-001 | 285 baris Python |
-| STK-04-042 | - | Port `stock/valuation.py` | M | 1 | `erp_stock_core` | STK-01-001 | 281 baris Python |
+| STK-04-042 | selesai | Port `stock/valuation.py` | M | 1 | `erp_stock_core` | STK-01-001 | erp_stock_core/src/valuation.rs (FIFO/LIFO, f64); 281.079 operasi acak identik bit-per-bit dengan Python, 400 kasus di-commit. |
 | STK-04-043 | - | Port `stock/doctype/serial_and_batch_bundle/services/batch_stock.py` | M | 1 | `erp_stock_core` | STK-01-001 | 280 baris Python |
 | STK-04-044 | - | Port `stock/services/stock_ledger_service.py` | M | 1 | `erp_stock_core` | STK-01-001 | 260 baris Python |
 | STK-04-045 | - | Port `stock/doctype/serial_and_batch_bundle/services/future_transactions.py` | M | 1 | `erp_stock_core` | STK-01-001 | 251 baris Python |

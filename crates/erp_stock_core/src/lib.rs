@@ -9,6 +9,8 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod valuation;
+
 pub use doctypes::*;
 
 // Dipakai controller dan mesin stok yang menyusul.
