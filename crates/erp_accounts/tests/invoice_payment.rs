@@ -1,6 +1,6 @@
 //! Sales Invoice -> General Ledger -> Payment Entry -> outstanding dan status.
 
-use erp_accounts::{PaymentEntry, SalesInvoice};
+use erp_accounts::{PaymentEntry, PurchaseInvoice, SalesInvoice};
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -26,6 +26,7 @@ fn row(v: Value) -> Result<Row> {
 fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     let company = json!({"name": "_C", "company_name": "_C", "abbr": "C", "default_currency": "IDR",
         "default_receivable_account": "Piutang - C", "default_income_account": "Penjualan - C",
+        "default_payable_account": "Hutang - C", "default_expense_account": "Beban - C",
         "cost_center": "Utama - C", "round_off_account": "Pembulatan - C",
         "round_off_cost_center": "Utama - C", "docstatus": 0});
     ctx.store.insert("Company", row(company)?)?;
@@ -42,6 +43,10 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
         ("PPN Keluaran", "Tax", "Balance Sheet"),
         ("Penjualan", "Income Account", "Profit and Loss"),
         ("Pembulatan", "Round Off", "Profit and Loss"),
+        ("Hutang", "Payable", "Balance Sheet"),
+        ("PPN Masukan", "Tax", "Balance Sheet"),
+        ("PPh", "Tax", "Balance Sheet"),
+        ("Beban", "Expense Account", "Profit and Loss"),
     ] {
         ctx.store.insert(
             "Account",
@@ -213,5 +218,58 @@ fn unsupported_and_invalid() -> Result<()> {
         message(document::insert(&mut ctx, &mut zero)),
         "Row #1: Quantity cannot be zero"
     );
+    Ok(())
+}
+
+#[test]
+fn purchase_invoice_then_payment() -> Result<()> {
+    setup!(ctx);
+    let mut pi: PurchaseInvoice = serde_json::from_value(json!({"company": "_C", "supplier": "PT Sumber",
+        "naming_series": "ACC-PINV-.YYYY.-", "buying_price_list": "Standard Buying", "bill_no": "F-1",
+        "items": [{"item_name": "Jasa", "uom": "Nos", "qty": 3, "rate": 100_000}],
+        "taxes": [
+            {"charge_type": "On Net Total", "account_head": "PPN Masukan - C", "description": "PPN", "rate": 11,
+                "category": "Total", "add_deduct_tax": "Add"},
+            {"charge_type": "On Net Total", "account_head": "PPh - C", "description": "PPh 23", "rate": 2,
+                "category": "Total", "add_deduct_tax": "Deduct"}]}))?;
+    document::insert(&mut ctx, &mut pi)?;
+    assert_eq!(pi.grand_total.normalize(), dec("327000"));
+    assert_eq!(pi.taxes_and_charges_added.normalize(), dec("33000"));
+    assert_eq!(pi.taxes_and_charges_deducted.normalize(), dec("6000"));
+    document::submit(&mut ctx, &mut pi)?;
+    assert_eq!(balance(&mut ctx, "Hutang - C")?, dec("-327000"));
+    assert_eq!(balance(&mut ctx, "Beban - C")?, dec("300000"));
+    assert_eq!(balance(&mut ctx, "PPN Masukan - C")?, dec("33000"));
+    assert_eq!(balance(&mut ctx, "PPh - C")?, dec("-6000"));
+    let saved: PurchaseInvoice = document::get(&mut ctx, &pi.base.name)?;
+    assert_eq!(
+        (saved.outstanding_amount.normalize(), saved.status.as_deref()),
+        (dec("327000"), Some("Unpaid"))
+    );
+
+    let mut pe: PaymentEntry = serde_json::from_value(json!({"payment_type": "Pay", "company": "_C",
+        "party_type": "Supplier", "party": "PT Sumber", "naming_series": "ACC-PAY-.YYYY.-",
+        "paid_from": "Kas - C", "paid_to": "Hutang - C", "paid_amount": 400_000,
+        "references": [{"reference_doctype": "Purchase Invoice", "reference_name": pi.base.name,
+            "allocated_amount": 327_000}]}))?;
+    document::insert(&mut ctx, &mut pe)?;
+    assert_eq!(pe.unallocated_amount.normalize(), dec("73000"));
+    document::submit(&mut ctx, &mut pe)?;
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("-400000"));
+    // sisa 73.000 menjadi uang muka di akun hutang
+    assert_eq!(balance(&mut ctx, "Hutang - C")?, dec("73000"));
+    let saved: PurchaseInvoice = document::get(&mut ctx, &pi.base.name)?;
+    assert_eq!(
+        (saved.outstanding_amount.normalize(), saved.status.as_deref()),
+        (dec("0"), Some("Paid"))
+    );
+    document::cancel(&mut ctx, &mut pe)?;
+    let saved: PurchaseInvoice = document::get(&mut ctx, &pi.base.name)?;
+    assert_eq!(saved.outstanding_amount.normalize(), dec("327000"));
+    let mut current = saved;
+    document::cancel(&mut ctx, &mut current)?;
+    for account in ["Hutang - C", "Beban - C", "PPN Masukan - C", "PPh - C", "Kas - C"] {
+        assert_eq!(balance(&mut ctx, account)?, Decimal::ZERO, "{account}");
+    }
     Ok(())
 }

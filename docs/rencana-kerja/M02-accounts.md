@@ -119,7 +119,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-04-001 | - | Port `accounts/utils.py` | XL | 1 | `erp_accounts_core` | ACC-01-001 | 3155 baris Python |
 | ACC-04-002 | - | Port `accounts/doctype/financial_report_template/financial_report_engine.py` | XL | 1 | `erp_accounts_core` | ACC-01-001 | 2082 baris Python |
 | ACC-04-003 | - | Port `accounts/party.py` | L | 2 | `erp_party` | ACC-01-003 | 1276 baris Python |
-| ACC-04-004 | - | Port `accounts/doctype/purchase_invoice/services/gl_composer.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 1039 baris Python |
+| ACC-04-004 | dikerjakan | Port `accounts/doctype/purchase_invoice/services/gl_composer.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | GL utang, pajak, beban, pembulatan di erp_accounts::purchase_invoice. Belum: stok, aset, valuation tax, internal transfer. |
 | ACC-04-005 | - | Port `accounts/services/child_item_update.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 1031 baris Python |
 | ACC-04-006 | dikerjakan | Port `accounts/doctype/sales_invoice/services/gl_composer.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | GL piutang, pajak, item, pembulatan di erp_accounts::sales_invoice. Belum: aset, internal transfer, diskon akuntansi, POS, loyalty, write off, SDBNB. |
 | ACC-04-007 | - | Port `accounts/deferred_revenue.py` | L | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 858 baris Python |
@@ -195,7 +195,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-05-023 | - | Transaksi: Process Payment Reconciliation | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 578 baris controller, 256 baris tes |
 | ACC-05-024 | - | Transaksi: Process Period Closing Voucher | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 670 baris controller, 462 baris tes; posting GL; child: Process Period Closing Voucher Detail |
 | ACC-05-025 | - | Transaksi: Process Subscription | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 53 baris controller, 56 baris tes |
-| ACC-05-026 | - | Transaksi: Purchase Invoice | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-005 | 1171 baris controller, 5280 baris tes; posting GL, posting stok, update status dokumen sumber; child: Item Wise Tax Detail, Payment Schedule, Pricing Rule De... |
+| ACC-05-026 | dikerjakan | Transaksi: Purchase Invoice | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-005 | erp_accounts::purchase_invoice: pembelian tanpa stok, pajak tambah/potong, GL utang/beban/pajak/pembulatan, outstanding, cancel, bayar lewat Payment Entry; t... |
 | ACC-05-027 | - | Transaksi: Repost Accounting Ledger | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 534 baris controller, 555 baris tes; posting GL; child: Repost Accounting Ledger Items |
 | ACC-05-028 | - | Transaksi: Repost Payment Ledger | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 135 baris controller, 55 baris tes; posting GL; child: Repost Payment Ledger Items |
 | ACC-05-029 | dikerjakan | Transaksi: Sales Invoice | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-005 | erp_accounts::sales_invoice: penjualan tanpa stok, taxes_and_totals, GL piutang/pajak/pendapatan/pembulatan, outstanding dan status, cancel; tests/invoice_pa... |

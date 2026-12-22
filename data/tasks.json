@@ -4351,9 +4351,9 @@
   "bergantung_pada": "ACC-01-004, TRX-04-001",
   "catatan": "1039 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "GL utang, pajak, beban, pembulatan di erp_accounts::purchase_invoice. Belum: stok, aset, valuation tax, internal transfer."
  },
  {
   "id": "ACC-04-005",
@@ -5593,9 +5593,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-005",
   "catatan": "1171 baris controller, 5280 baris tes; posting GL, posting stok, update status dokumen sumber; child: Item Wise Tax Detail, Payment Schedule, Pricing Rule Detail, Purchase Invoice Advance, Purchase Invoice Item, Purchase Receipt Item Supplied, Purchase Taxes and Charges, Tax Withholding Entry",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_accounts::purchase_invoice: pembelian tanpa stok, pajak tambah/potong, GL utang/beban/pajak/pembulatan, outstanding, cancel, bayar lewat Payment Entry; tests/invoice_payment.rs (memory+PG). Belum: update_stock, is_paid, retur, uang muka, pajak Valuation, TDS, PO/PR, differential test dengan Python."
  },
  {
   "id": "ACC-05-027",

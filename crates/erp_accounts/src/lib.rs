@@ -9,9 +9,11 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+#[macro_use]
 mod common;
 pub mod journal_entry;
 pub mod payment_entry;
+pub mod purchase_invoice;
 pub mod sales_invoice;
 
 pub use doctypes::*;
@@ -24,6 +26,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<JournalEntry>()
         .controller::<PaymentEntry>()
+        .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
     Ok(reg)
 }

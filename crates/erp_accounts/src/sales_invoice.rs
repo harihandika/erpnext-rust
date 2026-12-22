@@ -22,58 +22,6 @@ use frappe_core::{Ctx, Result, single, store};
 use crate::SalesInvoice;
 use crate::common::{Money, Side, Voucher, decimal, flag, float, json, row_of, s, set, text, throw};
 
-/// Field item yang dibaca dan ditulis mesin perhitungan.
-macro_rules! item_fields {
-    ($apply:ident) => {
-        $apply!(
-            qty,
-            conversion_factor,
-            price_list_rate,
-            discount_percentage,
-            discount_amount,
-            margin_rate_or_amount,
-            rate_with_margin,
-            rate,
-            amount,
-            net_rate,
-            net_amount,
-            base_price_list_rate,
-            base_rate_with_margin,
-            base_rate,
-            base_net_rate,
-            base_amount,
-            base_net_amount,
-            distributed_discount_amount,
-            total_weight
-        )
-    };
-}
-
-/// Field total dokumen yang ditulis mesin perhitungan.
-macro_rules! total_fields {
-    ($apply:ident) => {
-        $apply!(
-            total_qty,
-            total,
-            base_total,
-            net_total,
-            base_net_total,
-            total_taxes_and_charges,
-            base_total_taxes_and_charges,
-            grand_total,
-            base_grand_total,
-            rounded_total,
-            base_rounded_total,
-            rounding_adjustment,
-            base_rounding_adjustment,
-            total_net_weight,
-            discount_amount,
-            base_discount_amount,
-            outstanding_amount
-        )
-    };
-}
-
 const TAX_FIELDS: &[&str] = &[
     "tax_amount",
     "tax_amount_after_discount_amount",
