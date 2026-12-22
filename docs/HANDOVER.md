@@ -14,11 +14,12 @@ Status per tugas ada di [status.json](rencana-kerja/status.json); ringkasannya:
 | Mesin transaksi | `erp_transactions`: `taxes_and_totals`, `status_updater` | dibandingkan dengan Python asli (`tools/golden/`) |
 | Model | struct DocType **semua modul** (`tools/sync_models.py`) | `tests/models.rs` di tiap crate (memori + PostgreSQL) |
 | Setup | controller 21 master | `crates/erp_setup/tests` |
+| Pihak | controller Customer dan Supplier (penamaan, akun per company, limit kredit, pihak internal); sebagian, status `dikerjakan`, belum dibandingkan dengan Python | `crates/erp_party/tests` |
 | Order | Sales Order dan Purchase Order, tautan order -> pengiriman/penerimaan -> invoice (jumlah, persen, status, batas kelebihan) | `crates/erp_accounts/tests/buy_sell_cycle.rs` |
 | Accounts | master, bagan akun standar, General Ledger + Payment Ledger, Journal Entry, Sales Invoice, Purchase Invoice, Payment Entry | `crates/erp_accounts_core/tests`, `crates/erp_accounts/tests` |
 | Stock | valuasi FIFO/LIFO/Moving Average, Stock Ledger + Bin, master stok, Stock Entry (receipt/issue/transfer), Stock Reconciliation, Purchase Receipt, Delivery Note, GL perpetual inventory | `crates/erp_stock_core/tests`, `crates/erp_stock/tests` |
 
-Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **248 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
+Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **249 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
 
 **Yang perlu diperhatikan sebelum dipakai sungguhan:**
 
@@ -40,6 +41,8 @@ export FRAPPE_TEST_PG_URL=postgres://erprust_test:erprust_test@localhost:5432/er
 ```
 
 Golden test (angka harus identik dengan Python) dibuat ulang dengan skrip di `tools/golden/` memakai sumber `frappe/frappe` dan `frappe/erpnext`; lihat baris "Pemakaian" di tiap skrip.
+
+**Titik lanjut:** sisa Customer/Supplier (lihat catatan `SEL-02-001`/`BUY-02-001` di status.json), differential test dokumen transaksi terhadap ERPNext yang berjalan, baru kemudian daftarkan crate di `erpnext-server`; setelah itu task `-` berikutnya menurut dependensi (Buying Settings, Selling Settings, Party Specific Item, Quotation).
 
 **Menunggu keputusan pemilik:**
 

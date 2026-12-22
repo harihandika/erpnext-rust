@@ -39,7 +39,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| BUY-02-001 | - | Master: Supplier | M | 2 | `erp_party` | BUY-01-001, FRM-04-002 | 332 baris controller, 422 baris tes; child: Allowed To Transact With, Company Restriction, Customer Number At Supplier, Party Account, Portal User |
+| BUY-02-001 | dikerjakan | Master: Supplier | M | 2 | `erp_party` | BUY-01-001, FRM-04-002 | Penamaan, grup, akun per company, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: kontak/alamat, port... |
 | BUY-02-002 | - | Master: Supplier Scorecard | M | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 452 baris controller, 388 baris tes; child: Supplier Scorecard Scoring Criteria, Supplier Scorecard Scoring Standing |
 | BUY-02-003 | - | Master: Supplier Scorecard Criteria | S | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 84 baris controller, 58 baris tes |
 | BUY-02-004 | - | Master: Supplier Scorecard Standing | S | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 47 baris controller, 23 baris tes |

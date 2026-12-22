@@ -38,7 +38,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SEL-02-001 | - | Master: Customer | L | 2 | `erp_party` | SEL-01-001, FRM-04-002 | 1077 baris controller, 1002 baris tes; child: Allowed To Transact With, Company Restriction, Customer Credit Limit, Party Account, Portal User, Sales Team, S... |
+| SEL-02-001 | dikerjakan | Master: Customer | L | 2 | `erp_party` | SEL-01-001, FRM-04-002 | Penamaan, grup, akun per company, limit kredit, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: konta... |
 | SEL-02-002 | selesai | Master: Delivery Schedule Item | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
 | SEL-02-003 | selesai | Master: Industry Type | S | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
 | SEL-02-004 | - | Master: Party Specific Item | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002 | 319 baris controller, 350 baris tes |

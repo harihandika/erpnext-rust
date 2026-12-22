@@ -15277,9 +15277,9 @@
   "bergantung_pada": "SEL-01-001, FRM-04-002",
   "catatan": "1077 baris controller, 1002 baris tes; child: Allowed To Transact With, Company Restriction, Customer Credit Limit, Party Account, Portal User, Sales Team, Supplier Number At Customer",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Penamaan, grup, akun per company, limit kredit, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: kontak/alamat, portal user, sales team, loyalty, cek outstanding limit kredit, mata uang akun vs GL, price list, on_trash; belum dibandingkan dengan Python."
  },
  {
   "id": "SEL-02-002",
@@ -16933,9 +16933,9 @@
   "bergantung_pada": "BUY-01-001, FRM-04-002",
   "catatan": "332 baris controller, 422 baris tes; child: Allowed To Transact With, Company Restriction, Customer Number At Supplier, Party Account, Portal User",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Penamaan, grup, akun per company, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: kontak/alamat, portal user, sales team, loyalty, cek outstanding limit kredit, mata uang akun vs GL, price list, on_trash; belum dibandingkan dengan Python."
  },
  {
   "id": "BUY-02-002",
