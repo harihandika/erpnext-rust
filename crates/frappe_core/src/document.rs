@@ -213,6 +213,9 @@ fn default_value(ctx: &Ctx<'_>, f: &frappe_meta::DocField) -> Option<Value> {
         "" => return None,
         "__user" | "_Login" => Value::String(ctx.user.clone()),
         "Today" | "__today" => Value::String(ctx.now().format("%Y-%m-%d").to_string()),
+        "Now" | "now" if *ft == FieldType::Time => {
+            Value::String(ctx.now().format("%H:%M:%S%.6f").to_string())
+        }
         "Now" | "now" => Value::String(ctx.now().format("%Y-%m-%d %H:%M:%S%.6f").to_string()),
         _ if d.starts_with(':') || crate::schema::is_dynamic_default(d) => return None,
         _ if matches!(ft, FieldType::Check | FieldType::Int) => {

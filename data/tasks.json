@@ -11947,9 +11947,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005",
   "catatan": "2817 baris controller, 7668 baris tes; posting GL, posting stok, update status dokumen sumber; child: Landed Cost Taxes and Charges, Stock Entry Detail",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_stock::stock_entry: Material Receipt/Issue/Transfer, posting Stock Ledger + Bin + GL perpetual inventory, cancel; tests/stock_entry.rs (memory+PG). Belum: manufaktur/repack/subkontrak, serial/batch, biaya tambahan, material request/pick list, differential test dengan Python."
  },
  {
   "id": "STK-05-015",

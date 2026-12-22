@@ -18,6 +18,7 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
 use crate::balance::{Balance, Movement, Rules, ValuationMethod, apply};
+use crate::valuation::{Method, Valuation};
 use crate::{Bin, StockLedgerEntry, StockSettings, Warehouse};
 
 fn text<'r>(row: &'r Row, key: &str) -> &'r str {
@@ -133,6 +134,35 @@ pub fn balance_at(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str, at: Naive
         Some(row) => balance_of(row),
         None => Ok(Balance::default()),
     }
+}
+
+/// `get_incoming_rate` untuk barang keluar tanpa serial/batch: rata-rata rate bin yang akan dikonsumsi (FIFO/LIFO)
+/// atau rate saldo (Moving Average) pada waktu `at`.
+pub fn outgoing_rate(
+    ctx: &mut Ctx<'_>,
+    item_code: &str,
+    warehouse: &str,
+    company: &str,
+    at: NaiveDateTime,
+    quantity: f64,
+) -> Result<f64> {
+    let method = valuation_method(ctx, item_code, company)?;
+    let balance = balance_at(ctx, item_code, warehouse, at)?;
+    if method == ValuationMethod::MovingAverage || balance.queue.is_empty() || quantity == 0.0 {
+        return Ok(balance.rate);
+    }
+    let method = if method == ValuationMethod::Lifo {
+        Method::Lifo
+    } else {
+        Method::Fifo
+    };
+    let mut queue = Valuation::new(method, balance.queue);
+    let rate = balance.rate;
+    let consumed = queue.remove_stock(quantity.abs(), 0.0, &mut || rate, false);
+    let (qty, value) = consumed
+        .iter()
+        .fold((0.0, 0.0), |(q, v), bin| (q + bin[0], v + bin[0] * bin[1]));
+    Ok(if qty == 0.0 { rate } else { value / qty })
 }
 
 /// `get_valuation_rate`: rate terakhir item di gudang (di luar voucher ini), lalu rate di master Item.
