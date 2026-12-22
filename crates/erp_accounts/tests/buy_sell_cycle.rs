@@ -345,6 +345,31 @@ fn orders_track_delivery_receipt_and_billing() -> Result<()> {
     assert_eq!(delivery_state, state("Completed", 100, 100));
     assert_eq!(si.grand_total, Decimal::from(7500));
 
+    // invoice buatan Python dengan update_stock ikut memenuhi order: Rust menolak daripada menimpanya
+    ctx.store.insert(
+        "Sales Invoice",
+        row(json!({"name": "PY-SI", "docstatus": 1, "update_stock": 1}))?,
+    )?;
+    ctx.store.insert(
+        "Sales Invoice Item",
+        row(
+            json!({"name": "PY-ROW", "parent": "PY-SI", "parenttype": "Sales Invoice", "docstatus": 1,
+            "so_detail": order_row, "qty": 1}),
+        )?,
+    )?;
+    let blocked = submit::<DeliveryNote>(
+        &mut ctx,
+        json!({"company": "_C", "customer": "Budi", "naming_series": "MAT-DN-.YYYY.-",
+            "set_warehouse": "Gudang - C", "selling_price_list": "Standard Selling",
+            "items": [{"item_code": "A", "qty": 1, "rate": 1500, "against_sales_order": so.base.name,
+            "so_detail": order_row}]}),
+    )
+    .expect_err("sumber lain");
+    assert!(
+        blocked.to_string().contains("also counts against this line"),
+        "{blocked}"
+    );
+
     // pengiriman yang sudah ditagih tidak bisa dibatalkan
     ctx.flags.ignore_links = false;
     let mut current: DeliveryNote = document::get(&mut ctx, &dn.base.name)?;

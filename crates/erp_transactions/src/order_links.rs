@@ -152,6 +152,90 @@ pub fn to_rows<T: Serialize>(items: &[T]) -> Result<Vec<Row>> {
         .collect()
 }
 
+/// Dokumen lain (mis. dibuat Python di database bersama) yang menyumbang jumlah dengan cara yang belum dihitung di
+/// sini. Menghitung ulang akan menimpa nilainya, jadi ditolak.
+fn reject_uncounted(ctx: &mut Ctx<'_>, relation: &Relation, idx: usize, detail: &str) -> Result<()> {
+    // (baris, dokumen, field penunjuk, flag dokumen yang membuat baris itu ikut atau tidak ikut dijumlah)
+    let checks: &[(&str, &str, &str, &str)] = match (relation.target, relation.measure) {
+        ("Sales Order", "qty") => &[("Sales Invoice Item", "Sales Invoice", "so_detail", "update_stock")],
+        ("Purchase Order", "qty") => &[(
+            "Purchase Invoice Item",
+            "Purchase Invoice",
+            "po_detail",
+            "update_stock",
+        )],
+        ("Sales Order", _) => &[("Sales Invoice Item", "Sales Invoice", "so_detail", "is_return")],
+        ("Delivery Note", _) => &[("Sales Invoice Item", "Sales Invoice", "dn_detail", "is_return")],
+        ("Purchase Order", _) => &[(
+            "Purchase Invoice Item",
+            "Purchase Invoice",
+            "po_detail",
+            "is_return",
+        )],
+        ("Purchase Receipt", _) => &[(
+            "Purchase Invoice Item",
+            "Purchase Invoice",
+            "pr_detail",
+            "is_return",
+        )],
+        _ => &[],
+    };
+    for (item, parent, field, flag) in checks {
+        if !ctx.registry.has(item) || !ctx.registry.has(parent) {
+            continue;
+        }
+        let filters = [(*field, Value::from(detail)), ("docstatus", Value::from(1))];
+        for row in ctx.store.find(item, &filters)? {
+            let document = store::get(ctx.store, parent, text(&row, "parent"))?.unwrap_or_default();
+            if document.get(*flag).is_some_and(|v| cint(v, 0) != 0) {
+                return throw(format!(
+                    "Row #{idx}: {parent} {} ({flag}) also counts against this line, which is not supported yet",
+                    text(&row, "parent")
+                ));
+            }
+        }
+    }
+    // Tagihan Delivery Note / Purchase Receipt: bagian dari invoice yang hanya menunjuk order dibagi FIFO di Python.
+    let shared: Option<(&str, &str, &str, &str)> = match relation.target {
+        "Delivery Note" => Some((
+            "Delivery Note Item",
+            "so_detail",
+            "Sales Invoice Item",
+            "dn_detail",
+        )),
+        "Purchase Receipt" => Some((
+            "Purchase Receipt Item",
+            "purchase_order_item",
+            "Purchase Invoice Item",
+            "pr_detail",
+        )),
+        _ => None,
+    };
+    if let Some((fulfilment, order_field, invoice, link)) = shared {
+        let line = store::get(ctx.store, fulfilment, detail)?.unwrap_or_default();
+        let order = text(&line, order_field);
+        if !order.is_empty() && ctx.registry.has(invoice) {
+            let field = if relation.target == "Delivery Note" {
+                "so_detail"
+            } else {
+                "po_detail"
+            };
+            let filters = [(field, Value::from(order)), ("docstatus", Value::from(1))];
+            if ctx
+                .store
+                .find(invoice, &filters)?
+                .iter()
+                .any(|r| text(r, link).is_empty())
+            {
+                return throw(format!(
+                    "Row #{idx}: this order line was also billed without {link}, which is not supported yet"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Rujukan tiap baris harus menunjuk dokumen sumber submit yang cocok. `header` = company, currency, dan pihak.
 pub fn validate(
     ctx: &mut Ctx<'_>,
@@ -204,6 +288,7 @@ pub fn validate(
             if text(&line, "item_code") != text(row, "item_code") {
                 return throw(format!("Row #{idx}: Item does not match {target} {parent}"));
             }
+            reject_uncounted(ctx, relation, idx, detail)?;
             if relation.measure == "qty"
                 && number(&line, "conversion_factor") != number(row, "conversion_factor")
             {
