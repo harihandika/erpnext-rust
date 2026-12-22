@@ -219,6 +219,7 @@ struct Shortage {
 }
 
 /// Hitung ulang semua entri (item, gudang) sejak `from`, lalu perbarui Bin.
+#[allow(clippy::too_many_arguments)] // satu pemanggil; kunci saldo, aturan, dan keluaran
 fn recompute(
     ctx: &mut Ctx<'_>,
     item_code: &str,
