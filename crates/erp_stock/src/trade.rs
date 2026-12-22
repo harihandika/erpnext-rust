@@ -82,6 +82,15 @@ fn is_stock_item(ctx: &mut Ctx<'_>, idx: usize, code: &str) -> Result<(bool, Row
             "Row #{idx}: Item {code}: serial/batch is not supported yet"
         ));
     }
+    // Product Bundle dipecah menjadi isinya (packed items) di Python; belum diport.
+    if ctx.registry.has("Product Bundle") {
+        let filters = [("new_item_code", Value::from(code)), ("disabled", Value::from(0))];
+        if !ctx.store.find("Product Bundle", &filters)?.is_empty() {
+            return throw(format!(
+                "Row #{idx}: Item {code}: Product Bundle is not supported yet"
+            ));
+        }
+    }
     Ok((flag(&item, "is_stock_item"), item))
 }
 
@@ -322,6 +331,13 @@ impl Controller for PurchaseReceipt {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self
+            .items
+            .iter()
+            .any(|r| set(&r.purchase_order).is_some() || set(&r.purchase_invoice).is_some())
+        {
+            return throw("Linking to Purchase Order / Purchase Invoice is not supported yet");
+        }
         let company = prepare!(self, ctx, supplier, "Supplier", "Purchase Receipt");
         if self.is_subcontracted {
             return throw("Subcontracting is not supported yet for Purchase Receipt");
@@ -471,6 +487,13 @@ impl Controller for DeliveryNote {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self
+            .items
+            .iter()
+            .any(|r| set(&r.against_sales_order).is_some() || set(&r.against_sales_invoice).is_some())
+        {
+            return throw("Linking to Sales Order / Sales Invoice is not supported yet");
+        }
         let company = prepare!(self, ctx, customer, "Customer", "Delivery Note");
         let items = rows!(self, ctx, company);
         let expense = text(&company, "default_expense_account").to_string();

@@ -33,6 +33,18 @@ impl PurchaseInvoice {
             (!self.write_off_amount.is_zero(), "Write Off"),
             (self.items.iter().any(|i| i.is_fixed_asset), "Fixed Asset"),
             (
+                self.items
+                    .iter()
+                    .any(|i| set(&i.purchase_order).is_some() || set(&i.purchase_receipt).is_some()),
+                "Linking to Purchase Order / Purchase Receipt",
+            ),
+            (
+                self.items
+                    .iter()
+                    .any(|i| set(&i.item_tax_template).is_some() && set(&i.item_tax_rate).is_none()),
+                "Item Tax Template without item_tax_rate",
+            ),
+            (
                 self.items.iter().any(|i| i.enable_deferred_expense),
                 "Deferred Expense",
             ),
@@ -79,11 +91,10 @@ impl PurchaseInvoice {
         if self.plc_conversion_rate.is_zero() {
             self.plc_conversion_rate = 1.into();
         }
+        // `validate_auto_set_posting_time`
         if !self.set_posting_time || self.posting_date.is_none() {
             let now = ctx.now();
-            if self.posting_date.is_none() {
-                self.posting_date = Some(now.date());
-            }
+            self.posting_date = Some(now.date());
             self.posting_time = Some(now.time());
         }
         if self.due_date.is_none() {

@@ -340,6 +340,20 @@ impl Controller for StockEntry {
         if self.items.is_empty() {
             return throw("Items table cannot be empty");
         }
+        if set(&self.work_order).is_some()
+            || set(&self.purchase_order).is_some()
+            || set(&self.subcontracting_order).is_some()
+            || set(&self.outgoing_stock_entry).is_some()
+            || self.add_to_transit
+            || self
+                .items
+                .iter()
+                .any(|r| set(&r.material_request).is_some() || set(&r.against_stock_entry).is_some())
+        {
+            return throw(
+                "Stock Entry linked to Work Order, order, transit, or Material Request is not supported yet",
+            );
+        }
         if !self.additional_costs.is_empty() {
             return throw("Additional costs are not supported yet");
         }

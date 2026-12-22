@@ -53,6 +53,18 @@ impl SalesInvoice {
             (!self.write_off_amount.is_zero(), "Write Off"),
             (self.is_cash_or_non_trade_discount, "Cash Discount"),
             (
+                self.items
+                    .iter()
+                    .any(|i| set(&i.sales_order).is_some() || set(&i.delivery_note).is_some()),
+                "Linking to Sales Order / Delivery Note",
+            ),
+            (
+                self.items
+                    .iter()
+                    .any(|i| set(&i.item_tax_template).is_some() && set(&i.item_tax_rate).is_none()),
+                "Item Tax Template without item_tax_rate",
+            ),
+            (
                 self.items.iter().any(|i| i.enable_deferred_revenue),
                 "Deferred Revenue",
             ),
@@ -97,11 +109,10 @@ impl SalesInvoice {
         if self.plc_conversion_rate.is_zero() {
             self.plc_conversion_rate = 1.into();
         }
+        // `validate_auto_set_posting_time`
         if !self.set_posting_time || self.posting_date.is_none() {
             let now = ctx.now();
-            if self.posting_date.is_none() {
-                self.posting_date = Some(now.date());
-            }
+            self.posting_date = Some(now.date());
             self.posting_time = Some(now.time());
         }
         if self.due_date.is_none() {

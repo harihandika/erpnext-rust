@@ -219,6 +219,15 @@ fn unsupported_and_invalid() -> Result<()> {
         message(document::insert(&mut ctx, &mut wrong)),
         "Please ensure Debit To account is a Receivable account."
     );
+    let mut linked = invoice(json!([item]))?;
+    linked.items[0].delivery_note = Some("MAT-DN-1".into());
+    assert_eq!(
+        message(document::insert(&mut ctx, &mut linked)),
+        "Linking to Sales Order / Delivery Note is not supported yet for Sales Invoice"
+    );
+    let mut template = invoice(json!([item]))?;
+    template.items[0].item_tax_template = Some("PPN - C".into());
+    assert!(message(document::insert(&mut ctx, &mut template)).starts_with("Item Tax Template without"));
     let mut zero = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 0, "rate": 10}]))?;
     assert_eq!(
         message(document::insert(&mut ctx, &mut zero)),
