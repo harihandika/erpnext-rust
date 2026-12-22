@@ -170,7 +170,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-05-013 | - | Transaksi: Stock Closing Entry | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | 752 baris controller, 776 baris tes |
 | STK-05-014 | dikerjakan | Transaksi: Stock Entry | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | erp_stock::stock_entry: Material Receipt/Issue/Transfer, posting Stock Ledger + Bin + GL perpetual inventory, cancel; tests/stock_entry.rs (memory+PG). Belum... |
 | STK-05-015 | dikerjakan | Transaksi: Stock Ledger Entry | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | Controller SLE: wajib, gudang, tahun buku, pembekuan; tests/ledger.rs. Belum: batch kedaluwarsa, dimensi, role transaksi mundur, serial/batch bundle. |
-| STK-05-016 | - | Transaksi: Stock Reconciliation | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | 2094 baris controller, 4023 baris tes; posting GL, posting stok; child: Stock Reconciliation Item |
+| STK-05-016 | dikerjakan | Transaksi: Stock Reconciliation | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | erp_stock::stock_reconciliation: stok awal dan penyesuaian non serial/batch, GL, cancel; tests/reconciliation.rs (memory+PG). Belum: serial/batch, Adjustment... |
 | STK-05-017 | - | Transaksi: Stock Reservation Entry | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 2501 baris controller, 3353 baris tes; child: Serial and Batch Entry |
 
 ## STK-06 Pemetaan antar dokumen

@@ -9,7 +9,11 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+mod common;
 pub mod stock_entry;
+pub mod stock_reconciliation;
+
+pub use common::warehouse_account;
 
 pub use doctypes::*;
 
@@ -18,7 +22,9 @@ use frappe_core::{Registry, Result};
 /// Mendaftarkan DocType dokumen stok dan controllernya. DocType Setup, akuntansi, dan stok inti didaftarkan
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
-    reg.load_json(DOCTYPE_JSON)?.controller::<StockEntry>();
+    reg.load_json(DOCTYPE_JSON)?
+        .controller::<StockEntry>()
+        .controller::<StockReconciliation>();
     Ok(reg)
 }
 

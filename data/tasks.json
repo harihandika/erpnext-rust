@@ -11983,9 +11983,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005",
   "catatan": "2094 baris controller, 4023 baris tes; posting GL, posting stok; child: Stock Reconciliation Item",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_stock::stock_reconciliation: stok awal dan penyesuaian non serial/batch, GL, cancel; tests/reconciliation.rs (memory+PG). Belum: serial/batch, Adjustment Entry, Standard Cost, differential test dengan Python."
  },
  {
   "id": "STK-05-017",

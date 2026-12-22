@@ -8,118 +8,21 @@
 //! Belum: manufaktur/repack/subkontrak/disassemble, serial/batch, biaya tambahan dan landed cost, work order,
 //! material request, pick list, reservasi stok, putaway, transit, dan repost entri sesudahnya di gudang tujuan.
 
-use erp_accounts_core::GlEntry;
-use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{fallback_rate, make_sl_entries, outgoing_rate, posting_datetime};
 use frappe_core::document::Controller;
-use frappe_core::float::rounded;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use frappe_core::meta::serde_json::Value;
-use frappe_core::num::{Rounding, cint, flt};
+use frappe_core::num::flt;
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result};
+use frappe_core::{Ctx, Result};
 
 use crate::StockEntry;
-
-fn set(value: &Option<String>) -> Option<&str> {
-    value.as_deref().filter(|v| !v.is_empty())
-}
-
-fn s(value: &Option<String>) -> &str {
-    value.as_deref().unwrap_or("")
-}
-
-fn throw<T>(message: impl Into<String>) -> Result<T> {
-    Err(Error::validation(message))
-}
-
-fn text<'r>(row: &'r Row, key: &str) -> &'r str {
-    row.get(key).and_then(Value::as_str).unwrap_or("")
-}
-
-fn flag(row: &Row, key: &str) -> bool {
-    row.get(key).is_some_and(|v| cint(v, 0) != 0)
-}
-
-fn float(value: Decimal) -> f64 {
-    value.to_f64().unwrap_or(0.0)
-}
-
-fn decimal(value: f64) -> Decimal {
-    Decimal::from_f64(value).map_or(Decimal::ZERO, |d| d.round_dp(9).normalize())
-}
-
-fn row_of(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Row> {
-    Ok(store::get(ctx.store, doctype, name)?.unwrap_or_default())
-}
-
-/// Presisi mata uang dan kuantitas dengan metode pembulatan sistem.
-#[derive(Clone, Copy)]
-struct Precision {
-    currency: u32,
-    float: u32,
-    rounding: Rounding,
-}
-
-impl Precision {
-    fn of(ctx: &Ctx<'_>) -> Precision {
-        let float = ctx.numbers.float_precision.unwrap_or(0);
-        Precision {
-            currency: ctx
-                .numbers
-                .currency_precision
-                .unwrap_or(ctx.numbers.number_format_precision),
-            float: if float == 0 { 3 } else { float },
-            rounding: ctx.numbers.rounding,
-        }
-    }
-
-    fn money(self, value: f64) -> f64 {
-        rounded(value, self.currency, self.rounding)
-    }
-
-    fn qty(self, value: f64) -> f64 {
-        rounded(value, self.float, self.rounding)
-    }
-}
-
-/// Akun persediaan gudang (`get_warehouse_account`): akun gudang atau induknya, default company, atau satu-satunya
-/// akun bertipe Stock.
-pub fn warehouse_account(ctx: &mut Ctx<'_>, warehouse: &str, company: &str) -> Result<String> {
-    let mut name = warehouse.to_string();
-    for _ in 0..50 {
-        let row = row_of(ctx, "Warehouse", &name)?;
-        if !text(&row, "account").is_empty() {
-            return Ok(text(&row, "account").to_string());
-        }
-        name = text(&row, "parent_warehouse").to_string();
-        if name.is_empty() {
-            break;
-        }
-    }
-    let default = text(&row_of(ctx, "Company", company)?, "default_inventory_account").to_string();
-    if !default.is_empty() {
-        return Ok(default);
-    }
-    let stock = ctx.store.find(
-        "Account",
-        &[
-            ("account_type", Value::from("Stock")),
-            ("is_group", Value::from(0)),
-            ("company", Value::from(company)),
-        ],
-    )?;
-    match stock.as_slice() {
-        [only] => Ok(text(only, "name").to_string()),
-        _ => throw(format!(
-            "Please set Account in Warehouse {warehouse} or Default Inventory Account in Company {company}"
-        )),
-    }
-}
+use crate::common::{
+    Line, Precision, Voucher, decimal, flag, float, number, row_of, s, set, stock_gl_map, text, throw,
+};
 
 impl StockEntry {
     fn purpose(&self) -> &str {
@@ -373,74 +276,28 @@ impl StockEntry {
 
     /// GL perpetual inventory: akun persediaan lawan akun selisih, sebesar `stock_value_difference`.
     pub fn gl_map(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Posting>> {
-        let company = s(&self.company).to_string();
-        let date = self.posting_date.unwrap_or_else(|| ctx.now().date());
-        let fiscal_year = get_fiscal_year(ctx, date, Some(&company))?.0;
-        let p = Precision::of(ctx);
-        let currency = text(&row_of(ctx, "Company", &company)?, "default_currency").to_string();
-        let remarks = set(&self.remarks)
-            .unwrap_or("Accounting Entry for Stock")
-            .to_string();
         let posted = self.ledger(ctx)?;
-        let mut gl_map = Vec::new();
-        for (i, row) in self.items.iter().enumerate() {
-            for entry in posted
-                .iter()
-                .filter(|e| text(e, "voucher_detail_no") == row.base.name)
-            {
-                let account = warehouse_account(ctx, text(entry, "warehouse"), &company)?;
-                let Some(expense) = set(&row.expense_account) else {
-                    return throw(format!(
-                        "Row #{}: Expense Account not set for the Item {}. Please set an Expense Account in the Items table",
-                        i + 1,
-                        s(&row.item_code)
-                    ));
-                };
-                let account_row = row_of(ctx, "Account", expense)?;
-                if text(&account_row, "report_type") == "Profit and Loss" && set(&row.cost_center).is_none() {
-                    return throw(format!(
-                        "Stock Entry {}: Cost Center is mandatory for Item {}",
-                        self.base.name,
-                        s(&row.item_code)
-                    ));
-                }
-                let difference = p.money(float(
-                    entry.get("stock_value_difference").map_or(Decimal::ZERO, flt),
-                ));
-                for (account, against, debit) in [
-                    (account.as_str(), expense, difference),
-                    (expense, account.as_str(), -difference),
-                ] {
-                    gl_map.push(
-                        GlEntry {
-                            company: self.company.clone(),
-                            posting_date: Some(date),
-                            fiscal_year: Some(fiscal_year.clone()),
-                            voucher_type: Some("Stock Entry".into()),
-                            voucher_no: Some(self.base.name.clone()),
-                            voucher_subtype: self.purpose.clone(),
-                            account: Some(account.into()),
-                            against: Some(against.into()),
-                            cost_center: row.cost_center.clone(),
-                            project: set(&row.project)
-                                .or_else(|| set(&self.project))
-                                .map(str::to_string),
-                            remarks: Some(remarks.clone()),
-                            is_opening: Some(set(&self.is_opening).unwrap_or("No").into()),
-                            account_currency: Some(currency.clone()),
-                            debit: decimal(debit),
-                            debit_in_account_currency: decimal(debit),
-                            transaction_currency: Some(currency.clone()),
-                            transaction_exchange_rate: Decimal::ONE,
-                            debit_in_transaction_currency: decimal(debit),
-                            ..GlEntry::default()
-                        }
-                        .into(),
-                    );
-                }
-            }
-        }
-        Ok(gl_map)
+        let voucher = Voucher {
+            doctype: "Stock Entry",
+            name: &self.base.name,
+            company: s(&self.company),
+            posting_date: self.posting_date,
+            subtype: self.purpose.as_deref(),
+            remarks: set(&self.remarks),
+            is_opening: set(&self.is_opening),
+        };
+        let lines: Vec<Line<'_>> = self
+            .items
+            .iter()
+            .map(|r| Line {
+                detail: &r.base.name,
+                item_code: s(&r.item_code),
+                expense_account: set(&r.expense_account),
+                cost_center: set(&r.cost_center),
+                project: set(&r.project).or_else(|| set(&self.project)),
+            })
+            .collect();
+        stock_gl_map(ctx, &voucher, &lines, &posted)
     }
 
     fn perpetual(&self, ctx: &mut Ctx<'_>) -> Result<bool> {
@@ -449,10 +306,6 @@ impl StockEntry {
             "enable_perpetual_inventory",
         ))
     }
-}
-
-fn number(value: Decimal) -> Value {
-    frappe_core::meta::serde_json::Number::from_f64(float(value)).map_or(Value::from(0), Value::Number)
 }
 
 impl Controller for StockEntry {
