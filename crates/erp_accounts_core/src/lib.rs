@@ -57,7 +57,16 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<Shareholder>()
         .controller::<ShippingRule>()
         .controller::<SubscriptionPlan>()
-        .controller::<TaxRule>();
+        .controller::<TaxRule>()
+        .controller::<AccountingDimensionFilter>()
+        .controller::<Bank>()
+        .controller::<BisectNodes>()
+        .controller::<LedgerHealth>()
+        .controller::<LoyaltyPointEntry>()
+        .controller::<LoyaltyProgram>()
+        .controller::<ProcessPaymentReconciliationLog>()
+        .controller::<TaxWithholdingCategory>()
+        .controller::<TaxWithholdingGroup>();
     Ok(reg)
 }
 

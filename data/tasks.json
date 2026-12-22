@@ -3271,9 +3271,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "151 baris controller, 202 baris tes; child: Allowed Dimension, Applicable On Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi akun dan fieldname: masters.rs; tests/ledger.rs (memory+PG). Belum: penerapan filter saat posting GL."
  },
  {
   "id": "ACC-02-005",
@@ -3325,9 +3325,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "37 baris controller, 8 baris tes; child: Bank Transaction Mapping",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller terdaftar. Belum: hapus contact/address, uji khusus."
  },
  {
   "id": "ACC-02-007",
@@ -3523,9 +3523,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "29 baris controller, 11 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller terdaftar (tanpa logika di Python). Belum diuji khusus."
  },
  {
   "id": "ACC-03-005",
@@ -3739,9 +3739,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "77 baris controller, 207 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller terdaftar. Belum: update_ledger_health, uji khusus."
  },
  {
   "id": "ACC-03-007",
@@ -3793,9 +3793,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "70 baris controller, 72 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller terdaftar. Belum: query saldo poin, uji khusus."
  },
  {
   "id": "ACC-02-027",
@@ -3811,9 +3811,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "249 baris controller, 377 baris tes; child: Loyalty Program Collection",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi tier terendah: masters.rs; tests/ledger.rs (memory+PG). Belum: perolehan/penukaran poin."
  },
  {
   "id": "ACC-02-028",
@@ -4027,9 +4027,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "31 baris controller, 11 baris tes; child: Process Payment Reconciliation Log Allocations",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller terdaftar (tanpa logika di Python). Belum diuji khusus."
  },
  {
   "id": "ACC-02-036",
@@ -4261,9 +4261,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "255 baris controller, 4631 baris tes; child: Tax Withholding Account, Tax Withholding Rate",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi tanggal/akun/threshold: masters.rs; tests/ledger.rs (memory+PG). Belum: perhitungan pemotongan (TaxWithholdingDetails)."
  },
  {
   "id": "ACC-02-048",
@@ -4279,9 +4279,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "20 baris controller, 13 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller terdaftar (tanpa logika di Python). Belum diuji CRUD khusus."
  },
  {
   "id": "ACC-04-001",

@@ -59,11 +59,14 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ACC-01-006 | selesai | 2026-12-22 | Model 1 DocType (1 child table) untuk `erp_regional` | Struct dibangkitkan di crates/erp_regional/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | ACC-02-001 | dikerjakan | 2026-12-22 | Master (pohon): Account | Autoname, pohon, validasi induk/akar/grup/ledger/mata uang/nomor/beku, penurunan report/root type: controllers.rs, tests/ledger.rs (memory+PG). Belum: sinkron ke company anak, rename bernomor, set_merge_status, get_balance. |
 | ACC-02-002 | dikerjakan | 2026-12-22 | Master: Account Category | Controller Account Category dan pembuatan otomatis dari bagan. Belum: pembaruan formula Financial Report Row saat rename. |
+| ACC-02-004 | dikerjakan | 2026-12-22 | Master: Accounting Dimension Filter | Validasi akun dan fieldname: masters.rs; tests/ledger.rs (memory+PG). Belum: penerapan filter saat posting GL. |
 | ACC-02-005 | dikerjakan | 2026-12-22 | Master: Accounting Period | Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). |
+| ACC-02-006 | dikerjakan | 2026-12-22 | Master: Bank | Controller terdaftar. Belum: hapus contact/address, uji khusus. |
 | ACC-02-007 | dikerjakan | 2026-12-22 | Master: Bank Account | Autoname, validasi akun company, default tunggal, hapus saldo: masters.rs, tests/ledger.rs (memory+PG). Belum: hapus contact/address, helper party bank account. |
 | ACC-02-008 | selesai | 2026-12-22 | Master: Bank Account Balance | Validasi rekening company dan tanggal unik: masters.rs, tests/ledger.rs (memory+PG). Catatan: index unik DB belum dibuat (on_doctype_update). |
 | ACC-02-009 | selesai | 2026-12-22 | Master: Bank Account Subtype | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-010 | selesai | 2026-12-22 | Master: Bank Account Type | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-014 | dikerjakan | 2026-12-22 | Master: Bisect Nodes | Controller terdaftar (tanpa logika di Python). Belum diuji khusus. |
 | ACC-02-016 | dikerjakan | 2026-12-22 | Master (pohon): Cost Center | Autoname, pohon, validasi: controllers.rs, tests/ledger.rs (memory+PG). Belum: konversi grup/ledger whitelisted, rename bernomor, alokasi. |
 | ACC-02-017 | selesai | 2026-12-22 | Master: Coupon Code | Autoname/kode kupon dan validasi: masters.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-018 | dikerjakan | 2026-12-22 | Master: Dunning Type | Autoname dan validasi: masters.rs, tests/ledger.rs (memory+PG). Belum: validasi template Jinja pada isi surat. |
@@ -71,11 +74,15 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ACC-02-021 | dikerjakan | 2026-12-22 | Master: Fiscal Year | Validasi tanggal/overlap dan get_fiscal_year: controllers.rs, tests/ledger.rs (memory+PG). Belum: auto_create_fiscal_year (scheduler). |
 | ACC-02-022 | selesai | 2026-12-22 | Master: Item Tax Template | Autoname dan validasi akun pajak: masters.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-023 | selesai | 2026-12-22 | Master: Journal Entry Template | Validasi party dan company akun: masters.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-024 | dikerjakan | 2026-12-22 | Master: Ledger Health | Controller terdaftar. Belum: update_ledger_health, uji khusus. |
+| ACC-02-026 | dikerjakan | 2026-12-22 | Master: Loyalty Point Entry | Controller terdaftar. Belum: query saldo poin, uji khusus. |
+| ACC-02-027 | dikerjakan | 2026-12-22 | Master: Loyalty Program | Validasi tier terendah: masters.rs; tests/ledger.rs (memory+PG). Belum: perolehan/penukaran poin. |
 | ACC-02-028 | selesai | 2026-12-22 | Master: Mode of Payment | Validasi akun/company ganda/POS: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-029 | selesai | 2026-12-22 | Master: Monthly Distribution | Total persentase 100%: controllers.rs, tests/ledger.rs (memory+PG). Helper distribusi per periode dipakai modul Budget, ikut saat itu. |
 | ACC-02-031 | selesai | 2026-12-22 | Master: Party Link | Validasi Party Link: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-032 | selesai | 2026-12-22 | Master: Payment Term | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-033 | selesai | 2026-12-22 | Master: Payment Terms Template | Porsi 100% dan term ganda: controllers.rs, tests/ledger.rs (memory+PG). |
+| ACC-02-035 | dikerjakan | 2026-12-22 | Master: Process Payment Reconciliation Log | Controller terdaftar (tanpa logika di Python). Belum diuji khusus. |
 | ACC-02-038 | selesai | 2026-12-22 | Master: Purchase Taxes and Charges Template | Autoname, default tunggal, tax category unik, validasi baris pajak/inclusive: masters.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-039 | selesai | 2026-12-22 | Master: Sales Taxes and Charges Template | Autoname, default tunggal, tax category unik, validasi baris pajak/inclusive: masters.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-040 | selesai | 2026-12-22 | Master: Share Type | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
@@ -84,6 +91,8 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ACC-02-044 | dikerjakan | 2026-12-22 | Master: Subscription Plan | Validasi interval: masters.rs, tests/ledger.rs (memory+PG). Belum: get_plan_rate (butuh Price List). |
 | ACC-02-045 | selesai | 2026-12-22 | Master: Tax Category | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-046 | dikerjakan | 2026-12-22 | Master: Tax Rule | Validasi (termasuk konflik rentang tanggal): masters.rs, tests/ledger.rs (memory+PG). Belum: get_tax_template/get_party_details. |
+| ACC-02-047 | dikerjakan | 2026-12-22 | Master: Tax Withholding Category | Validasi tanggal/akun/threshold: masters.rs; tests/ledger.rs (memory+PG). Belum: perhitungan pemotongan (TaxWithholdingDetails). |
+| ACC-02-048 | dikerjakan | 2026-12-22 | Master: Tax Withholding Group | Controller terdaftar (tanpa logika di Python). Belum diuji CRUD khusus. |
 | ACC-03-001 | dikerjakan | 2026-12-22 | Settings: Accounts Settings | Validasi Accounts Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: property setter penyembunyi form, jadwal auto reconcile. |
 | ACC-04-004 | dikerjakan | 2026-12-22 | Port `accounts/doctype/purchase_invoice/services/gl_composer.py` | GL utang, pajak, beban, pembulatan di erp_accounts::purchase_invoice. Belum: stok, aset, valuation tax, internal transfer. |
 | ACC-04-006 | dikerjakan | 2026-12-22 | Port `accounts/doctype/sales_invoice/services/gl_composer.py` | GL piutang, pajak, item, pembulatan di erp_accounts::sales_invoice. Belum: aset, internal transfer, diskon akuntansi, POS, loyalty, write off, SDBNB. |

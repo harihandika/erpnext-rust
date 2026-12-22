@@ -3,11 +3,11 @@
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::{
-    Account, AccountingPeriod, AccountsSettings, BankAccount, BankAccountBalance, BankAccountSubtype,
-    BankAccountType, CostCenter, CouponCode, DunningType, FinanceBook, FiscalYear, GlEntry, ItemTaxTemplate,
-    JournalEntryTemplate, ModeOfPayment, MonthlyDistribution, PartyLink, PaymentTerm, PaymentTermsTemplate,
-    SalesTaxesAndChargesTemplate, ShareType, Shareholder, ShippingRule, SubscriptionPlan, TaxCategory,
-    TaxRule,
+    Account, AccountingDimensionFilter, AccountingPeriod, AccountsSettings, BankAccount, BankAccountBalance,
+    BankAccountSubtype, BankAccountType, CostCenter, CouponCode, DunningType, FinanceBook, FiscalYear,
+    GlEntry, ItemTaxTemplate, JournalEntryTemplate, LoyaltyProgram, ModeOfPayment, MonthlyDistribution,
+    PartyLink, PaymentTerm, PaymentTermsTemplate, SalesTaxesAndChargesTemplate, ShareType, Shareholder,
+    ShippingRule, SubscriptionPlan, TaxCategory, TaxRule, TaxWithholdingCategory,
 };
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
@@ -548,5 +548,67 @@ fn accounts_settings_validation() -> Result<()> {
             .as_deref(),
         Some("1")
     );
+    Ok(())
+}
+
+#[test]
+fn withholding_loyalty_and_dimension_filter() -> Result<()> {
+    setup!(ctx);
+    ctx.flags.ignore_links = true;
+    let category = |name: &str, rates: Value, accounts: Value| {
+        json!({"name": name, "category_name": name, "tax_deduction_basis": "Net Total", "rates": rates,
+            "accounts": accounts})
+    };
+    let rate = |from: &str, to: &str, single: i64, cumulative: i64| {
+        json!({"from_date": from, "to_date": to, "tax_withholding_rate": 2, "single_threshold": single,
+            "cumulative_threshold": cumulative})
+    };
+    let account = json!([{"company": "_C", "account": "Kas - C"}]);
+    for (rates, accounts, expected) in [
+        (
+            json!([
+                rate("2026-01-01", "2026-06-30", 0, 0),
+                rate("2026-06-01", "2026-12-31", 0, 0)
+            ]),
+            account.clone(),
+            "Row #2: Dates overlapping with other row in group Default",
+        ),
+        (
+            json!([rate("2026-01-01", "2026-12-31", 100, 50)]),
+            account.clone(),
+            "Row #1: Cumulative threshold cannot be less than Single Transaction threshold",
+        ),
+        (
+            json!([rate("2026-01-01", "2026-12-31", 0, 0)]),
+            json!([{"company": "_C", "account": "Kas - C"}, {"company": "_C", "account": "Piutang - C"}]),
+            "Company _C added multiple times",
+        ),
+    ] {
+        let bad = insert::<TaxWithholdingCategory>(&mut ctx, category("PPh", rates, accounts));
+        assert_eq!(message(bad), expected);
+    }
+    insert::<TaxWithholdingCategory>(
+        &mut ctx,
+        category("PPh 23", json!([rate("2026-01-01", "2026-12-31", 0, 0)]), account),
+    )?;
+
+    let program = |name: &str, lowest: i64| {
+        json!({"loyalty_program_name": name, "from_date": "2026-01-01",
+            "collection_rules": [{"tier_name": "A", "min_spent": lowest, "collection_factor": 1}]})
+    };
+    let bad = insert::<LoyaltyProgram>(&mut ctx, program("P", 10));
+    assert!(message(bad).starts_with("The lowest tier must have"));
+    insert::<LoyaltyProgram>(&mut ctx, program("Q", 0))?;
+
+    let filter = |account: &str| {
+        json!({"accounting_dimension": "Cost Center", "company": "_C", "apply_restriction_on_values": 0,
+            "accounts": [{"applicable_on_account": account}]})
+    };
+    let group = insert::<AccountingDimensionFilter>(&mut ctx, filter("Aset - C"));
+    assert!(message(group).contains("is a group account"));
+    let first: AccountingDimensionFilter = insert(&mut ctx, filter("Kas - C"))?;
+    assert_eq!(first.fieldname.as_deref(), Some("cost_center"));
+    let again = insert::<AccountingDimensionFilter>(&mut ctx, filter("Kas - C"));
+    assert!(message(again).contains("already applied"));
     Ok(())
 }

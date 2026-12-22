@@ -806,3 +806,138 @@ impl Controller for Shareholder {
 }
 
 impl Controller for AccountCategory {}
+
+impl Controller for Bank {}
+impl Controller for BisectNodes {}
+impl Controller for LedgerHealth {}
+impl Controller for LoyaltyPointEntry {}
+impl Controller for ProcessPaymentReconciliationLog {}
+impl Controller for TaxWithholdingGroup {}
+
+impl Controller for TaxWithholdingCategory {
+    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        // validate_dates: tidak boleh tumpang tindih dalam satu group
+        let mut ranges = Vec::new();
+        for (i, rate) in self.rates.iter().enumerate() {
+            let (Some(from), Some(to)) = (rate.from_date, rate.to_date) else {
+                continue; // field wajib dicek pipeline
+            };
+            if from >= to {
+                return throw(format!("Row #{}: From Date cannot be before To Date", i + 1));
+            }
+            ranges.push((s(&rate.tax_withholding_group), from, to, i + 1));
+        }
+        ranges.sort_unstable();
+        for pair in ranges.windows(2) {
+            let ((group, _, end, _), (next, start, _, idx)) = (pair[0], pair[1]);
+            if group == next && start < end {
+                let name = if group.is_empty() { "Default" } else { group };
+                return throw(format!(
+                    "Row #{idx}: Dates overlapping with other row in group {name}"
+                ));
+            }
+        }
+        // validate_companies_and_accounts
+        let (mut companies, mut accounts): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
+        for (i, row) in self.accounts.iter().enumerate() {
+            let (company, account) = (s(&row.company), s(&row.account));
+            if companies.contains(&company) {
+                return throw(format!("Company {company} added multiple times"));
+            }
+            companies.push(company);
+            if accounts.contains(&account) {
+                return throw(format!("Account {account} added multiple times"));
+            }
+            validate_account_head(ctx, i + 1, account, company, "")?;
+            accounts.push(account);
+        }
+        // validate_thresholds
+        for (i, rate) in self.rates.iter().enumerate() {
+            let (cumulative, single) = (rate.cumulative_threshold, rate.single_threshold);
+            if !cumulative.is_zero() && !single.is_zero() && cumulative < single {
+                return throw(format!(
+                    "Row #{}: Cumulative threshold cannot be less than Single Transaction threshold",
+                    i + 1
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Controller for LoyaltyProgram {
+    fn validate(&mut self, _ctx: &mut Ctx<'_>) -> Result<()> {
+        let lowest = self.collection_rules.iter().map(|r| r.min_spent).min();
+        if lowest.is_some_and(|m| !m.is_zero()) {
+            return throw(
+                "The lowest tier must have a minimum spent amount of 0. Customers need to be part of a tier as soon as they are enrolled in the program.",
+            );
+        }
+        Ok(())
+    }
+}
+
+impl Controller for AccountingDimensionFilter {
+    fn before_save(&mut self, _ctx: &mut Ctx<'_>) -> Result<()> {
+        if !self.apply_restriction_on_values {
+            self.allow_or_restrict = Some("Restrict".into());
+            self.dimensions.clear();
+        }
+        Ok(())
+    }
+
+    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let dimension = s(&self.accounting_dimension).to_string();
+        let own = if ctx.registry.has("Accounting Dimension") {
+            let filters = [("document_type", Value::from(dimension.as_str()))];
+            ctx.store
+                .find("Accounting Dimension", &filters)?
+                .first()
+                .map(|r| text(r, "fieldname").to_string())
+                .filter(|f| !f.is_empty())
+        } else {
+            None
+        };
+        // dimensi bawaan (mis. Cost Center): `frappe.scrub`
+        self.fieldname = Some(own.unwrap_or_else(|| dimension.replace([' ', '-'], "_").to_lowercase()));
+        for (i, row) in self.accounts.iter().enumerate() {
+            let account = s(&row.applicable_on_account);
+            if !account.is_empty() && flag(&account_row(ctx, account)?, "is_group") {
+                return throw(format!(
+                    "Row {}: {account} is a group account. Select a ledger account.",
+                    i + 1
+                ));
+            }
+        }
+        if self.disabled {
+            return Ok(());
+        }
+        let filters = [
+            ("accounting_dimension", Value::from(dimension.as_str())),
+            ("disabled", Value::from(0)),
+        ];
+        let mut taken: Vec<String> = Vec::new();
+        for other in ctx.store.find(Self::DOCTYPE, &filters)? {
+            let name = text(&other, "name");
+            if name == self.base.name {
+                continue;
+            }
+            for row in ctx
+                .store
+                .find(ApplicableOnAccount::DOCTYPE, &[("parent", Value::from(name))])?
+            {
+                taken.push(text(&row, "applicable_on_account").to_string());
+            }
+        }
+        for (i, row) in self.accounts.iter().enumerate() {
+            let account = s(&row.applicable_on_account);
+            if taken.iter().any(|a| a == account) {
+                return throw(format!(
+                    "Row {}: {account} account already applied for Accounting Dimension {dimension}",
+                    i + 1
+                ));
+            }
+        }
+        Ok(())
+    }
+}

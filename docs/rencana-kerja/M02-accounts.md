@@ -45,9 +45,9 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-02-001 | dikerjakan | Master (pohon): Account | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, FRM-03-005 | Autoname, pohon, validasi induk/akar/grup/ledger/mata uang/nomor/beku, penurunan report/root type: controllers.rs, tests/ledger.rs (memory+PG). Belum: sinkro... |
 | ACC-02-002 | dikerjakan | Master: Account Category | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller Account Category dan pembuatan otomatis dari bagan. Belum: pembaruan formula Financial Report Row saat rename. |
 | ACC-02-003 | - | Master: Accounting Dimension | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 486 baris controller, 257 baris tes; child: Accounting Dimension Detail |
-| ACC-02-004 | - | Master: Accounting Dimension Filter | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 151 baris controller, 202 baris tes; child: Allowed Dimension, Applicable On Account |
+| ACC-02-004 | dikerjakan | Master: Accounting Dimension Filter | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi akun dan fieldname: masters.rs; tests/ledger.rs (memory+PG). Belum: penerapan filter saat posting GL. |
 | ACC-02-005 | dikerjakan | Master: Accounting Period | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). |
-| ACC-02-006 | - | Master: Bank | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 37 baris controller, 8 baris tes; child: Bank Transaction Mapping |
+| ACC-02-006 | dikerjakan | Master: Bank | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller terdaftar. Belum: hapus contact/address, uji khusus. |
 | ACC-02-007 | dikerjakan | Master: Bank Account | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname, validasi akun company, default tunggal, hapus saldo: masters.rs, tests/ledger.rs (memory+PG). Belum: hapus contact/address, helper party bank account. |
 | ACC-02-008 | selesai | Master: Bank Account Balance | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi rekening company dan tanggal unik: masters.rs, tests/ledger.rs (memory+PG). Catatan: index unik DB belum dibuat (on_doctype_update). |
 | ACC-02-009 | selesai | Master: Bank Account Subtype | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
@@ -55,7 +55,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-02-011 | - | Master: Bank Statement Import | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 466 baris controller, 412 baris tes |
 | ACC-02-012 | - | Master: Bank Statement Import Log | XL | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 1413 baris controller, 949 baris tes; child: Bank Statement Import Log Column Map |
 | ACC-02-013 | - | Master: Bank Transaction Rule | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 324 baris controller, 312 baris tes; child: Bank Transaction Rule Accounts, Bank Transaction Rule Description Conditions |
-| ACC-02-014 | - | Master: Bisect Nodes | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 29 baris controller, 11 baris tes |
+| ACC-02-014 | dikerjakan | Master: Bisect Nodes | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller terdaftar (tanpa logika di Python). Belum diuji khusus. |
 | ACC-02-015 | - | Master: Cheque Print Template | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 282 baris controller, 191 baris tes |
 | ACC-02-016 | dikerjakan | Master (pohon): Cost Center | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, FRM-03-005 | Autoname, pohon, validasi: controllers.rs, tests/ledger.rs (memory+PG). Belum: konversi grup/ledger whitelisted, rename bernomor, alokasi. |
 | ACC-02-017 | selesai | Master: Coupon Code | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname/kode kupon dan validasi: masters.rs, tests/ledger.rs (memory+PG). |
@@ -65,10 +65,10 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-02-021 | dikerjakan | Master: Fiscal Year | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi tanggal/overlap dan get_fiscal_year: controllers.rs, tests/ledger.rs (memory+PG). Belum: auto_create_fiscal_year (scheduler). |
 | ACC-02-022 | selesai | Master: Item Tax Template | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname dan validasi akun pajak: masters.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-023 | selesai | Master: Journal Entry Template | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi party dan company akun: masters.rs, tests/ledger.rs (memory+PG). |
-| ACC-02-024 | - | Master: Ledger Health | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 77 baris controller, 207 baris tes |
+| ACC-02-024 | dikerjakan | Master: Ledger Health | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller terdaftar. Belum: update_ledger_health, uji khusus. |
 | ACC-02-025 | - | Master: Ledger Merge | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 105 baris controller, 115 baris tes; child: Ledger Merge Accounts |
-| ACC-02-026 | - | Master: Loyalty Point Entry | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 70 baris controller, 72 baris tes |
-| ACC-02-027 | - | Master: Loyalty Program | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 249 baris controller, 377 baris tes; child: Loyalty Program Collection |
+| ACC-02-026 | dikerjakan | Master: Loyalty Point Entry | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller terdaftar. Belum: query saldo poin, uji khusus. |
+| ACC-02-027 | dikerjakan | Master: Loyalty Program | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi tier terendah: masters.rs; tests/ledger.rs (memory+PG). Belum: perolehan/penukaran poin. |
 | ACC-02-028 | selesai | Master: Mode of Payment | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi akun/company ganda/POS: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-029 | selesai | Master: Monthly Distribution | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Total persentase 100%: controllers.rs, tests/ledger.rs (memory+PG). Helper distribusi per periode dipakai modul Budget, ikut saat itu. |
 | ACC-02-030 | - | Master: POS Profile | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 358 baris controller, 201 baris tes; child: POS Customer Group, POS Item Group, POS Payment Method, POS Profile User |
@@ -76,7 +76,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-02-032 | selesai | Master: Payment Term | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-033 | selesai | Master: Payment Terms Template | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Porsi 100% dan term ganda: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-034 | - | Master: Pricing Rule | XL | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 1031 baris controller, 2775 baris tes; child: Pricing Rule Brand, Pricing Rule Item Code, Pricing Rule Item Group |
-| ACC-02-035 | - | Master: Process Payment Reconciliation Log | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 31 baris controller, 11 baris tes; child: Process Payment Reconciliation Log Allocations |
+| ACC-02-035 | dikerjakan | Master: Process Payment Reconciliation Log | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller terdaftar (tanpa logika di Python). Belum diuji khusus. |
 | ACC-02-036 | - | Master: Process Statement Of Accounts | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 618 baris controller, 378 baris tes; child: PSOA Cost Center, PSOA Project, Process Statement Of Accounts CC, Process Statement Of Accounts Customer |
 | ACC-02-037 | - | Master: Promotional Scheme | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 516 baris controller, 414 baris tes; child: Campaign Item, Customer Group Item, Customer Item, Pricing Rule Brand, Pricing Rule Item Code, Pricing Rule Item ... |
 | ACC-02-038 | selesai | Master: Purchase Taxes and Charges Template | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname, default tunggal, tax category unik, validasi baris pajak/inclusive: masters.rs, tests/ledger.rs (memory+PG). |
@@ -88,8 +88,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-02-044 | dikerjakan | Master: Subscription Plan | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi interval: masters.rs, tests/ledger.rs (memory+PG). Belum: get_plan_rate (butuh Price List). |
 | ACC-02-045 | selesai | Master: Tax Category | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-046 | dikerjakan | Master: Tax Rule | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi (termasuk konflik rentang tanggal): masters.rs, tests/ledger.rs (memory+PG). Belum: get_tax_template/get_party_details. |
-| ACC-02-047 | - | Master: Tax Withholding Category | XL | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 255 baris controller, 4631 baris tes; child: Tax Withholding Account, Tax Withholding Rate |
-| ACC-02-048 | - | Master: Tax Withholding Group | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 20 baris controller, 13 baris tes |
+| ACC-02-047 | dikerjakan | Master: Tax Withholding Category | XL | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi tanggal/akun/threshold: masters.rs; tests/ledger.rs (memory+PG). Belum: perhitungan pemotongan (TaxWithholdingDetails). |
+| ACC-02-048 | dikerjakan | Master: Tax Withholding Group | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller terdaftar (tanpa logika di Python). Belum diuji CRUD khusus. |
 
 ## ACC-03 Settings
 
