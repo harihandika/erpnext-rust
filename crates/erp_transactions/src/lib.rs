@@ -3,6 +3,7 @@
 //!
 //! Lapisan dependensi: 6. Sudah diport: [`taxes_and_totals`] (TRX-04-007).
 
+pub mod status_updater;
 pub mod taxes_and_totals;
 
 // Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.

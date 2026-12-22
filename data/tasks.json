@@ -1003,9 +1003,9 @@
   "bergantung_pada": "FRM-04-002, FRM-02-005",
   "catatan": "1075 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_transactions::status_updater: status_map 14 DocType (cocok 2100 kasus terhadap kondisi Python asli), get_status/set_status, update_qty (dua sumber, cancel), persen induk (baris closed), status turunan, cek kelebihan dengan allowance. Belum: validate_qty (tanda qty/rate negatif, role bypass, get_allowance_for dari Item/Settings), validate_closed_source_items, billing dokumen bernilai nol."
  },
  {
   "id": "TRX-04-011",
