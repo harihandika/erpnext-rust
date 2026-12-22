@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 20 tugas, 76 dari 217 poin  
+**Selesai:** 21 tugas, 79 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -102,7 +102,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 | FRM-09-002 | - | Assignment (ToDo), Tag, Auto Repeat (dokumen berulang) | M | 0 | `frappe_core` | FRM-04-002, FRM-07-002 | - |
 | FRM-09-003 | - | File attachment dan penyimpanan file | M | 0 | `frappe_core` | FRM-06-001 | - |
 | FRM-09-004 | - | Data Import/Export (CSV/Excel) generik per DocType | L | 0 | `frappe_core` | FRM-04-002 | - |
-| FRM-09-005 | - | Rename dokumen dan pembaruan semua Link yang merujuk | M | 0 | `frappe_core` | FRM-04-002 | - |
+| FRM-09-005 | selesai | Rename dokumen dan pembaruan semua Link yang merujuk | M | 0 | `frappe_core` | FRM-04-002 | frappe_core::rename::rename (rename dan merge): cek seperti validate_rename, hook before_rename/after_rename, pembaruan Link (Single dan baris anak), Dynamic... |
 | FRM-09-006 | - | Terjemahan dan format angka/tanggal/mata uang per pengguna | M | 0 | `frappe_core` | - | - |
 
 ## FRM-10 DocType bawaan Frappe

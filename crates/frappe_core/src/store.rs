@@ -41,6 +41,18 @@ pub trait Store: Send {
     fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
         Ok(query::run_in_memory(self.find(doctype, &[])?, query))
     }
+    /// Ganti `name` satu baris (`update ... set name`). Bawaan: hapus lalu sisipkan.
+    fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
+        let mut row = self
+            .find(doctype, &[("name", Value::from(old))])?
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::not_found(doctype, old))?;
+        row.insert("name".into(), Value::from(new));
+        self.insert(doctype, row)?;
+        self.delete(doctype, &[("name", Value::from(old))])?;
+        Ok(())
+    }
     /// `frappe.db.updatedb`: samakan tabel dengan metadata DocType. Bawaan: tidak perlu (store tanpa skema).
     fn sync_doctype(&mut self, _dt: &frappe_meta::DocType) -> Result<()> {
         Ok(())
@@ -95,6 +107,9 @@ impl<S: Store + ?Sized> Store for Box<S> {
     }
     fn sync_doctype(&mut self, dt: &frappe_meta::DocType) -> Result<()> {
         (**self).sync_doctype(dt)
+    }
+    fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
+        (**self).rename(doctype, old, new)
     }
     fn update(&mut self, doctype: &str, row: Row) -> Result<()> {
         (**self).update(doctype, row)

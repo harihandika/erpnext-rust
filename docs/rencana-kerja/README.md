@@ -37,13 +37,13 @@ Fase (0-5)
 
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
-| 0 | `erp_quality`, `frappe_core` | 68 | 29 | 243 | 85 |
+| 0 | `erp_quality`, `frappe_core` | 68 | 30 | 243 | 88 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 0 | 873 | 0 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **29** | **4654** | **85** |
+| **Total** | | **1517** | **30** | **4654** | **88** |
 
 ## Progres
 
@@ -78,6 +78,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-06-002 | dikerjakan | 2026-12-22 | /api/method/<path>: registri fungsi whitelist dengan tipe argumen | frappe_core::method: Registry::whitelist(path, Method::new(f)) dengan allow_guest, xss_safe, allow_website_user, methods (GET menambah QUERY); execute seperti execute_cmd/is_whitelisted (Method not found, AppDisabledError, Guest, enforce_website_user_check, Not permitted, sanitasi argumen Guest, buang flags/ignore_permissions/cmd). Argumen bertipe struct Deserialize dengan konversi longgar ala pydantic (FrappeTypeError dengan pesan Python). frappe_http: /api/method dan /api/v1/method, make_form_dict, {"message": ...}, transaksi GET dibatalkan dan POST/PUT/DELETE disimpan (Ctx::commit = frappe.flags.commit). Dipakai erp_quality: get_children dan add_node Quality Procedure. CI GitHub (5e3fdd2): 115 tes lulus di memori dan PostgreSQL. Belum: override_whitelisted_methods, Server Script API, run_doc_method, rate limit, multipart. |
 | FRM-07-002 | dikerjakan | 2026-12-22 | Scheduler cron (all, hourly, daily, weekly, monthly, versi _long, cron kustom) | frappe_core::scheduler: Registry::scheduler_event, sync_jobs (tanpa hapus baris Python), next_execution sama dengan Frappe (CRON_MAP, offset Maintenance sha1(site)%60, fallback creation), parser cron ala croniter, run_pending + Scheduled Job Log (Start/Complete/Failed, rollback job gagal), sleep_duration, Forwarder/BenchForwarder untuk job Python (ADR-003 opsi 1). tick: is_scheduler_inactive (maintenance_mode, pause_scheduler, disable_scheduler, System Settings.enable_scheduler), is_dormant dan schedule_jobs_based_on_activity (Frappe Cloud), job app di disabled_apps dilewati; SchedulerSettings::load dari site config. CI GitHub (f8cabc6): fmt, clippy --all-features, 93 tes lulus di memori dan PostgreSQL 18. Proses loop: scheduler::run_loop (sync_jobs, scheduler_tick_interval, setting site per tick) lewat erpnext-server --scheduler. BenchForwarder + SchedulerSettings diuji di bench CI (bench.yml): job Python diteruskan, dijalankan worker, log Complete. |
 | FRM-09-001 | dikerjakan | 2026-12-22 | Version (riwayat perubahan field), Comment, Activity log | Version log (frappe_core::version): get_diff field, baris tambah/hapus/ubah, amend; dicatat saat track_changes dan Version terdaftar. Belum: get_formatted/judul Link pada nilai, Comment, Activity Log. |
+| FRM-09-005 | selesai | 2026-12-22 | Rename dokumen dan pembaruan semua Link yang merujuk | frappe_core::rename::rename (rename dan merge): cek seperti validate_rename, hook before_rename/after_rename, pembaruan Link (Single dan baris anak), Dynamic Link, field autoname, parent baris anak, Version; Store::rename (SQL update di PostgreSQL). Belum: rename DocType, File, ToDo, user settings, __Auth. Tes rename. |
 | FRM-10-001 | selesai | 2026-12-22 | DocType bawaan: Currency, Country, Language, Gender, Salutation | frappe_core::doctypes (codegen dari JSON frappe/frappe) + builtin::register: Currency, Country (kode ISO alpha-2), Language (regex, default pengguna), Gender, Salutation. Belum: impor data negara/mata uang/bahasa bawaan. Tes builtin. |
 | FRM-10-002 | selesai | 2026-12-22 | DocType bawaan: Address, Contact, Dynamic Link (relasi ke Customer/Supplier/Lead) | Address (autoname, link dari kontak pemilik, alamat utama/pengiriman tunggal), Contact (nama lengkap, email/telepon utama, tautan User, kontak utama tunggal), Dynamic Link (link_title, dedup). Belum: template alamat Jinja, API get_default_address/address_query. |
 | FRM-10-003 | selesai | 2026-12-22 | DocType bawaan: UTM Campaign/Source/Medium, Module Def, Error Log, Event | UTM Campaign/Source/Medium, Module Def, Error Log, Event (validate). Belum: komunikasi/pengulangan/sinkron Google Event, validate_placement Module Def. |

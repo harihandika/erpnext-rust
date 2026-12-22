@@ -44,6 +44,22 @@ macro_rules! hooks {
                 &[]
             }
 
+            /// Sebelum rename ([`crate::rename`]); `Some(nama)` mengganti nama baru.
+            fn before_rename(
+                &mut self,
+                _ctx: &mut Ctx<'_>,
+                _old: &str,
+                _new: &str,
+                _merge: bool,
+            ) -> Result<Option<String>> {
+                Ok(None)
+            }
+
+            /// Setelah semua rujukan dipindah ke nama baru.
+            fn after_rename(&mut self, _ctx: &mut Ctx<'_>, _old: &str, _new: &str, _merge: bool) -> Result<()> {
+                Ok(())
+            }
+
         $(
             $(#[$doc])*
             fn $name(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {

@@ -601,6 +601,9 @@ impl Drop for PooledStore {
 }
 
 impl Store for PooledStore {
+    fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
+        self.conn()?.rename(doctype, old, new)
+    }
     fn sync_doctype(&mut self, dt: &frappe_meta::DocType) -> Result<()> {
         self.conn()?.sync_doctype(dt)
     }
@@ -668,6 +671,22 @@ impl Drop for PgStore {
 }
 
 impl Store for PgStore {
+    fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
+        let sql = format!(
+            "update {} set \"name\" = $1::text where \"name\" = $2::text",
+            table(doctype)
+        );
+        match self.client.execute(&sql, &[&new, &old]) {
+            Ok(0) => Err(Error::not_found(doctype, old)),
+            Ok(_) => Ok(()),
+            Err(e) if e.code() == Some(&SqlState::UNIQUE_VIOLATION) => Err(Error::Duplicate {
+                doctype: doctype.into(),
+                name: new.into(),
+            }),
+            Err(e) => Err(db(e)),
+        }
+    }
+
     fn sync_doctype(&mut self, dt: &frappe_meta::DocType) -> Result<()> {
         self.sync_table(dt).map(drop)
     }

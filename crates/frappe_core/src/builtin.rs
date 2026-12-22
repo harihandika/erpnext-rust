@@ -85,6 +85,21 @@ fn valid_language(name: &str) -> bool {
 }
 
 impl Controller for Language {
+    fn before_rename(
+        &mut self,
+        _ctx: &mut Ctx<'_>,
+        _old: &str,
+        new: &str,
+        _merge: bool,
+    ) -> Result<Option<String>> {
+        if !valid_language(new) {
+            return Err(Error::validation(
+                "Name must begin and end with a letter and can only contain letters, hyphen or underscore.",
+            ));
+        }
+        Ok(None)
+    }
+
     fn validate(&mut self, _ctx: &mut Ctx<'_>) -> Result<()> {
         if !valid_language(self.language_code.as_deref().unwrap_or("")) {
             return Err(Error::validation(

@@ -679,9 +679,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::rename::rename (rename dan merge): cek seperti validate_rename, hook before_rename/after_rename, pembaruan Link (Single dan baris anak), Dynamic Link, field autoname, parent baris anak, Version; Store::rename (SQL update di PostgreSQL). Belum: rename DocType, File, ToDo, user settings, __Auth. Tes rename."
  },
  {
   "id": "FRM-09-006",
