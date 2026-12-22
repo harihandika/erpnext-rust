@@ -38,12 +38,12 @@ Fase (0-5)
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
 | 0 | `erp_quality`, `frappe_core` | 68 | 37 | 243 | 124 |
-| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 41 | 873 | 71 |
+| 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 43 | 873 | 77 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 6 | 424 | 8 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 7 | 1889 | 47 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 4 | 972 | 17 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 11 | 253 | 13 |
-| **Total** | | **1517** | **106** | **4654** | **280** |
+| **Total** | | **1517** | **108** | **4654** | **286** |
 
 ## Progres
 
@@ -58,6 +58,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ACC-01-005 | selesai | 2026-12-22 | Model 3 DocType (3 child table) untuk `erp_stock` | Struct dibangkitkan di crates/erp_stock/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | ACC-01-006 | selesai | 2026-12-22 | Model 1 DocType (1 child table) untuk `erp_regional` | Struct dibangkitkan di crates/erp_regional/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | ACC-02-001 | dikerjakan | 2026-12-22 | Master (pohon): Account | Autoname, pohon, validasi induk/akar/grup/ledger/mata uang/nomor/beku, penurunan report/root type: controllers.rs, tests/ledger.rs (memory+PG). Belum: sinkron ke company anak, rename bernomor, set_merge_status, get_balance. |
+| ACC-02-002 | dikerjakan | 2026-12-22 | Master: Account Category | Controller Account Category dan pembuatan otomatis dari bagan. Belum: pembaruan formula Financial Report Row saat rename. |
 | ACC-02-005 | dikerjakan | 2026-12-22 | Master: Accounting Period | Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). |
 | ACC-02-007 | dikerjakan | 2026-12-22 | Master: Bank Account | Autoname, validasi akun company, default tunggal, hapus saldo: masters.rs, tests/ledger.rs (memory+PG). Belum: hapus contact/address, helper party bank account. |
 | ACC-02-008 | selesai | 2026-12-22 | Master: Bank Account Balance | Validasi rekening company dan tanggal unik: masters.rs, tests/ledger.rs (memory+PG). Catatan: index unik DB belum dibuat (on_doctype_update). |
@@ -84,6 +85,9 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ACC-02-045 | selesai | 2026-12-22 | Master: Tax Category | Tanpa logika di Python; CRUD diuji: controllers.rs, tests/ledger.rs (memory+PG). |
 | ACC-02-046 | dikerjakan | 2026-12-22 | Master: Tax Rule | Validasi (termasuk konflik rentang tanggal): masters.rs, tests/ledger.rs (memory+PG). Belum: get_tax_template/get_party_details. |
 | ACC-04-008 | dikerjakan | 2026-12-22 | Port `accounts/general_ledger.py` | general_ledger.rs: proses peta GL, gabung, balik negatif, round off, cek akun nonaktif/periode/beku/PCV, pembalikan, Payment Ledger, controller GL Entry/PLE; tests/ledger.rs (memory+PG). Belum: anggaran, alokasi cost center, entri penyeimbang/filter dimensi, immutable ledger, partial cancel, advance ledger, outstanding diuji bersama Sales/Purchase Invoice. |
+| ACC-04-016 | selesai | 2026-12-22 | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts_with_account_number.py` | Data bagan standar bernomor di erp_accounts_core/charts. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG). |
+| ACC-04-019 | dikerjakan | 2026-12-22 | Port `accounts/doctype/account/chart_of_accounts/chart_of_accounts.py` | erp_accounts_core::chart::create_chart. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG). Belum: bagan per negara, dari company lain, importer/unverified. |
+| ACC-04-032 | selesai | 2026-12-22 | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts.py` | Data bagan standar di erp_accounts_core/charts. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG). |
 | ACC-05-010 | dikerjakan | 2026-12-22 | Transaksi: GL Entry | Controller GL Entry (validasi akun, party, cost center, mata uang, saldo, beku, tahun buku) di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, outstanding Journal Entry, rename_temporarily_named_docs. |
 | ACC-05-012 | dikerjakan | 2026-12-22 | Transaksi: Journal Entry | erp_accounts::journal_entry: validasi, multi mata uang, submit ke GL/Payment Ledger, cancel, amend; tests/journal_entry.rs (memory+PG). Belum: referensi invoice/order, kurs otomatis lengkap, pajak potong, aset, inter company, akun stok, batas kredit, differential test dengan Python. |
 | ACC-05-018 | dikerjakan | 2026-12-22 | Transaksi: Payment Ledger Entry | Controller Payment Ledger Entry dan pembuatan/delink di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, party frozen, on_update outstanding per jenis voucher. |

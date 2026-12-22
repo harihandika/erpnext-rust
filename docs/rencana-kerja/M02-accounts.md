@@ -5,7 +5,7 @@ Crate: `erp_accounts_core` (fase 1), `erp_setup` (fase 1), `erp_party` (fase 2),
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 380  
-**Selesai:** 22 tugas, 54 dari 1250 poin  
+**Selesai:** 24 tugas, 60 dari 1250 poin  
 **Total poin relatif:** 1250  
 **Sebaran ukuran:** S 202, M 116, L 45, XL 17
 
@@ -43,7 +43,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | ACC-02-001 | dikerjakan | Master (pohon): Account | L | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, FRM-03-005 | Autoname, pohon, validasi induk/akar/grup/ledger/mata uang/nomor/beku, penurunan report/root type: controllers.rs, tests/ledger.rs (memory+PG). Belum: sinkro... |
-| ACC-02-002 | - | Master: Account Category | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 96 baris controller, 4 baris tes |
+| ACC-02-002 | dikerjakan | Master: Account Category | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller Account Category dan pembuatan otomatis dari bagan. Belum: pembaruan formula Financial Report Row saat rename. |
 | ACC-02-003 | - | Master: Accounting Dimension | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 486 baris controller, 257 baris tes; child: Accounting Dimension Detail |
 | ACC-02-004 | - | Master: Accounting Dimension Filter | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 151 baris controller, 202 baris tes; child: Allowed Dimension, Applicable On Account |
 | ACC-02-005 | dikerjakan | Master: Accounting Period | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). |
@@ -131,10 +131,10 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-04-013 | - | Port `accounts/doctype/sales_invoice/services/pos.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 510 baris Python |
 | ACC-04-014 | - | Port `accounts/services/payment_schedule.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 474 baris Python |
 | ACC-04-015 | - | Port `accounts/default_accounts.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 387 baris Python |
-| ACC-04-016 | - | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts_with_account_number.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | 371 baris Python |
+| ACC-04-016 | selesai | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts_with_account_number.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | Data bagan standar bernomor di erp_accounts_core/charts. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG). |
 | ACC-04-017 | - | Port `accounts/doctype/journal_entry/mapper.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 328 baris Python |
 | ACC-04-018 | - | Port `accounts/doctype/payment_entry/services/gl_composer.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 323 baris Python |
-| ACC-04-019 | - | Port `accounts/doctype/account/chart_of_accounts/chart_of_accounts.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | 322 baris Python |
+| ACC-04-019 | dikerjakan | Port `accounts/doctype/account/chart_of_accounts/chart_of_accounts.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | erp_accounts_core::chart::create_chart. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG). Belum: bagan per negara, dari compa... |
 | ACC-04-020 | - | Port `accounts/doctype/payment_entry/record_payment.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 302 baris Python |
 | ACC-04-021 | - | Port `accounts/services/base_gl_composer.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 285 baris Python |
 | ACC-04-022 | - | Port `accounts/services/party_validation.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 282 baris Python |
@@ -147,7 +147,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-04-029 | - | Port `accounts/services/billing_validation.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 212 baris Python |
 | ACC-04-030 | - | Port `accounts/doctype/purchase_invoice/services/expense_account.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 208 baris Python |
 | ACC-04-031 | - | Port `accounts/doctype/journal_entry/services/asset_service.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 207 baris Python |
-| ACC-04-032 | - | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | 206 baris Python |
+| ACC-04-032 | selesai | Port `accounts/doctype/account/chart_of_accounts/verified/standard_chart_of_accounts.py` | M | 1 | `erp_accounts_core` | ACC-01-001 | Data bagan standar di erp_accounts_core/charts. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG). |
 | ACC-04-033 | - | Port `accounts/bulk_payment.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 201 baris Python |
 | ACC-04-034 | - | Port `accounts/services/gl_validator.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 187 baris Python |
 | ACC-04-035 | - | Port `accounts/doctype/bank_transaction/auto_match_party.py` | M | 3 | `erp_accounts` | ACC-01-004, TRX-04-001 | 175 baris Python |

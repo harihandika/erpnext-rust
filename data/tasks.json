@@ -3235,9 +3235,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "96 baris controller, 4 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller Account Category dan pembuatan otomatis dari bagan. Belum: pembaruan formula Financial Report Row saat rename."
  },
  {
   "id": "ACC-02-003",
@@ -4567,9 +4567,9 @@
   "bergantung_pada": "ACC-01-001",
   "catatan": "371 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Data bagan standar bernomor di erp_accounts_core/charts. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG)."
  },
  {
   "id": "ACC-04-017",
@@ -4621,9 +4621,9 @@
   "bergantung_pada": "ACC-01-001",
   "catatan": "322 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_accounts_core::chart::create_chart. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG). Belum: bagan per negara, dari company lain, importer/unverified."
  },
  {
   "id": "ACC-04-020",
@@ -4855,9 +4855,9 @@
   "bergantung_pada": "ACC-01-001",
   "catatan": "206 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Data bagan standar di erp_accounts_core/charts. Akun yang dibuat identik dengan create_charts Python (tests/chart.rs, memory+PG)."
  },
  {
   "id": "ACC-04-033",

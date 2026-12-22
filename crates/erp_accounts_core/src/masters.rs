@@ -804,3 +804,5 @@ impl Controller for Shareholder {
         Ok(())
     }
 }
+
+impl Controller for AccountCategory {}
