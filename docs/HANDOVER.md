@@ -10,7 +10,7 @@ Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](
 
 ## Yang sudah jadi (terverifikasi)
 
-Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `5e3fdd2` (22 Des 2026) lulus: **115 tes, 0 gagal** di memori dan di PostgreSQL.
+Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `f233037` (22 Des 2026) lulus: **130 tes, 0 gagal** di memori dan di PostgreSQL.
 
 Sebelumnya di laptop ini 74 tes lulus di memori dan PostgreSQL 18.7 lokal (`erprust_test`). Tes lokal sekarang terhalang antivirus kantor (lihat Kendala lingkungan).
 
@@ -19,16 +19,17 @@ Isi `frappe_core`:
 | Modul `frappe_core` | Isi | Port dari |
 |---|---|---|
 | `auth` | `validate_auth` (header `token key:secret` dan `Basic`), `validate_api_key_secret` (secret Fernet di `__Auth` dengan `encryption_key` site config, sama dengan Python), `validate_ip_address` (`restrict_ip`, pengecualian 2FA), `client_ip` (X-Forwarded-For hanya dari proxy tepercaya), `encrypt`/`decrypt`, `get_decrypted_password`/`set_encrypted_password` | `frappe/auth.py`, `frappe/utils/password.py`, `frappe/utils/ip_network.py` |
-| `conf` | `SiteConfig::load` (`common_site_config.json` ditimpa `site_config.json`), `is_set` dengan truthiness Python, `truthy` | `frappe/config.py` |
+| `conf` | `SiteConfig::load` (`common_site_config.json` ditimpa `site_config.json`), `is_set` dengan truthiness Python, `truthy`, `DbConfig` (`db_*` dengan bawaan dan override `FRAPPE_DB_*` seperti Python) | `frappe/config.py` |
 | `context` | `Registry` (meta DocType, variabel naming series, hook permission, job terjadwal, controller untuk `resource`, fungsi whitelist, `enforce_website_user_check`), `Ctx` (store, user, jam, `NumberSettings`, flags, setting permission, `commit`), `Ctx::transaction` bersarang, `transaction_with` (simpan hanya untuk metode HTTP yang mengubah data), `Ctx::with_flags` | `frappe.local`, `frappe.app.sync_database` |
 | `store` | trait `Store` (find/insert/update/delete/next_series/transaksi, `singles`/`set_singles`, `encrypted_password`/`set_encrypted_password` untuk `__Auth`; `Store: Send`), `MemoryStore`, `test_store` (memori atau PostgreSQL) | `frappe.db` |
-| `pg` (fitur `postgres`) | `PgStore`: `Store` untuk PostgreSQL, kolom dari `information_schema`, `tabSingles`, `temp_schema` untuk tes paralel | `frappe/database/postgres` |
+| `pg` (fitur `postgres`) | `PgStore`: `Store` untuk PostgreSQL, `connect_site` (dari `DbConfig`: `search_path` ke `db_schema`, isolasi `REPEATABLE READ` seperti Frappe), kolom dari `information_schema`, `tabSingles`, `temp_schema` untuk tes paralel | `frappe/database/postgres` |
 | `single` | Single DocType: `get_doc`, `get_value` (cast ala Frappe), `set_value`, `system_setting` (`frappe.get_system_settings`); dipakai pipeline dokumen otomatis, nilai tulisan Python dinormalkan | `database.py` (`get_single_value` dkk.), `document.py` (`update_single`) |
+| `site` | `apply_system_settings`: System Settings ke `Ctx` setiap permintaan dan tick (`utc_offset_secs` dari `time_zone` lewat `chrono-tz`, bawaan `Asia/Kolkata`; `NumberSettings`; `PermissionSettings`), `utc_offset`, `number_format_precision` | `frappe/utils/data.py` (`get_system_timezone`, `get_number_format_info`) |
 | `defaults` | `get_default`/`set_default`, `get_global`/`set_global` di `tabDefaultValue` | `frappe/defaults.py`, `frappe.db.get_global` |
 | `document` | trait `Controller` (17 hook default kosong), `new_doc`, `get`, `insert`, `save`, `submit`, `cancel`, `amend`, `delete`, `has_value_changed`; cek permission dan reset `permlevel` | `frappe/model/document.py` |
 | `permissions` | `Perm`, `roles`, `role_permissions` (`if_owner`), `has_permission`, `check`/`check_doc`, User Permission, share, `permlevel_access`, `apply_fieldlevel_read_permissions`, `get_list` tersaring | `frappe/permissions.py`, `share.py`, `database/query.py` |
 | `users` | `add_user`, `add_role`, `add_user_permission`, `add_share`; JSON DocType inti di `CORE_DOCTYPE_JSON` | `frappe/core/doctype/*` |
-| `scheduler` | `Frequency`, `sync_jobs`, `next_execution`, `Cron` (semantik croniter), `run_pending` + Scheduled Job Log, `Forwarder`/`BenchForwarder` untuk job Python, `tick` (`is_scheduler_inactive`, `is_dormant`, `schedule_jobs_based_on_activity`, `disabled_apps`), `set_scheduler_enabled`, `SchedulerSettings::load`, `sleep_duration` | `frappe/utils/scheduler.py`, `scheduled_job_type.py`, `frappe/apps.py` |
+| `scheduler` | `Frequency`, `sync_jobs`, `next_execution`, `Cron` (semantik croniter), `run_pending` + Scheduled Job Log, `Forwarder`/`BenchForwarder` untuk job Python, `tick` (`is_scheduler_inactive`, `is_dormant`, `schedule_jobs_based_on_activity`, `disabled_apps`), `set_scheduler_enabled`, `SchedulerSettings::load`, `sleep_duration`, `tick_secs`, `tick_site` (koneksi baru + setting site), `run_loop` (`start_scheduler` untuk satu site) | `frappe/utils/scheduler.py`, `scheduled_job_type.py`, `frappe/apps.py` |
 | `method` | `Method` (`@frappe.whitelist`: `allow_guest`, `xss_safe`, `allow_website_user`, `methods`), `execute` (cek seperti `execute_cmd`/`is_whitelisted`), `parse_args` (argumen bertipe, konversi longgar ala pydantic, `FrappeTypeError`) | `frappe/__init__.py`, `frappe/handler.py`, `frappe/utils/typing_validations.py` |
 | `nestedset` | pohon `lft`/`rgt`: `on_update`, `on_trash`, `validate_parent`, `ancestors_of`, `descendants_of`, `rebuild_tree`, `make_tree_args` | `frappe/utils/nestedset.py`, `frappe/desk/treeview.py` |
 | `naming` | field:, naming_series:, format:, ekspresi `#`, Prompt, hash, amend `NAMA-1` | `frappe/model/naming.py` |
@@ -37,7 +38,13 @@ Isi `frappe_core`:
 | `resource` | CRUD generik per DocType yang controllernya didaftarkan (`Registry::controller`): `read_doc`, `create_doc`, `update_doc`, `delete_doc`, `list_docs` + `ListArgs::from_form` (fields, filter `=`, order_by, limit, as_dict); hasil disaring `permlevel` | `frappe/api/v1.py`, `frappe/client.py` |
 | `schema` | `create_table(dt, Dialect)`, `series_table`, `singles_table`, `auth_table` untuk MariaDB dan PostgreSQL | `frappe/database/{mariadb,postgres}/schema.py` |
 
-Crate `frappe_http` (axum 0.8): `router` untuk `/api/resource` (hasil `{"data": ...}`, delete 202 `"ok"`) dan `/api/method/<path>` (hasil `{"message": ...}`, `{}` bila kosong), keduanya juga di bawah `/api/v1`, `make_form_dict` (body JSON, atau query lalu form), `serve`, `error_response` dengan format Frappe v1 (`exc_type`, `_server_messages`; error 5xx tanpa pesan internal), trait `Database` (satu store per permintaan), dan `SharedStore` (satu store bergantian untuk tes dan pengembangan). Setiap permintaan: `spawn_blocking`, `validate_auth`, lalu satu transaksi yang disimpan hanya untuk POST/PUT/DELETE (GET dibatalkan, seperti `sync_database`).
+Crate `frappe_http` (axum 0.8): `router` untuk `/api/resource` (hasil `{"data": ...}`, delete 202 `"ok"`) dan `/api/method/<path>` (hasil `{"message": ...}`, `{}` bila kosong), keduanya juga di bawah `/api/v1`, `make_form_dict` (body JSON, atau query lalu form), `serve`, `error_response` dengan format Frappe v1 (`exc_type`, `_server_messages`; error 5xx tanpa pesan internal), trait `Database` (satu store per permintaan), `SharedStore` (satu store bergantian untuk tes dan pengembangan), `serve_with_shutdown`, dan `App::with_upstream` (DocType tanpa controller Rust, fungsi yang tidak didaftarkan, `run_method`, dan rute lain diteruskan ke gunicorn Python dengan `Host` asli dan `X-Forwarded-For`; 502 bila Python tidak bisa dihubungi). Setiap permintaan: `spawn_blocking`, `validate_auth`, setting site dari System Settings, lalu satu transaksi yang disimpan hanya untuk POST/PUT/DELETE (GET dibatalkan, seperti `sync_database`).
+
+Crate `erpnext_server` (binary `erpnext-server`): satu site per proses, dijalankan dari folder `frappe-bench/sites` seperti gunicorn. Site dari `--site`, `default_site`, atau `currentsite.txt`; koneksi PostgreSQL baru per permintaan (seperti Frappe tanpa PgBouncer, dicek sekali saat start); `--upstream http://127.0.0.1:8000` untuk Python; `--scheduler` menjalankan `scheduler::run_loop` di thread sendiri dengan `BenchForwarder` (`--bench-dir`, bawaan induk folder sites); berhenti rapi pada Ctrl+C/SIGTERM. Alamat bawaan `127.0.0.1:8001`. Contoh dari folder `sites` (setelah `cargo build --release -p erpnext-server`):
+
+```powershell
+..\..\erpnext-rust\target\release\erpnext-server.exe --site erp.local --upstream http://127.0.0.1:8000
+```
 
 Bukti di tes:
 
@@ -50,7 +57,8 @@ Bukti di tes:
 - [api_auth.rs](../crates/frappe_core/tests/api_auth.rs): token dan Basic, secret salah, key tidak dikenal, user nonaktif, `restrict_ip` (IPv4/IPv6) dengan pengecualian 2FA, `encryption_key` lain. Vektor uji spesifikasi Fernet ada di tes unit `auth`.
 - [resource_api.rs](../crates/frappe_core/tests/resource_api.rs): CRUD generik, field `permlevel` 1 hilang dari hasil baca dan list (juga baris anak) tetapi tidak terhapus saat user lain menyimpan, Guest ditolak, list (fields, filter dict/list, order_by, limit, as_dict).
 - [methods.rs](../crates/frappe_core/tests/methods.rs): aturan whitelist (Method not found, app nonaktif, Website User, Guest, sanitasi, `xss_safe`, metode HTTP, `flags`/`ignore_permissions` dibuang) dan transaksi per metode HTTP. Konversi tipe dan pesan `FrappeTypeError` ada di tes unit `method`.
-- [resource_http.rs](../crates/frappe_http/tests/resource_http.rs): CRUD Quality Goal lewat HTTP, `data` form-urlencoded, error 400/401/403/404/409/417 dengan isi seperti Frappe, X-Forwarded-For palsu dari peer publik diabaikan, `/api/method` (query, JSON, form, `{}`, `FrappeTypeError`, `DataError`, GET dibatalkan, POST disimpan), dan pohon Quality Procedure (`add_node`, `get_children`).
+- [site_settings.rs](../crates/frappe_core/tests/site_settings.rs): System Settings ke `Ctx` (zona waktu termasuk DST, presisi, rounding, strict user permission) dan `connect_site` ke PostgreSQL CI dengan `db_*` site config (isolasi dan `search_path` dicek). `DbConfig`, `run_loop`, dan argumen `erpnext-server` diuji di tes unit.
+- [resource_http.rs](../crates/frappe_http/tests/resource_http.rs): CRUD Quality Goal lewat HTTP, `data` form-urlencoded, error 400/401/403/404/409/417 dengan isi seperti Frappe, X-Forwarded-For palsu dari peer publik diabaikan, `/api/method` (query, JSON, form, `{}`, `FrappeTypeError`, `DataError`, GET dibatalkan, POST disimpan), pohon Quality Procedure (`add_node`, `get_children`), dan penerusan ke server Python palsu (metode, path, query, body, `Host`, `X-Forwarded-For`, rute yang sudah diport tetap di Rust, 502 bila Python mati).
 - [permissions.rs](../crates/frappe_core/tests/permissions.rs): role dan `if_owner`, User Permission (Link, baris anak, strict), share, `permlevel`, dan pesan error yang sama dengan Frappe.
 
 Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengubahnya, jalankan `python -I tools\gen_plan.py`.
@@ -65,7 +73,11 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
 - DDL MariaDB belum pernah dijalankan; MariaDB `Store` belum ada.
 - **Permission (FRM-05)**: token API dan saring `permlevel` saat baca sudah ada. Belum ada login dengan password, sesi (`sid` disimpan Python di Redis), hashing password, OAuth, `auth_hooks`, dan log kegagalan ke Activity Log. Syarat list dievaluasi per baris, belum di SQL.
 - **API HTTP (FRM-06-001, FRM-06-002)**:
-  - Belum ada pool koneksi dan binary server (site config, pilihan database). `SharedStore` melayani satu permintaan pada satu waktu.
+  - **Binary `erpnext-server` belum pernah dijalankan di bench sungguhan.** Yang diuji di CI: argumen, pemilihan site, `connect_site`, setting site, dan proxy (dengan server palsu). Belum diuji: site config asli, tabel hasil `bench migrate`, gunicorn asli di balik proxy, dan nginx.
+  - Koneksi dibuka per permintaan; belum ada pool. Cache kolom `PgStore` ikut hilang setiap permintaan, jadi custom field baru langsung terlihat.
+  - Hanya PostgreSQL tanpa TLS. MariaDB `Store` belum ada; `db_type` lain ditolak saat start.
+  - Satu site per proses; multi-tenant berdasarkan header `Host` belum ada. Websocket (`socket.io`) tetap diarahkan nginx ke Node, tidak lewat proxy Rust.
+  - Zona waktu: Rust menulis waktu dalam `time_zone` System Settings (bawaan `Asia/Kolkata` seperti Frappe), dihitung per permintaan dengan DST.
   - Token yang dibuat di ERPNext Python seharusnya berlaku di Rust (Fernet sama), tetapi belum dicoba dengan `encryption_key` dan `__Auth` dari site sungguhan.
   - List: filter hanya `=`, `order_by` hanya kolom, pengurutan dan `limit` di memori (Store belum punya `order_by`/`limit`).
   - DocType tanpa controller Rust mendapat 404. Reverse proxy yang meneruskannya ke Python belum diatur.
@@ -80,7 +92,7 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
 - Single DocType belum punya cache nilai per request (`frappe.db.value_cache`), dan Single tidak bisa dihapus lewat `document::delete`.
 - **Scheduler: Rust satu-satunya scheduler** ([ADR-003](keputusan/ADR-003-scheduler-transisi.md), diterima). Proses `bench schedule` Python dimatikan, dan job Python diteruskan lewat `BenchForwarder`.
   - Satu putaran per site memakai `scheduler::tick`; `run_pending` saja tidak mengecek scheduler aktif.
-  - Belum ada: proses loop dan antrian untuk job Rust (FRM-07-001).
+  - Proses loop ada (`erpnext-server --scheduler`, `scheduler::run_loop`). Belum ada antrian untuk job Rust (FRM-07-001): job Rust berjalan langsung di thread scheduler. Jangan menyalakan `--scheduler` selama `bench schedule` Python masih jalan.
   - Beda dengan Frappe: `is_dormant` dan `schedule_jobs_based_on_activity` tidak di-cache satu jam, dan keduanya membaca seluruh tabel User/Scheduled Job Log (Store belum punya `order_by`/`limit`). Cek dorman hanya aktif untuk site Frappe Cloud.
   - `SchedulerSettings::load` belum diuji dengan folder `sites` bench sungguhan.
   - `BenchForwarder` baru diuji pada bentuk perintahnya. Ekspresinya sudah dicek dengan `eval` Python tiruan, tetapi belum dijalankan dengan `bench` sungguhan.
@@ -121,5 +133,5 @@ Aturan:
 3. FRM-03-002: sinkron kolom (ALTER) ke tabel yang sudah ada.
 4. Uji `BenchForwarder` dan `SchedulerSettings::load` di bench sungguhan (salinan site ERPNext).
 5. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
-6. Binary server (site config, database, proses loop scheduler) dan penerusan rute yang belum diport ke Python. Login password dan sesi menunggu keputusan frontend.
+6. Coba `erpnext-server` di salinan bench ERPNext (PostgreSQL): `--upstream` ke gunicorn, lalu arahkan nginx `/api` ke Rust. Butuh pemilik (site, password database).
 7. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru. Ini menentukan FRM-06-004 dan login dengan sesi.
