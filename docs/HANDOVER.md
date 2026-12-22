@@ -43,6 +43,8 @@ export FRAPPE_TEST_PG_URL=postgres://erprust_test:erprust_test@localhost:5432/er
 
 Golden test (angka harus identik dengan Python) dibuat ulang dengan skrip di `tools/golden/` memakai sumber `frappe/frappe` dan `frappe/erpnext`; lihat baris "Pemakaian" di tiap skrip.
 
+**CI:** satu run (`0b08fa6`) gagal karena disk runner GitHub penuh, bukan karena tes. `ci.yml` sekarang mematikan debug info dan incremental; run sesudahnya (`b60155c`) lulus. Di lokal, `target/debug` mencapai 44 GB; `cargo clean` aman bila disk sempit.
+
 **Titik lanjut (sesi berakhir 22 Des ~20.20 UTC / 23 Des ~03.20 WIB):**
 
 1. Differential test dokumen transaksi terhadap ERPNext yang berjalan; baru sesudah itu daftarkan crate modul di `erpnext-server`.
