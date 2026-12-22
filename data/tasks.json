@@ -159,7 +159,7 @@
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes workspace (termasuk 22 tes Python Quality dan siklus submit/cancel/amend) lulus di PostgreSQL 18.7 lokal. Single DocType di tabSingles (FRM-03-004). Belum: pool koneksi, Store MariaDB. 22 Des 2026: PgStore::connect_site dari DbConfig (db_* site config dan FRAPPE_DB_*, search_path db_schema, REPEATABLE READ seperti Frappe), dipakai erpnext-server dengan satu koneksi per permintaan; diuji di CI (f233037)."
+  "status_catatan": "frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes workspace (termasuk 22 tes Python Quality dan siklus submit/cancel/amend) lulus di PostgreSQL 18.7 lokal. Single DocType di tabSingles (FRM-03-004). Belum: Store MariaDB. 22 Des 2026: PgStore::connect_site dari DbConfig (db_* site config dan FRAPPE_DB_*, search_path db_schema, REPEATABLE READ seperti Frappe), dipakai erpnext-server dengan satu koneksi per permintaan; diuji di CI (f233037). 22 Des 2026: pool PgPool/PooledStore (max_open, rollback saat kembali, idle 5 menit, cache kolom dikosongkan per pengambilan), erpnext-server --db-pool; CI 0759065 131 tes, bench ERPNext run 51081233614 lulus."
  },
  {
   "id": "FRM-03-002",

@@ -10,9 +10,9 @@ Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](
 
 ## Yang sudah jadi (terverifikasi)
 
-Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `6b8109c` (22 Des 2026) lulus: **130 tes, 0 gagal** di memori dan di PostgreSQL.
+Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `0759065` (22 Des 2026) lulus: **131 tes, 0 gagal** di memori dan di PostgreSQL.
 
-**Bench ERPNext sungguhan** ([bench.yml](../.github/workflows/bench.yml), jalan saat file workflow atau `tools/bench/` berubah, atau manual dengan `gh workflow run bench.yml --repo harihandika/erpnext-rust`, sekitar 25 menit). Workflow ini membuat bench sekali pakai seperti CI ERPNext: `pilot`, Frappe `develop`, ERPNext `d3b730007`, dan site PostgreSQL dari `new-site` dengan password scram. Gunicorn dan worker Python ikut jalan. Lalu `erpnext-server` diuji dengan [smoke.py](../tools/bench/smoke.py) dan [prepare.py](../tools/bench/prepare.py). Run `51071436520` (commit `6b8109c`) lulus semua 34 pemeriksaan:
+**Bench ERPNext sungguhan** ([bench.yml](../.github/workflows/bench.yml), jalan saat file workflow atau `tools/bench/` berubah, atau manual dengan `gh workflow run bench.yml --repo harihandika/erpnext-rust`, sekitar 25 menit). Workflow ini membuat bench sekali pakai seperti CI ERPNext: `pilot`, Frappe `develop`, ERPNext `d3b730007`, dan site PostgreSQL dari `new-site` dengan password scram. Gunicorn dan worker Python ikut jalan. Lalu `erpnext-server` diuji dengan [smoke.py](../tools/bench/smoke.py) dan [prepare.py](../tools/bench/prepare.py). Run `51081233614` (commit `0759065`, dengan pool koneksi) lulus semua 34 pemeriksaan:
   - Penerusan ke Python berjalan: token API, body POST, error, dan desk.
   - CRUD Quality Goal Rust dan Python di tabel yang sama: tiap pihak membaca dan menyimpan ulang tulisan pihak lain, `get_count` Python melihat tulisan Rust, dan isi `GET` Rust sama dengan Python.
   - Pohon Quality Procedure: `add_node`/`get_children` sama dengan Python, dan nested set konsisten.
@@ -31,7 +31,7 @@ Isi `frappe_core`:
 | `conf` | `SiteConfig::load` (`common_site_config.json` ditimpa `site_config.json`), `is_set` dengan truthiness Python, `truthy`, `DbConfig` (`db_*` dengan bawaan dan override `FRAPPE_DB_*` seperti Python) | `frappe/config.py` |
 | `context` | `Registry` (meta DocType, variabel naming series, hook permission, job terjadwal, controller untuk `resource`, fungsi whitelist, `enforce_website_user_check`), `Ctx` (store, user, jam, `NumberSettings`, flags, setting permission, `commit`), `Ctx::transaction` bersarang, `transaction_with` (simpan hanya untuk metode HTTP yang mengubah data), `Ctx::with_flags` | `frappe.local`, `frappe.app.sync_database` |
 | `store` | trait `Store` (find/insert/update/delete/next_series/transaksi, `singles`/`set_singles`, `encrypted_password`/`set_encrypted_password` untuk `__Auth`; `Store: Send`), `MemoryStore`, `test_store` (memori atau PostgreSQL) | `frappe.db` |
-| `pg` (fitur `postgres`) | `PgStore`: `Store` untuk PostgreSQL, `connect_site` (dari `DbConfig`: `search_path` ke `db_schema`, isolasi `REPEATABLE READ` seperti Frappe), kolom dari `information_schema`, `tabSingles`, `temp_schema` untuk tes paralel | `frappe/database/postgres` |
+| `pg` (fitur `postgres`) | `PgStore`: `Store` untuk PostgreSQL, `PgPool`/`PooledStore` (pool koneksi per site), `connect_site` (dari `DbConfig`: `search_path` ke `db_schema`, isolasi `REPEATABLE READ` seperti Frappe), kolom dari `information_schema`, `tabSingles`, `temp_schema` untuk tes paralel | `frappe/database/postgres` |
 | `single` | Single DocType: `get_doc`, `get_value` (cast ala Frappe), `set_value`, `system_setting` (`frappe.get_system_settings`); dipakai pipeline dokumen otomatis, nilai tulisan Python dinormalkan | `database.py` (`get_single_value` dkk.), `document.py` (`update_single`) |
 | `site` | `apply_system_settings`: System Settings ke `Ctx` setiap permintaan dan tick (`utc_offset_secs` dari `time_zone` lewat `chrono-tz`, bawaan `Asia/Kolkata`; `NumberSettings`; `PermissionSettings`), `utc_offset`, `number_format_precision` | `frappe/utils/data.py` (`get_system_timezone`, `get_number_format_info`) |
 | `defaults` | `get_default`/`set_default`, `get_global`/`set_global` di `tabDefaultValue` | `frappe/defaults.py`, `frappe.db.get_global` |
@@ -49,7 +49,7 @@ Isi `frappe_core`:
 
 Crate `frappe_http` (axum 0.8): `router` untuk `/api/resource` (hasil `{"data": ...}`, delete 202 `"ok"`) dan `/api/method/<path>` (hasil `{"message": ...}`, `{}` bila kosong), keduanya juga di bawah `/api/v1`, `make_form_dict` (body JSON, atau query lalu form), `serve`, `error_response` dengan format Frappe v1 (`exc_type`, `_server_messages`; error 5xx tanpa pesan internal), trait `Database` (satu store per permintaan), `SharedStore` (satu store bergantian untuk tes dan pengembangan), `serve_with_shutdown`, dan `App::with_upstream` (DocType tanpa controller Rust, fungsi yang tidak didaftarkan, `run_method`, dan rute lain diteruskan ke gunicorn Python dengan `Host` asli dan `X-Forwarded-For`; 502 bila Python tidak bisa dihubungi). Setiap permintaan: `spawn_blocking`, `validate_auth`, setting site dari System Settings, lalu satu transaksi yang disimpan hanya untuk POST/PUT/DELETE (GET dibatalkan, seperti `sync_database`).
 
-Crate `erpnext_server` (binary `erpnext-server`): satu site per proses, dijalankan dari folder `frappe-bench/sites` seperti gunicorn. Site dari `--site`, `default_site`, atau `currentsite.txt`; koneksi PostgreSQL baru per permintaan (seperti Frappe tanpa PgBouncer, dicek sekali saat start); `--upstream http://127.0.0.1:8000` untuk Python; `--scheduler` menjalankan `scheduler::run_loop` di thread sendiri dengan `BenchForwarder` (`--bench-dir`, bawaan induk folder sites); berhenti rapi pada Ctrl+C/SIGTERM. Alamat bawaan `127.0.0.1:8001`. Contoh dari folder `sites` (setelah `cargo build --release -p erpnext-server`):
+Crate `erpnext_server` (binary `erpnext-server`): satu site per proses, dijalankan dari folder `frappe-bench/sites` seperti gunicorn. Site dari `--site`, `default_site`, atau `currentsite.txt`; koneksi PostgreSQL dari pool `PgPool` (`--db-pool`, bawaan 16; dicek sekali saat start); `--upstream http://127.0.0.1:8000` untuk Python; `--scheduler` menjalankan `scheduler::run_loop` di thread sendiri dengan `BenchForwarder` (`--bench-dir`, bawaan induk folder sites); berhenti rapi pada Ctrl+C/SIGTERM. Alamat bawaan `127.0.0.1:8001`. Contoh dari folder `sites` (setelah `cargo build --release -p erpnext-server`):
 
 ```powershell
 ..\..\erpnext-rust\target\release\erpnext-server.exe --site erp.local --upstream http://127.0.0.1:8000
@@ -87,7 +87,12 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
     - salinan database produksi dengan data dan custom field;
     - beban banyak permintaan bersamaan;
     - bench klasik (`bench` CLI). CI memakai `pilot` dengan skrip `bench` pengganti.
-  - Koneksi dibuka per permintaan; belum ada pool. Cache kolom `PgStore` ikut hilang setiap permintaan, jadi custom field baru langsung terlihat.
+  - Pool koneksi `PgPool` (beda dengan Frappe, yang membuka koneksi baru setiap permintaan):
+    - Cache kolom dikosongkan setiap kali koneksi diambil, jadi custom field baru langsung terlihat.
+    - Transaksi yang tertinggal di-rollback saat koneksi kembali.
+    - Koneksi yang menganggur lebih dari 5 menit atau putus dibuang.
+    - Bila pool penuh, permintaan menunggu sampai 30 detik, lalu gagal dengan error database.
+    - Koneksi Python (gunicorn, worker) tetap terpisah, jadi `max_connections` PostgreSQL harus cukup untuk keduanya.
   - Hanya PostgreSQL tanpa TLS. MariaDB `Store` belum ada; `db_type` lain ditolak saat start.
   - Satu site per proses; multi-tenant berdasarkan header `Host` belum ada. Websocket (`socket.io`) tetap diarahkan nginx ke Node, tidak lewat proxy Rust.
   - Zona waktu: Rust menulis waktu dalam `time_zone` System Settings (bawaan `Asia/Kolkata` seperti Frappe), dihitung per permintaan dengan DST.
@@ -140,7 +145,7 @@ Aturan:
 
 ## Langkah berikutnya (urut)
 
-1. Sisa FRM-03-001: pool koneksi (`r2d2`), lalu `Store` MariaDB bila dibutuhkan.
+1. Sisa FRM-03-001: `Store` MariaDB bila dibutuhkan (ERPNext bawaan memakai MariaDB).
 2. Uji `erpnext-server` di salinan database produksi ERPNext (data dan custom field), dengan nginx `/api` diarahkan ke Rust. Ini butuh pemilik (site dan password database).
 3. FRM-03-002: sinkron kolom (ALTER) ke tabel yang sudah ada.
 4. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
