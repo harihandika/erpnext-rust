@@ -43,6 +43,7 @@ pub mod resource;
 mod sanitize;
 pub mod scheduler;
 pub mod schema;
+pub mod search;
 pub mod single;
 pub mod site;
 pub mod store;

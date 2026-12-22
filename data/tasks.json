@@ -463,9 +463,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::search: search_link/search_widget (field pencarian, filter, enabled/disabled, relevansi, label judul, ignore_user_permissions tervalidasi), Registry::search_query dan standard_query; /api/method/frappe.desk.search.search_link. Belum: DocType terjemahan, include_image, permission select."
  },
  {
   "id": "FRM-06-004",

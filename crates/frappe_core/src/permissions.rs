@@ -336,6 +336,9 @@ fn doc_permissions(ctx: &mut Ctx<'_>, meta: &DocType, row: &Row, ptype: Perm) ->
 
 /// `get_user_permissions`: User Permission `ctx.user`; turunan pohon ikut diizinkan kecuali `hide_descendants`.
 pub fn user_permissions(ctx: &mut Ctx<'_>) -> Result<UserPermissions> {
+    if ctx.flags.ignore_user_permissions {
+        return Ok(Default::default());
+    }
     let user = ctx.user.clone();
     let mut out = UserPermissions::new();
     if user.is_empty() || user == ADMINISTRATOR || user == GUEST {

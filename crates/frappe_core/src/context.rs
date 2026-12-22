@@ -13,6 +13,7 @@ use crate::num::NumberSettings;
 use crate::permissions::{DocHook, PermissionSettings, QueryHook};
 use crate::resource::Resource;
 use crate::scheduler::{Frequency, Job, ScheduledJob};
+use crate::search::SearchQuery;
 use crate::store::{Row, Store};
 use crate::{Error, Result};
 
@@ -29,6 +30,8 @@ pub struct Registry {
     jobs: Vec<ScheduledJob>,
     resources: HashMap<String, Resource>,
     methods: HashMap<String, Method>,
+    queries: HashMap<String, SearchQuery>,
+    standard_queries: HashMap<String, String>,
     website_user_check: HashSet<String>,
     doc_events: HashMap<(String, DocEvent), Vec<DocEventHandler>>,
     ignore_links_on_delete: HashSet<String>,
@@ -158,6 +161,27 @@ impl Registry {
             || self.ignore_links_on_delete.contains(doctype)
     }
 
+    /// Query pencarian Link kustom (`search_link(query=path)`), path Python lengkap.
+    pub fn search_query(&mut self, path: &str, query: SearchQuery) -> &mut Self {
+        self.queries.insert(path.to_string(), query);
+        self
+    }
+
+    /// Hook `standard_queries`: query bawaan untuk mencari `doctype`.
+    pub fn standard_query(&mut self, doctype: &str, path: &str) -> &mut Self {
+        self.standard_queries
+            .insert(doctype.to_string(), path.to_string());
+        self
+    }
+
+    pub(crate) fn query_function(&self, path: &str) -> Option<SearchQuery> {
+        self.queries.get(path).copied()
+    }
+
+    pub(crate) fn standard_query_for(&self, doctype: &str) -> Option<SearchQuery> {
+        self.query_function(self.standard_queries.get(doctype)?)
+    }
+
     /// Job terjadwal (`scheduler_events`). `method` = nama method Python yang digantikan, agar baris
     /// `Scheduled Job Type`-nya sama dengan Frappe. Mendaftarkan method yang sama lagi mengganti yang lama.
     pub fn scheduler_event(&mut self, frequency: Frequency, method: &str, job: Job) -> &mut Self {
@@ -242,6 +266,8 @@ pub struct Flags {
     pub ignore_mandatory: bool,
     /// `ignore_validate`: hook `validate`/`before_*` controller tidak dijalankan.
     pub ignore_validate: bool,
+    /// `ignore_user_permissions`: User Permission tidak membatasi (dipakai pencarian Link).
+    pub ignore_user_permissions: bool,
     /// `ignore_permissions`: permission pengguna tidak dicek. Berlaku juga untuk simpan bertingkat di hook.
     pub ignore_permissions: bool,
 }
