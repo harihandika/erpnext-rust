@@ -5,7 +5,7 @@ Crate: `erp_manufacturing` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_stock`.
 
 **Jumlah tugas:** 151  
-**Selesai:** 1 tugas, 8 dari 535 poin  
+**Selesai:** 3 tugas, 10 dari 535 poin  
 **Total poin relatif:** 535  
 **Sebaran ukuran:** S 62, M 67, L 14, XL 8
 
@@ -39,12 +39,12 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 |---|---|---|---|---|---|---|---|
 | MFG-02-001 | - | Master: Downtime Entry | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 69 baris controller, 53 baris tes |
 | MFG-02-002 | - | Master: Master Production Schedule | L | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 587 baris controller, 369 baris tes; child: Master Production Schedule Item, Production Plan Material Request, Production Plan Sales Order |
-| MFG-02-003 | - | Master: Operation | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 58 baris controller, 27 baris tes; child: Sub Operation |
+| MFG-02-003 | selesai | Master: Operation | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG). |
 | MFG-02-004 | - | Master: Plant Floor | M | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 161 baris controller, 63 baris tes |
 | MFG-02-005 | - | Master: Production Plan Schedule | M | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 156 baris controller, 0 baris tes |
 | MFG-02-006 | - | Master: Routing | M | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 124 baris controller, 196 baris tes; child: BOM Operation |
 | MFG-02-007 | - | Master: Workstation | L | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 535 baris controller, 649 baris tes; child: Workstation Cost, Workstation Working Hour |
-| MFG-02-008 | - | Master: Workstation Operating Component | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 65 baris controller, 39 baris tes; child: Workstation Operating Component Account |
+| MFG-02-008 | selesai | Master: Workstation Operating Component | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG). |
 | MFG-02-009 | - | Master: Workstation Type | M | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 183 baris controller, 198 baris tes; child: Workstation Cost, Workstation Type Shape |
 
 ## MFG-03 Settings

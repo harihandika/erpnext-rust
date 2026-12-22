@@ -40,10 +40,10 @@ Fase (0-5)
 | 0 | `erp_quality`, `frappe_core` | 68 | 37 | 243 | 124 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 44 | 873 | 78 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 11 | 424 | 13 |
-| 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 10 | 1889 | 50 |
-| 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 6 | 972 | 19 |
-| 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 14 | 253 | 16 |
-| **Total** | | **1517** | **122** | **4654** | **300** |
+| 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 11 | 1889 | 51 |
+| 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 12 | 972 | 25 |
+| 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 15 | 253 | 17 |
+| **Total** | | **1517** | **130** | **4654** | **308** |
 
 ## Progres
 
@@ -107,15 +107,18 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | ACC-05-026 | dikerjakan | 2026-12-22 | Transaksi: Purchase Invoice | erp_accounts::purchase_invoice: pembelian tanpa stok, pajak tambah/potong, GL utang/beban/pajak/pembulatan, outstanding, cancel, bayar lewat Payment Entry; tests/invoice_payment.rs (memory+PG). Belum: update_stock, is_paid, retur, uang muka, pajak Valuation, TDS, PO/PR, differential test dengan Python.  Susunan GL (termasuk valuta asing dan pajak potong) identik dengan composer Python pada 20.000 invoice acak (tests/pi_gl_golden.rs); bug nilai akun beban valuta asing diperbaiki. |
 | ACC-05-029 | dikerjakan | 2026-12-22 | Transaksi: Sales Invoice | erp_accounts::sales_invoice: penjualan tanpa stok, taxes_and_totals, GL piutang/pajak/pendapatan/pembulatan, outstanding dan status, cancel; tests/invoice_payment.rs (memory+PG). Belum: update_stock, POS, retur, uang muka, write off, price list otomatis, payment schedule, SO/DN, differential test dengan Python.  Susunan GL (termasuk multi mata uang) identik dengan composer Python pada 20.000 invoice acak (tests/si_gl_golden.rs). |
 | AST-01-001 | selesai | 2026-12-22 | Model 26 DocType (12 child table) untuk `erp_assets` | Struct dibangkitkan di crates/erp_assets/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| AST-02-005 | selesai | 2026-12-22 | Master: Asset Shift Factor | Logika controller Python diport penuh: crates/erp_assets/src/masters.rs; test tests/masters.rs (memory+PG). |
 | BLK-01-001 | selesai | 2026-12-22 | Model 2 DocType (0 child table) untuk `erp_bulk_transaction` | Struct dibangkitkan di crates/erp_bulk_transaction/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | BLK-02-002 | selesai | 2026-12-22 | Master: Bulk Transaction Log Detail | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_bulk_transaction/tests/plain.rs (memory+PG). |
 | BUY-01-001 | selesai | 2026-12-22 | Model 2 DocType (1 child table) untuk `erp_party` | Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | BUY-01-002 | selesai | 2026-12-22 | Model 16 DocType (7 child table) untuk `erp_buying` | Struct dibangkitkan di crates/erp_buying/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | BUY-01-003 | selesai | 2026-12-22 | Model 1 DocType (1 child table) untuk `erp_accounts` | Struct dibangkitkan di crates/erp_accounts/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | BUY-02-001 | dikerjakan | 2026-12-22 | Master: Supplier | Penamaan, grup, akun per company, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: kontak/alamat, portal user, sales team, loyalty, cek outstanding limit kredit, mata uang akun vs GL, price list, on_trash; belum dibandingkan dengan Python. |
+| BUY-02-004 | selesai | 2026-12-22 | Master: Supplier Scorecard Standing | Tanpa logika tulis di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_buying/tests/plain.rs (memory+PG). |
 | BUY-03-001 | dikerjakan | 2026-12-22 | Settings: Buying Settings | Validasi: crates/erp_buying/src/settings.rs, tests/settings.rs (memory+PG). Belum: property setter naming series Supplier. |
 | BUY-05-001 | dikerjakan | 2026-12-22 | Transaksi: Purchase Order | erp_buying::purchase_order: validasi, total/pajak, status; received_qty/per_received dari Purchase Receipt dan per_billed dari Purchase Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). Belum: Material Request/Supplier Quotation, Bin ordered_qty, subkontrak, payment schedule, tutup/tahan, differential test. |
 | COM-01-001 | selesai | 2026-12-22 | Model 2 DocType (1 child table) untuk `erp_communication` | Struct dibangkitkan di crates/erp_communication/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| COM-02-001 | selesai | 2026-12-22 | Master: Communication Medium | Logika controller Python diport penuh: crates/erp_communication/src/masters.rs; test tests/masters.rs (memory+PG). |
 | CRM-01-001 | selesai | 2026-12-22 | Model 28 DocType (13 child table) untuk `erp_crm` | Struct dibangkitkan di crates/erp_crm/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | CRM-02-003 | selesai | 2026-12-22 | Master: Competitor | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 | CRM-02-007 | selesai | 2026-12-22 | Master: Market Segment | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
@@ -164,9 +167,14 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-11-001 | dikerjakan | 2026-12-22 | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | tools/golden/frappe_stub.py menjalankan fungsi Python Frappe/ERPNext asli (lewat AST, frappe tiruan) untuk membuat golden test; dipakai money.py. Belum: perbandingan GL/SLE ujung ke ujung dengan ERPNext berjalan. |
 | INT-01-001 | selesai | 2026-12-22 | Model 1 DocType (0 child table) untuk `erp_integrations` | Struct dibangkitkan di crates/erp_integrations/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | MFG-01-001 | selesai | 2026-12-22 | Model 53 DocType (34 child table) untuk `erp_manufacturing` | Struct dibangkitkan di crates/erp_manufacturing/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| MFG-02-003 | selesai | 2026-12-22 | Master: Operation | Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG). |
+| MFG-02-008 | selesai | 2026-12-22 | Master: Workstation Operating Component | Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG). |
 | MNT-01-001 | selesai | 2026-12-22 | Model 5 DocType (3 child table) untuk `erp_maintenance` | Struct dibangkitkan di crates/erp_maintenance/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | PRJ-01-001 | selesai | 2026-12-22 | Model 15 DocType (5 child table) untuk `erp_projects` | Struct dibangkitkan di crates/erp_projects/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| PRJ-02-001 | selesai | 2026-12-22 | Master: Activity Cost | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
 | PRJ-02-002 | selesai | 2026-12-22 | Master: Activity Type | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG). |
+| PRJ-02-004 | selesai | 2026-12-22 | Master: Project Template | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
+| PRJ-02-005 | selesai | 2026-12-22 | Master: Project Type | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
 | PRJ-02-007 | selesai | 2026-12-22 | Master: Task Type | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG). |
 | PRT-01-001 | selesai | 2026-12-22 | Model 2 DocType (2 child table) untuk `erp_portal` | Struct dibangkitkan di crates/erp_portal/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | QMS-01-001 | selesai | 2026-12-21 | Model 16 DocType (8 child table) untuk `erp_quality` | erp_quality: 16 struct dibangkitkan build.rs dari doctypes/*.json; tes baca/tulis dokumen API. |

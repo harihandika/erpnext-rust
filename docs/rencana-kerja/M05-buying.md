@@ -5,7 +5,7 @@ Crate: `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_buying` (fase 3), `er
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_crm`, `erp_transactions`, `erp_manufacturing`.
 
 **Jumlah tugas:** 64  
-**Selesai:** 3 tugas, 10 dari 155 poin  
+**Selesai:** 4 tugas, 11 dari 155 poin  
 **Total poin relatif:** 155  
 **Sebaran ukuran:** S 37, M 22, L 4, XL 1
 
@@ -42,7 +42,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | BUY-02-001 | dikerjakan | Master: Supplier | M | 2 | `erp_party` | BUY-01-001, FRM-04-002 | Penamaan, grup, akun per company, pihak internal: crates/erp_party/src/party.rs; test crates/erp_party/tests/party.rs (memory+PG). Belum: kontak/alamat, port... |
 | BUY-02-002 | - | Master: Supplier Scorecard | M | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 452 baris controller, 388 baris tes; child: Supplier Scorecard Scoring Criteria, Supplier Scorecard Scoring Standing |
 | BUY-02-003 | - | Master: Supplier Scorecard Criteria | S | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 84 baris controller, 58 baris tes |
-| BUY-02-004 | - | Master: Supplier Scorecard Standing | S | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 47 baris controller, 23 baris tes |
+| BUY-02-004 | selesai | Master: Supplier Scorecard Standing | S | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | Tanpa logika tulis di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_buying/tests/plain.rs (memory+PG). |
 | BUY-02-005 | - | Master: Supplier Scorecard Variable | L | 3 | `erp_buying` | BUY-01-002, FRM-04-002 | 546 baris controller, 264 baris tes |
 
 ## BUY-03 Settings

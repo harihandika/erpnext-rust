@@ -5,7 +5,7 @@ Crate: `erp_assets` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 54  
-**Selesai:** 1 tugas, 3 dari 145 poin  
+**Selesai:** 2 tugas, 4 dari 145 poin  
 **Total poin relatif:** 145  
 **Sebaran ukuran:** S 32, M 15, L 6, XL 1
 
@@ -39,7 +39,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | AST-02-002 | - | Master: Asset Category | M | 4 | `erp_assets` | AST-01-001, FRM-04-002 | 306 baris controller, 180 baris tes; child: Asset Category Account, Asset Finance Book |
 | AST-02-003 | - | Master: Asset Maintenance | M | 4 | `erp_assets` | AST-01-001, FRM-04-002 | 292 baris controller, 402 baris tes; child: Asset Maintenance Task |
 | AST-02-004 | - | Master: Asset Maintenance Team | S | 4 | `erp_assets` | AST-01-001, FRM-04-002 | 96 baris controller, 82 baris tes; child: Maintenance Team Member |
-| AST-02-005 | - | Master: Asset Shift Factor | S | 4 | `erp_assets` | AST-01-001, FRM-04-002 | 43 baris controller, 52 baris tes |
+| AST-02-005 | selesai | Master: Asset Shift Factor | S | 4 | `erp_assets` | AST-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_assets/src/masters.rs; test tests/masters.rs (memory+PG). |
 | AST-02-006 | - | Master (pohon): Location | M | 4 | `erp_assets` | AST-01-001, FRM-04-002, FRM-03-005 | 250 baris controller, 161 baris tes |
 
 ## AST-04 Logika inti (engine)

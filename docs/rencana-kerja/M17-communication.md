@@ -5,7 +5,7 @@ Crate: `erp_communication` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`.
 
 **Jumlah tugas:** 3  
-**Selesai:** 1 tugas, 1 dari 5 poin  
+**Selesai:** 2 tugas, 2 dari 5 poin  
 **Total poin relatif:** 5  
 **Sebaran ukuran:** S 2, M 1
 
@@ -29,7 +29,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| COM-02-001 | - | Master: Communication Medium | S | 5 | `erp_communication` | COM-01-001, FRM-04-002 | 42 baris controller, 76 baris tes; child: Communication Medium Timeslot |
+| COM-02-001 | selesai | Master: Communication Medium | S | 5 | `erp_communication` | COM-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_communication/src/masters.rs; test tests/masters.rs (memory+PG). |
 
 ## COM-11 Uji integrasi dan penerimaan modul
 

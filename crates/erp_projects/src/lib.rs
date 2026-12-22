@@ -11,6 +11,8 @@ pub mod doctypes {
 
 mod plain;
 
+mod masters;
+
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
@@ -18,6 +20,9 @@ use frappe_core::{Registry, Result};
 /// Mendaftarkan DocType modul ini dan controller yang sudah ada.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<ProjectType>()
+        .controller::<ActivityCost>()
+        .controller::<ProjectTemplate>()
         .controller::<ActivityType>()
         .controller::<TaskType>();
     Ok(reg)

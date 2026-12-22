@@ -16987,9 +16987,9 @@
   "bergantung_pada": "BUY-01-002, FRM-04-002",
   "catatan": "47 baris controller, 23 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Tanpa logika tulis di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_buying/tests/plain.rs (memory+PG)."
  },
  {
   "id": "BUY-02-005",
@@ -18103,9 +18103,9 @@
   "bergantung_pada": "MFG-01-001, FRM-04-002",
   "catatan": "58 baris controller, 27 baris tes; child: Sub Operation",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "MFG-02-004",
@@ -18193,9 +18193,9 @@
   "bergantung_pada": "MFG-01-001, FRM-04-002",
   "catatan": "65 baris controller, 39 baris tes; child: Workstation Operating Component Account",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "MFG-02-009",
@@ -20749,9 +20749,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002",
   "catatan": "70 baris controller, 86 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "PRJ-02-002",
@@ -20803,9 +20803,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002",
   "catatan": "80 baris controller, 76 baris tes; child: Project Template Task",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "PRJ-02-005",
@@ -20821,9 +20821,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002",
   "catatan": "25 baris controller, 16 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "PRJ-03-001",
@@ -23161,9 +23161,9 @@
   "bergantung_pada": "AST-01-001, FRM-04-002",
   "catatan": "43 baris controller, 52 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_assets/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "AST-02-006",
@@ -26581,9 +26581,9 @@
   "bergantung_pada": "COM-01-001, FRM-04-002",
   "catatan": "42 baris controller, 76 baris tes; child: Communication Medium Timeslot",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller Python diport penuh: crates/erp_communication/src/masters.rs; test tests/masters.rs (memory+PG)."
  },
  {
   "id": "COM-11-001",

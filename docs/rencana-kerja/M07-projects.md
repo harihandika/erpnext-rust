@@ -5,7 +5,7 @@ Crate: `erp_projects` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_party`.
 
 **Jumlah tugas:** 52  
-**Selesai:** 3 tugas, 5 dari 124 poin  
+**Selesai:** 6 tugas, 8 dari 124 poin  
 **Total poin relatif:** 124  
 **Sebaran ukuran:** S 32, M 16, L 3, XL 1
 
@@ -37,11 +37,11 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| PRJ-02-001 | - | Master: Activity Cost | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | 70 baris controller, 86 baris tes |
+| PRJ-02-001 | selesai | Master: Activity Cost | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
 | PRJ-02-002 | selesai | Master: Activity Type | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG). |
 | PRJ-02-003 | - | Master: Project | XL | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | 1134 baris controller, 1628 baris tes; child: Project User |
-| PRJ-02-004 | - | Master: Project Template | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | 80 baris controller, 76 baris tes; child: Project Template Task |
-| PRJ-02-005 | - | Master: Project Type | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | 25 baris controller, 16 baris tes |
+| PRJ-02-004 | selesai | Master: Project Template | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
+| PRJ-02-005 | selesai | Master: Project Type | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
 | PRJ-02-006 | - | Master (pohon): Task | L | 4 | `erp_projects` | PRJ-01-001, FRM-04-002, FRM-03-005 | 754 baris controller, 890 baris tes; child: Task Depends On |
 | PRJ-02-007 | selesai | Master: Task Type | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG). |
 
