@@ -41,9 +41,9 @@ Fase (0-5)
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 44 | 873 | 78 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 12 | 424 | 16 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 14 | 1889 | 54 |
-| 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 15 | 972 | 28 |
+| 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 16 | 972 | 29 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 19 | 253 | 21 |
-| **Total** | | **1517** | **141** | **4654** | **321** |
+| **Total** | | **1517** | **142** | **4654** | **322** |
 
 ## Progres
 
@@ -131,6 +131,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | CRM-02-012 | selesai | 2026-12-22 | Master: Sales Stage | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_crm/tests/plain.rs (memory+PG). |
 | CRM-03-001 | selesai | 2026-12-22 | Settings: Appointment Booking Settings | Logika controller diport penuh: crates/erp_crm/src/booking.rs, tests/booking.rs (memory+PG). Menambah DocType inti Frappe Assignment Rule User. |
 | EDI-01-001 | selesai | 2026-12-22 | Model 2 DocType (0 child table) untuk `erp_edi` | Struct dibangkitkan di crates/erp_edi/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| EDI-02-002 | dikerjakan | 2026-12-22 | Master: Common Code | Validasi tautan unik: crates/erp_edi/src/common_code.rs, tests/common_code.rs (memory+PG). Belum: impor genericode. |
 | FRM-01-001 | selesai | 2026-12-21 | Workspace Cargo, CI (fmt, clippy, test), konvensi error dan logging | Workspace (edition 2024, lint workspace), rust-toolchain, rustfmt, CI GitHub Actions (fmt, clippy -D warnings, test), frappe_core::Error dan frappe_core::logging. |
 | FRM-01-002 | selesai | 2026-12-22 | Konfigurasi site/tenant (satu site = satu database), secrets, environment | frappe_core::conf: SiteConfig (common_site_config + site_config), DbConfig dengan override FRAPPE_DB_* seperti Python, encryption_key untuk secret; satu site per proses (erpnext-server). Teruji di tes unit dan bench CI. |
 | FRM-01-003 | menunggu keputusan | 2026-12-21 | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | Database diputuskan (docs/keputusan/ADR-001-database.md): DB bersama dulu, skema baru menyusul. Frontend (API Frappe vs UI baru) belum diputuskan. |
@@ -172,6 +173,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-11-001 | dikerjakan | 2026-12-22 | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | tools/golden/frappe_stub.py menjalankan fungsi Python Frappe/ERPNext asli (lewat AST, frappe tiruan) untuk membuat golden test; dipakai money.py. Belum: perbandingan GL/SLE ujung ke ujung dengan ERPNext berjalan. |
 | INT-01-001 | selesai | 2026-12-22 | Model 1 DocType (0 child table) untuk `erp_integrations` | Struct dibangkitkan di crates/erp_integrations/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | MFG-01-001 | selesai | 2026-12-22 | Model 53 DocType (34 child table) untuk `erp_manufacturing` | Struct dibangkitkan di crates/erp_manufacturing/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| MFG-02-001 | selesai | 2026-12-22 | Master: Downtime Entry | Logika controller diport penuh: crates/erp_manufacturing/src/downtime.rs, tests/downtime.rs (memory+PG). |
 | MFG-02-003 | selesai | 2026-12-22 | Master: Operation | Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG). |
 | MFG-02-008 | selesai | 2026-12-22 | Master: Workstation Operating Component | Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG). |
 | MFG-03-002 | selesai | 2026-12-22 | Settings: Manufacturing Settings | Logika controller Python diport penuh: crates/erp_manufacturing/src/settings.rs; test tests/settings.rs (memory+PG). |

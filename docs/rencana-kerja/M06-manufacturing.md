@@ -5,7 +5,7 @@ Crate: `erp_manufacturing` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_stock`.
 
 **Jumlah tugas:** 151  
-**Selesai:** 4 tugas, 11 dari 535 poin  
+**Selesai:** 5 tugas, 12 dari 535 poin  
 **Total poin relatif:** 535  
 **Sebaran ukuran:** S 62, M 67, L 14, XL 8
 
@@ -37,7 +37,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| MFG-02-001 | - | Master: Downtime Entry | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 69 baris controller, 53 baris tes |
+| MFG-02-001 | selesai | Master: Downtime Entry | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | Logika controller diport penuh: crates/erp_manufacturing/src/downtime.rs, tests/downtime.rs (memory+PG). |
 | MFG-02-002 | - | Master: Master Production Schedule | L | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 587 baris controller, 369 baris tes; child: Master Production Schedule Item, Production Plan Material Request, Production Plan Sales Order |
 | MFG-02-003 | selesai | Master: Operation | S | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_manufacturing/src/masters.rs; test tests/masters.rs (memory+PG). |
 | MFG-02-004 | - | Master: Plant Floor | M | 4 | `erp_manufacturing` | MFG-01-001, FRM-04-002 | 161 baris controller, 63 baris tes |

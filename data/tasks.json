@@ -18049,9 +18049,9 @@
   "bergantung_pada": "MFG-01-001, FRM-04-002",
   "catatan": "69 baris controller, 53 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Logika controller diport penuh: crates/erp_manufacturing/src/downtime.rs, tests/downtime.rs (memory+PG)."
  },
  {
   "id": "MFG-03-002",
@@ -26761,9 +26761,9 @@
   "bergantung_pada": "EDI-01-001, FRM-04-002",
   "catatan": "149 baris controller, 9 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Validasi tautan unik: crates/erp_edi/src/common_code.rs, tests/common_code.rs (memory+PG). Belum: impor genericode."
  },
  {
   "id": "EDI-04-001",

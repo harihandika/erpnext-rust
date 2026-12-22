@@ -33,7 +33,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | EDI-02-001 | - | Master: Code List | M | 5 | `erp_edi` | EDI-01-001, FRM-04-002 | 207 baris controller, 394 baris tes |
-| EDI-02-002 | - | Master: Common Code | M | 5 | `erp_edi` | EDI-01-001, FRM-04-002 | 149 baris controller, 9 baris tes |
+| EDI-02-002 | dikerjakan | Master: Common Code | M | 5 | `erp_edi` | EDI-01-001, FRM-04-002 | Validasi tautan unik: crates/erp_edi/src/common_code.rs, tests/common_code.rs (memory+PG). Belum: impor genericode. |
 
 ## EDI-04 Logika inti (engine)
 

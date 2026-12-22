@@ -9,6 +9,7 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+mod downtime;
 mod masters;
 
 mod settings;
@@ -20,6 +21,7 @@ use frappe_core::{Registry, Result};
 /// Mendaftarkan DocType modul ini dan controller yang sudah ada.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<DowntimeEntry>()
         .controller::<ManufacturingSettings>()
         .controller::<Operation>()
         .controller::<WorkstationOperatingComponent>();

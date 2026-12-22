@@ -9,7 +9,16 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+mod common_code;
+
 pub use doctypes::*;
 
+use frappe_core::{Registry, Result};
+
+/// Mendaftarkan DocType modul ini dan controllernya.
+pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
+    reg.load_json(DOCTYPE_JSON)?.controller::<CommonCode>();
+    Ok(reg)
+}
+
 // Dipakai controller yang menyusul.
-extern crate frappe_core as _;
