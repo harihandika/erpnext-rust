@@ -15,15 +15,21 @@ use crate::query::{self, Filter, ListQuery};
 use crate::{Error, Result, defaults, naming, store, users};
 
 use crate::doctypes::{
-    Address, Contact, Country, Currency, CustomField, DOCTYPE_JSON, DynamicLink, ErrorLog, Event, Gender,
-    Language, ModuleDef, PropertySetter, Salutation, UtmCampaign, UtmMedium, UtmSource,
+    ActivityLog, Address, Comment, Contact, Country, Currency, CustomField, DOCTYPE_JSON, DynamicLink,
+    ErrorLog, Event, Gender, Language, ModuleDef, PropertySetter, Salutation, Tag, TagLink, ToDo,
+    UtmCampaign, UtmMedium, UtmSource,
 };
 
 /// Mendaftarkan DocType bawaan beserta controllernya. DocType inti ([`crate::CORE_DOCTYPE_JSON`]) didaftarkan
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<ActivityLog>()
         .controller::<Address>()
+        .controller::<Comment>()
+        .controller::<Tag>()
+        .controller::<TagLink>()
+        .controller::<ToDo>()
         .controller::<Contact>()
         .controller::<Country>()
         .controller::<Currency>()

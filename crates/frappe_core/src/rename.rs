@@ -3,11 +3,12 @@
 //! Rujukan dicari di DocType yang terdaftar di [`crate::Registry`]: field Link (juga Single dan baris anak),
 //! Dynamic Link, `parent` baris anak, field `autoname` `field:`, dan Version.
 //!
-//! Belum: rename DocType, File/Comment, penugasan ToDo, user settings, password `__Auth`.
+//! Belum: rename DocType, File, penugasan ToDo, user settings, password `__Auth`.
 
 use frappe_meta::serde_json::Value;
 use frappe_meta::{DocType, FieldType};
 
+use crate::collab;
 use crate::context::Ctx;
 use crate::document::{self, Controller};
 use crate::permissions::{self, Perm};
@@ -183,6 +184,14 @@ pub fn rename<T: Controller>(
         update_links(ctx, meta, old, &new)?;
         let mut doc: T = document::get(ctx, &new)?;
         doc.after_rename(ctx, old, &new, options.merge)?;
+        if ctx.registry.has("Comment") && meta.name != "Comment" {
+            let message = if options.merge {
+                format!("merged {old} into {new}")
+            } else {
+                format!("renamed from {old} to {new}")
+            };
+            collab::add_comment(ctx, &meta.name, &new, "Edit", &message)?;
+        }
         if options.merge {
             ctx.with_flags(
                 |f| f.ignore_permissions = true,

@@ -16,6 +16,7 @@
 
 pub mod auth;
 pub mod builtin;
+pub mod collab;
 pub mod conf;
 pub mod context;
 pub mod custom;
@@ -39,6 +40,7 @@ pub mod pg;
 pub mod query;
 pub mod rename;
 pub mod resource;
+mod sanitize;
 pub mod scheduler;
 pub mod schema;
 pub mod single;
