@@ -11713,9 +11713,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005",
   "catatan": "710 baris controller, 7311 baris tes; posting GL, posting stok, update status dokumen sumber; child: Delivery Note Item, Item Wise Tax Detail, Packed Item, Pricing Rule Detail, Sales Taxes and Charges, Sales Team",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_stock::trade: pengiriman tanpa pajak/diskon/retur, Stock Ledger, GL persediaan vs beban, repost akibat entri mundur, cancel; erp_accounts/tests/buy_sell_cycle.rs (memory+PG). Belum: pajak, retur, product bundle, serial/batch, SO, billing, differential test."
  },
  {
   "id": "STK-05-002",
@@ -11839,9 +11839,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005",
   "catatan": "586 baris controller, 11963 baris tes; posting GL, posting stok, update status dokumen sumber; child: Item Wise Tax Detail, Pricing Rule Detail, Purchase Receipt Item, Purchase Receipt Item Supplied, Purchase Taxes and Charges",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_stock::trade: penerimaan barang tanpa pajak/diskon/retur, Stock Ledger, GL persediaan vs Stock Received But Not Billed, cancel; erp_accounts/tests/buy_sell_cycle.rs (memory+PG). Belum: pajak/valuation tax, retur, barang ditolak, subkontrak, serial/batch, PO, billing, differential test."
  },
  {
   "id": "STK-05-009",

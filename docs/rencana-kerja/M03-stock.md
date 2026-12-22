@@ -155,14 +155,14 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| STK-05-001 | - | Transaksi: Delivery Note | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | 710 baris controller, 7311 baris tes; posting GL, posting stok, update status dokumen sumber; child: Delivery Note Item, Item Wise Tax Detail, Packed Item, P... |
+| STK-05-001 | dikerjakan | Transaksi: Delivery Note | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | erp_stock::trade: pengiriman tanpa pajak/diskon/retur, Stock Ledger, GL persediaan vs beban, repost akibat entri mundur, cancel; erp_accounts/tests/buy_sell_... |
 | STK-05-002 | - | Transaksi: Delivery Trip | L | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 624 baris controller, 603 baris tes; child: Delivery Stop |
 | STK-05-003 | - | Transaksi: Item Standard Cost | L | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 494 baris controller, 1450 baris tes |
 | STK-05-004 | - | Transaksi: Landed Cost Voucher | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | 953 baris controller, 2292 baris tes; posting GL, posting stok; child: Landed Cost Item, Landed Cost Purchase Receipt, Landed Cost Taxes and Charges, Landed ... |
 | STK-05-005 | - | Transaksi: Material Request | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 836 baris controller, 2388 baris tes; update status dokumen sumber; child: Material Request Item |
 | STK-05-006 | - | Transaksi: Packing Slip | M | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 317 baris controller, 273 baris tes; update status dokumen sumber; child: Packing Slip Item |
 | STK-05-007 | - | Transaksi: Pick List | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 2364 baris controller, 5510 baris tes; update status dokumen sumber; child: Pick List Item |
-| STK-05-008 | - | Transaksi: Purchase Receipt | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | 586 baris controller, 11963 baris tes; posting GL, posting stok, update status dokumen sumber; child: Item Wise Tax Detail, Pricing Rule Detail, Purchase Rec... |
+| STK-05-008 | dikerjakan | Transaksi: Purchase Receipt | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | erp_stock::trade: penerimaan barang tanpa pajak/diskon/retur, Stock Ledger, GL persediaan vs Stock Received But Not Billed, cancel; erp_accounts/tests/buy_se... |
 | STK-05-009 | - | Transaksi: Quality Inspection | L | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 740 baris controller, 969 baris tes; child: Quality Inspection Reading |
 | STK-05-010 | - | Transaksi: Repost Item Valuation | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | 1358 baris controller, 1771 baris tes; posting stok |
 | STK-05-011 | - | Transaksi: Serial and Batch Bundle | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | 409 baris controller, 5026 baris tes; child: Serial and Batch Entry |

@@ -13,6 +13,7 @@ mod common;
 mod repost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
+pub mod trade;
 
 pub use common::warehouse_account;
 
@@ -24,6 +25,8 @@ use frappe_core::{Registry, Result};
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<DeliveryNote>()
+        .controller::<PurchaseReceipt>()
         .controller::<StockEntry>()
         .controller::<StockReconciliation>();
     Ok(reg)
