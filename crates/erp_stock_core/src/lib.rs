@@ -9,10 +9,20 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod balance;
+pub mod controllers;
+pub mod ledger;
 pub mod valuation;
 
 pub use doctypes::*;
 
-// Dipakai controller dan mesin stok yang menyusul.
-extern crate erp_accounts_core as _;
-extern crate erp_setup as _;
+use frappe_core::{Registry, Result};
+
+/// Mendaftarkan DocType stok inti dan controllernya. DocType Setup dan akuntansi didaftarkan terpisah.
+pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
+    reg.load_json(DOCTYPE_JSON)?
+        .controller::<Bin>()
+        .controller::<StockLedgerEntry>()
+        .controller::<Warehouse>();
+    Ok(reg)
+}

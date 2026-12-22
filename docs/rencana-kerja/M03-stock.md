@@ -41,7 +41,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | STK-02-001 | - | Master: Batch | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 562 baris controller, 1285 baris tes |
-| STK-02-002 | - | Master: Bin | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 333 baris controller, 232 baris tes |
+| STK-02-002 | dikerjakan | Master: Bin | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Bin: get_or_make_bin, projected_qty, saldo dari ledger. Belum: reserved qty dari order/produksi/subkontrak. |
 | STK-02-003 | - | Master: Customs Tariff Number | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 21 baris controller, 8 baris tes |
 | STK-02-004 | - | Master: Inventory Dimension | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 594 baris controller, 1295 baris tes |
 | STK-02-005 | - | Master: Item | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 2170 baris controller, 2486 baris tes; child: Company Restriction, Item Barcode, Item Customer Detail, Item Default, Item Reorder, Item Supplier, Item Tax, I... |
@@ -61,7 +61,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-02-019 | - | Master: Stock Closing Balance | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 36 baris controller, 115 baris tes |
 | STK-02-020 | - | Master: Stock Entry Type | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 382 baris controller, 371 baris tes |
 | STK-02-021 | - | Master: UOM Category | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 20 baris controller, 37 baris tes |
-| STK-02-022 | - | Master (pohon): Warehouse | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, FRM-03-005 | 460 baris controller, 489 baris tes |
+| STK-02-022 | dikerjakan | Master (pohon): Warehouse | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, FRM-03-005 | Warehouse: autoname, pohon, larangan hapus bila ada stok/ledger/anak. Belum: konversi grup/ledger, akun inventory, onload address. |
 | STK-02-023 | - | Master: Warehouse Type | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 26 baris controller, 15 baris tes |
 
 ## STK-03 Settings
@@ -82,7 +82,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| STK-04-001 | - | Port `stock/stock_ledger.py` | XL | 1 | `erp_stock_core` | STK-01-001 | 3831 baris Python |
+| STK-04-001 | dikerjakan | Port `stock/stock_ledger.py` | XL | 1 | `erp_stock_core` | STK-01-001 | balance.rs (process_sle tanpa serial/batch, identik Python pada 327.183 pergerakan acak) dan ledger.rs (make_sl_entries, batal, entri mundur, stok negatif, B... |
 | STK-04-002 | - | Port `stock/doctype/stock_entry/services/manufacturing.py` | XL | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 2246 baris Python |
 | STK-04-003 | - | Port `stock/expected_valuation.py` | L | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 1095 baris Python |
 | STK-04-004 | - | Port `stock/valuation_adjustment.py` | L | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 1026 baris Python |
@@ -169,7 +169,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-05-012 | - | Transaksi: Shipment | M | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 248 baris controller, 384 baris tes; child: Shipment Delivery Note, Shipment Parcel |
 | STK-05-013 | - | Transaksi: Stock Closing Entry | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | 752 baris controller, 776 baris tes |
 | STK-05-014 | - | Transaksi: Stock Entry | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | 2817 baris controller, 7668 baris tes; posting GL, posting stok, update status dokumen sumber; child: Landed Cost Taxes and Charges, Stock Entry Detail |
-| STK-05-015 | - | Transaksi: Stock Ledger Entry | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | 492 baris controller, 2558 baris tes |
+| STK-05-015 | dikerjakan | Transaksi: Stock Ledger Entry | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | Controller SLE: wajib, gudang, tahun buku, pembekuan; tests/ledger.rs. Belum: batch kedaluwarsa, dimensi, role transaksi mundur, serial/batch bundle. |
 | STK-05-016 | - | Transaksi: Stock Reconciliation | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | 2094 baris controller, 4023 baris tes; posting GL, posting stok; child: Stock Reconciliation Item |
 | STK-05-017 | - | Transaksi: Stock Reservation Entry | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 2501 baris controller, 3353 baris tes; child: Serial and Batch Entry |
 

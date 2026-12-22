@@ -10039,9 +10039,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "333 baris controller, 232 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Bin: get_or_make_bin, projected_qty, saldo dari ledger. Belum: reserved qty dari order/produksi/subkontrak."
  },
  {
   "id": "STK-02-003",
@@ -10489,9 +10489,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002, FRM-03-005",
   "catatan": "460 baris controller, 489 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Warehouse: autoname, pohon, larangan hapus bila ada stok/ledger/anak. Belum: konversi grup/ledger, akun inventory, onload address."
  },
  {
   "id": "STK-02-023",
@@ -10525,9 +10525,9 @@
   "bergantung_pada": "STK-01-001",
   "catatan": "3831 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "balance.rs (process_sle tanpa serial/batch, identik Python pada 327.183 pergerakan acak) dan ledger.rs (make_sl_entries, batal, entri mundur, stok negatif, Bin); tests/balance.rs, tests/ledger.rs (memory+PG). Belum: serial/batch, Standard Cost, dimensi, stok cadangan, repost antar gudang, GL perpetual."
  },
  {
   "id": "STK-04-002",
@@ -11965,9 +11965,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002, STK-04-001, STK-04-005",
   "catatan": "492 baris controller, 2558 baris tes",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Controller SLE: wajib, gudang, tahun buku, pembekuan; tests/ledger.rs. Belum: batch kedaluwarsa, dimensi, role transaksi mundur, serial/batch bundle."
  },
  {
   "id": "STK-05-016",
