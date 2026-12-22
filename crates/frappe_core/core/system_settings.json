@@ -27,6 +27,20 @@
    "fieldname": "dormant_days",
    "fieldtype": "Int",
    "label": "Run Jobs only Daily if Inactive For (Days)"
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_two_factor_auth",
+   "fieldtype": "Check",
+   "label": "Enable Two Factor Auth"
+  },
+  {
+   "default": "0",
+   "depends_on": "enable_two_factor_auth",
+   "description": "If enabled, all users can login from any IP Address using Two Factor Auth. This can also be set only for specific user(s) in User Page",
+   "fieldname": "bypass_restrict_ip_check_if_2fa_enabled",
+   "fieldtype": "Check",
+   "label": "Bypass restricted IP Address check If Two Factor Auth Enabled"
   }
  ]
 }

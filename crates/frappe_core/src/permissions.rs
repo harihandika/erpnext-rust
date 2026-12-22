@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use frappe_meta::serde_json::Value;
-use frappe_meta::{DocPerm, DocType};
+use frappe_meta::{DocField, DocPerm, DocType};
 
 use crate::document::{self, Controller, to_row};
 use crate::store::{self, Filters, Row};
@@ -533,6 +533,61 @@ pub fn permlevel_access(ctx: &mut Ctx<'_>, meta: &DocType, ptype: Perm) -> Resul
         }
     }
     Ok(levels)
+}
+
+/// Level `read` yang boleh dibaca user, atau `None` bila tidak ada yang perlu disaring: Administrator, atau semua
+/// field DocType dan anaknya `permlevel` 0.
+fn read_levels(ctx: &mut Ctx<'_>, meta: &DocType) -> Result<Option<Vec<i64>>> {
+    if ctx.user == ADMINISTRATOR {
+        return Ok(None);
+    }
+    let mut leveled = meta.fields.iter().any(|f| f.permlevel != 0);
+    for (_, child) in meta.table_fields() {
+        leveled |= ctx.doctype(child)?.fields.iter().any(|f| f.permlevel != 0);
+    }
+    if !leveled {
+        return Ok(None);
+    }
+    permlevel_access(ctx, meta, Perm::Read).map(Some)
+}
+
+fn hidden(levels: &[i64], f: &DocField) -> bool {
+    f.permlevel != 0 && !levels.contains(&f.permlevel)
+}
+
+/// `apply_fieldlevel_read_permissions`: hapus field yang `permlevel`-nya tidak boleh dibaca user, juga di baris
+/// anak. Masking field (`mask_fields`) belum.
+pub fn apply_fieldlevel_read_permissions(ctx: &mut Ctx<'_>, meta: &DocType, row: &mut Row) -> Result<()> {
+    let Some(levels) = read_levels(ctx, meta)? else {
+        return Ok(());
+    };
+    for f in meta.fields.iter().filter(|f| hidden(&levels, f)) {
+        row.remove(&f.fieldname);
+    }
+    for (field, child) in meta.table_fields() {
+        let child_meta = ctx.doctype(child)?;
+        if let Some(Value::Array(items)) = row.get_mut(&field.fieldname) {
+            for item in items.iter_mut().filter_map(Value::as_object_mut) {
+                for f in child_meta.fields.iter().filter(|f| hidden(&levels, f)) {
+                    item.remove(&f.fieldname);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Field `meta` (tanpa baris anak) yang tidak boleh dibaca user karena `permlevel`.
+pub fn unreadable_fields(ctx: &mut Ctx<'_>, meta: &DocType) -> Result<Vec<String>> {
+    let Some(levels) = read_levels(ctx, meta)? else {
+        return Ok(Vec::new());
+    };
+    Ok(meta
+        .fields
+        .iter()
+        .filter(|f| hidden(&levels, f))
+        .map(|f| f.fieldname.clone())
+        .collect())
 }
 
 /// `frappe.has_permission(..., throw=True)`: [`Error::PermissionDenied`] "No permission for ...".

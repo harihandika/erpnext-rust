@@ -10,6 +10,7 @@
 //! | `frappe.DoesNotExistError` | [`Error::NotFound`] |
 //! | `frappe.DuplicateEntryError` | [`Error::Duplicate`] |
 //! | `frappe.PermissionError` | [`Error::PermissionDenied`] |
+//! | `frappe.AuthenticationError` | [`Error::Authentication`] |
 //! | `frappe.TimestampMismatchError` | [`Error::Conflict`] |
 //!
 //! Error khusus modul (mis. `StockOverReturnError`) memakai [`Error::Validation`] dengan `kind`.
@@ -57,6 +58,9 @@ pub enum Error {
     /// Pengguna tidak punya izin.
     #[error("not permitted: {0}")]
     PermissionDenied(String),
+    /// Login atau token API ditolak (HTTP 401).
+    #[error("{0}")]
+    Authentication(String),
     /// Dokumen diubah orang lain sejak dibaca.
     #[error("{doctype} {name} has been modified after you opened it")]
     Conflict {
@@ -104,10 +108,17 @@ impl Error {
     /// Kode HTTP yang dipakai Frappe untuk error ini (`http_status_code` di `frappe/exceptions.py`).
     pub fn http_status(&self) -> u16 {
         match self {
+            // `CSRFTokenError` dan turunannya (`InvalidAuthorizationToken`).
+            Error::Validation { kind, .. }
+                if matches!(&**kind, "CSRFTokenError" | "InvalidAuthorizationToken") =>
+            {
+                400
+            }
             Error::Validation { .. } | Error::Mandatory { .. } | Error::Conflict { .. } => 417,
             Error::NotFound { .. } => 404,
             Error::Duplicate { .. } => 409,
             Error::PermissionDenied(_) => 403,
+            Error::Authentication(_) => 401,
             Error::Database(_) | Error::Meta(_) | Error::Json(_) => 500,
         }
     }
@@ -120,6 +131,7 @@ impl Error {
             Error::NotFound { .. } => "DoesNotExistError",
             Error::Duplicate { .. } => "DuplicateEntryError",
             Error::PermissionDenied(_) => "PermissionError",
+            Error::Authentication(_) => "AuthenticationError",
             Error::Conflict { .. } => "TimestampMismatchError",
             Error::Database(_) => "DatabaseError",
             Error::Meta(_) => "MetaError",

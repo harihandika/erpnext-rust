@@ -277,6 +277,22 @@ pub fn singles_table(dialect: Dialect) -> String {
     }
 }
 
+/// `__Auth`: password dan secret terenkripsi, sama dengan `framework_mariadb.sql` / `framework_postgres.sql` Frappe.
+pub fn auth_table(dialect: Dialect) -> String {
+    match dialect {
+        Dialect::MariaDb => "create table `__Auth` (`doctype` varchar(140) not null, `name` varchar(255) not null, \
+                             `fieldname` varchar(140) not null, `password` text not null, \
+                             `encrypted` tinyint not null default 0, primary key (`doctype`, `name`, `fieldname`)) \
+                             ENGINE=InnoDB ROW_FORMAT=DYNAMIC CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            .into(),
+        Dialect::Postgres => "create table \"__Auth\" (\"doctype\" varchar(140) not null, \"name\" varchar(255) not null, \
+                              \"fieldname\" varchar(140) not null, \"password\" text not null, \
+                              \"encrypted\" int not null default 0, primary key (\"doctype\", \"name\", \"fieldname\")); \
+                              create index on \"__Auth\" (\"doctype\", \"name\", \"fieldname\")"
+            .into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use frappe_meta::serde_json::{from_value, json};

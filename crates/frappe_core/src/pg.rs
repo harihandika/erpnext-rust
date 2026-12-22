@@ -19,7 +19,7 @@ use postgres::error::SqlState;
 use postgres::types::ToSql;
 use postgres::{Client, NoTls};
 
-use crate::schema::{Dialect, create_table, series_table, singles_table};
+use crate::schema::{Dialect, auth_table, create_table, series_table, singles_table};
 use crate::store::{Filters, Row, Store, single_text};
 use crate::{Error, Registry, Result};
 
@@ -147,7 +147,11 @@ impl PgStore {
             quote(&schema)
         ))?;
         s.temp_schema = Some(schema);
-        let mut ddl = vec![series_table(Dialect::Postgres), singles_table(Dialect::Postgres)];
+        let mut ddl = vec![
+            series_table(Dialect::Postgres),
+            singles_table(Dialect::Postgres),
+            auth_table(Dialect::Postgres),
+        ];
         for dt in registry.doctypes().filter(|d| !d.issingle) {
             ddl.extend(create_table(dt, Dialect::Postgres));
         }
@@ -360,6 +364,36 @@ impl Store for PgStore {
                 )
                 .map_err(db)?;
         }
+        Ok(())
+    }
+
+    fn encrypted_password(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        let rows = self
+            .client
+            .query(
+                "select password::text from \"__Auth\" where doctype = $1::text and name = $2::text \
+                 and fieldname = $3::text and encrypted = 1 limit 1",
+                &[&doctype, &name, &fieldname],
+            )
+            .map_err(db)?;
+        Ok(rows.first().and_then(|r| r.get::<_, Option<String>>(0)))
+    }
+
+    fn set_encrypted_password(
+        &mut self,
+        doctype: &str,
+        name: &str,
+        fieldname: &str,
+        value: &str,
+    ) -> Result<()> {
+        self.client
+            .execute(
+                "insert into \"__Auth\" (doctype, name, fieldname, password, encrypted) \
+                 values ($1::text, $2::text, $3::text, $4::text, 1) \
+                 on conflict (doctype, name, fieldname) do update set password = excluded.password",
+                &[&doctype, &name, &fieldname, &value],
+            )
+            .map_err(db)?;
         Ok(())
     }
 }

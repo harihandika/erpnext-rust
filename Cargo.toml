@@ -58,3 +58,5 @@ syn = { version = "2", features = ["full", "parsing"] }
 md5 = "0.7"
 sha1_smol = "1"
 postgres = "0.19"
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+base64 = "0.22"

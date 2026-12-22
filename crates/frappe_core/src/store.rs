@@ -3,8 +3,9 @@
 //! [`Store`] bekerja dengan baris generik ([`Row`]) per DocType. Implementasi SQL untuk database ERPNext
 //! (FRM-03-001) memetakan DocType ke tabel `tab<DocType>`, dan Single DocType ke `tabSingles` lewat
 //! [`Store::singles`]/[`Store::set_singles`] (FRM-03-004, dipakai [`crate::single`]). Kode modul tidak pernah menulis
-//! SQL ke tabel itu secara langsung, sehingga skema bisa diganti nanti tanpa mengubah modul. [`MemoryStore`] dipakai
-//! untuk tes.
+//! SQL ke tabel itu secara langsung, sehingga skema bisa diganti nanti tanpa mengubah modul. Password terenkripsi
+//! (`__Auth`) lewat [`Store::encrypted_password`]/[`Store::set_encrypted_password`], dipakai [`crate::auth`].
+//! [`MemoryStore`] dipakai untuk tes.
 
 use std::collections::BTreeMap;
 
@@ -19,8 +20,8 @@ pub type Row = Map<String, Value>;
 pub type Filters<'a> = &'a [(&'a str, Value)];
 
 /// Operasi database yang dipakai pipeline dokumen. Bersifat sinkron; lapisan HTTP memanggilnya lewat
-/// `spawn_blocking` (lihat `docs/keputusan/ADR-002-pipeline-sinkron.md`).
-pub trait Store {
+/// `spawn_blocking` (lihat `docs/keputusan/ADR-002-pipeline-sinkron.md`), jadi store harus bisa dipindah antar thread.
+pub trait Store: Send {
     /// Mulai transaksi.
     fn begin(&mut self) -> Result<()>;
     /// Simpan transaksi.
@@ -43,6 +44,16 @@ pub trait Store {
     /// Tulis field Single DocType sebagai teks ([`single_text`]). Field di `values` diganti (`set_single_value`);
     /// dengan `replace`, semua field DocType itu dihapus dulu (`update_single`).
     fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()>;
+    /// Nilai terenkripsi di `__Auth` (`get_decrypted_password` sebelum dekripsi): baris dengan `encrypted` = 1.
+    fn encrypted_password(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>>;
+    /// Simpan atau ganti nilai terenkripsi di `__Auth` dengan `encrypted` = 1 (`set_encrypted_password`).
+    fn set_encrypted_password(
+        &mut self,
+        doctype: &str,
+        name: &str,
+        fieldname: &str,
+        value: &str,
+    ) -> Result<()>;
 }
 
 /// `Box<dyn Store>` (mis. hasil [`test_store`]) bisa dipakai langsung sebagai store.
@@ -76,6 +87,18 @@ impl<S: Store + ?Sized> Store for Box<S> {
     }
     fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()> {
         (**self).set_singles(doctype, values, replace)
+    }
+    fn encrypted_password(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        (**self).encrypted_password(doctype, name, fieldname)
+    }
+    fn set_encrypted_password(
+        &mut self,
+        doctype: &str,
+        name: &str,
+        fieldname: &str,
+        value: &str,
+    ) -> Result<()> {
+        (**self).set_encrypted_password(doctype, name, fieldname, value)
     }
 }
 
@@ -138,6 +161,8 @@ struct Data {
     series: BTreeMap<String, u64>,
     /// Single DocType -> field -> nilai teks (`tabSingles`).
     singles: BTreeMap<String, Row>,
+    /// `(doctype, name, fieldname)` -> nilai terenkripsi (`__Auth`).
+    auth: BTreeMap<(String, String, String), String>,
 }
 
 /// Penyimpanan di memori untuk tes. Transaksi disimulasikan dengan salinan data.
@@ -250,6 +275,23 @@ impl Store for MemoryStore {
         for (field, v) in values {
             fields.insert(field.clone(), single_text(v).map_or(Value::Null, Value::String));
         }
+        Ok(())
+    }
+
+    fn encrypted_password(&mut self, doctype: &str, name: &str, fieldname: &str) -> Result<Option<String>> {
+        let key = (doctype.to_string(), name.to_string(), fieldname.to_string());
+        Ok(self.data.auth.get(&key).cloned())
+    }
+
+    fn set_encrypted_password(
+        &mut self,
+        doctype: &str,
+        name: &str,
+        fieldname: &str,
+        value: &str,
+    ) -> Result<()> {
+        let key = (doctype.to_string(), name.to_string(), fieldname.to_string());
+        self.data.auth.insert(key, value.to_string());
         Ok(())
     }
 }

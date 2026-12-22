@@ -92,6 +92,38 @@
    "no_copy": 1,
    "read_only": 1,
    "search_index": 1
+  },
+  {
+   "description": "Allow this user to log in only from these networks, in CIDR notation. Separate multiple networks with commas, e.g. 10.0.0.0/24, 203.0.113.7/32, 2001:db8::/32. A single address is saved as /32 (IPv4) or /128 (IPv6).",
+   "fieldname": "restrict_ip",
+   "fieldtype": "Small Text",
+   "label": "Restrict IP",
+   "permlevel": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.restrict_ip && doc.restrict_ip.length",
+   "description": "If enabled,  user can login from any IP Address using Two Factor Auth, this can also be set for all users in System Settings",
+   "fieldname": "bypass_restrict_ip_check_if_2fa_enabled",
+   "fieldtype": "Check",
+   "label": "Bypass Restricted IP Address Check If Two Factor Auth Enabled"
+  },
+  {
+   "description": "API Key cannot be regenerated",
+   "fieldname": "api_key",
+   "fieldtype": "Data",
+   "label": "API Key",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "api_secret",
+   "fieldtype": "Password",
+   "label": "API Secret",
+   "permlevel": 1,
+   "read_only": 1
   }
  ]
 }

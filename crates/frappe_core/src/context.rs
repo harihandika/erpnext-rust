@@ -6,8 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use frappe_meta::DocType;
 use frappe_meta::chrono::{DateTime, Duration, NaiveDateTime};
 
+use crate::document::Controller;
 use crate::num::NumberSettings;
 use crate::permissions::{DocHook, PermissionSettings, QueryHook};
+use crate::resource::Resource;
 use crate::scheduler::{Frequency, Job, ScheduledJob};
 use crate::store::{Row, Store};
 use crate::{Error, Result};
@@ -23,6 +25,7 @@ pub struct Registry {
     doc_hooks: HashMap<String, Vec<DocHook>>,
     query_hooks: HashMap<String, Vec<QueryHook>>,
     jobs: Vec<ScheduledJob>,
+    resources: HashMap<String, Resource>,
 }
 
 impl Registry {
@@ -50,6 +53,17 @@ impl Registry {
     /// DocType sudah didaftarkan.
     pub fn has(&self, doctype: &str) -> bool {
         self.doctypes.contains_key(doctype)
+    }
+
+    /// Mendaftarkan controller `T` untuk CRUD generik ([`crate::resource`], `/api/resource/<DocType>`).
+    pub fn controller<T: Controller>(&mut self) -> &mut Self {
+        self.resources.insert(T::DOCTYPE.to_string(), Resource::of::<T>());
+        self
+    }
+
+    /// Fungsi CRUD generik untuk `doctype`, bila controller-nya didaftarkan.
+    pub fn resource(&self, doctype: &str) -> Option<&Resource> {
+        self.resources.get(doctype)
     }
 
     /// Semua DocType terdaftar (urutan tidak tetap).

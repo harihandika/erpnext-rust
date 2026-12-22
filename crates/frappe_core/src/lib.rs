@@ -14,6 +14,7 @@
 //!
 //! Status per tugas ada di `docs/rencana-kerja/status.json`; ringkasan di `docs/HANDOVER.md`.
 
+pub mod auth;
 pub mod conf;
 pub mod context;
 pub mod defaults;
@@ -26,6 +27,7 @@ pub mod num;
 pub mod permissions;
 #[cfg(feature = "postgres")]
 pub mod pg;
+pub mod resource;
 pub mod scheduler;
 pub mod schema;
 pub mod single;

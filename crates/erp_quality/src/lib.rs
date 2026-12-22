@@ -24,8 +24,17 @@ use frappe_core::{Registry, Result};
 /// Method Python yang digantikan [`jobs::review`] (kunci baris `Scheduled Job Type`).
 pub const REVIEW_JOB: &str = "erpnext.quality_management.doctype.quality_review.quality_review.review";
 
-/// Mendaftarkan modul ke registri: DocType dan job terjadwal (`scheduler_events` di `hooks.py`).
+/// Mendaftarkan modul ke registri: DocType, controller untuk `/api/resource`, dan job terjadwal (`scheduler_events`
+/// di `hooks.py`).
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
-    reg.load_json(DOCTYPE_JSON)?;
+    reg.load_json(DOCTYPE_JSON)?
+        .controller::<NonConformance>()
+        .controller::<QualityAction>()
+        .controller::<QualityFeedback>()
+        .controller::<QualityFeedbackTemplate>()
+        .controller::<QualityGoal>()
+        .controller::<QualityMeeting>()
+        .controller::<QualityProcedure>()
+        .controller::<QualityReview>();
     Ok(reg.scheduler_event(Frequency::DailyMaintenance, REVIEW_JOB, jobs::review))
 }
