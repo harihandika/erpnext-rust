@@ -682,7 +682,11 @@ impl Store for PgStore {
             .order
             .iter()
             .filter(|o| cols.iter().any(|(c, _)| *c == o.column))
-            .map(|o| format!("{} {}", quote(&o.column), if o.desc { "desc" } else { "asc" }))
+            // Dengan nama tabel: `order by "qty"` saja akan memakai kolom hasil `"qty"::text` (urutan teks).
+            .map(|o| {
+                let dir = if o.desc { "desc" } else { "asc" };
+                format!("{}.{} {dir}", table(doctype), quote(&o.column))
+            })
             .collect();
         let order = if order.is_empty() {
             String::new()
