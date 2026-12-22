@@ -565,7 +565,8 @@ pub fn tick_site(
     forwarder: Option<&mut dyn Forwarder>,
 ) -> Result<Vec<JobRun>> {
     let mut store = connect()?;
-    let mut ctx = Ctx::new(&mut *store, registry, ADMINISTRATOR);
+    let custom = crate::custom::apply(&mut *store, registry)?;
+    let mut ctx = Ctx::new(&mut *store, custom.as_ref().unwrap_or(registry), ADMINISTRATOR);
     crate::site::apply_system_settings(&mut ctx)?;
     tick(&mut ctx, settings, forwarder)
 }

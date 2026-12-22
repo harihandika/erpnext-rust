@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 19 tugas, 68 dari 217 poin  
+**Selesai:** 20 tugas, 76 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -36,7 +36,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 | FRM-02-001 | selesai | Parser JSON DocType: field, tipe, opsi, permission, flag (istable, issingle, is_tree, is_submittable) | M | 0 | `frappe_core` | FRM-01-001 | frappe_meta::DocType/DocField/DocPerm; diuji terhadap 537 DocType ERPNext asli. |
 | FRM-02-002 | selesai | Codegen struct Rust + child table dari JSON DocType (build script) | L | 0 | `frappe_core` | FRM-02-001 | frappe_meta::codegen + run_build_script; kode untuk 537 DocType lolos parse syn. Struct punya field `extra` (custom field) dan konstanta DOCTYPE_JSON. |
 | FRM-02-003 | selesai | Tipe field: Data, Link, Dynamic Link, Select, Currency, Float, Int, Check, Date, Datetime, Text, JSON, Table, Attach | M | 0 | `frappe_core` | FRM-02-001 | frappe_meta::FieldType (46 tipe, dicocokkan dengan frappe/model/__init__.py) dan serde helper nilai gaya Frappe. |
-| FRM-02-004 | - | Custom Field dan Property Setter (perubahan DocType saat runtime) | L | 0 | `frappe_core` | FRM-02-002, FRM-03-001 | - |
+| FRM-02-004 | selesai | Custom Field dan Property Setter (perubahan DocType saat runtime) | L | 0 | `frappe_core` | FRM-02-002, FRM-03-001 | frappe_core::custom: DocType Custom Field dan Property Setter beserta controllernya, custom::apply membuat registri tersesuaikan (dipakai frappe_http per per... |
 | FRM-02-005 | selesai | Aritmetika uang dan presisi: port flt(), cint(), aturan precision per field/mata uang (rust_decimal) | M | 0 | `frappe_core` | - | frappe_core::num: rounded (Banker's legacy/Banker's/Commercial), flt, cint, NumberSettings::precision sesuai frappe/utils/data.py. |
 
 ## FRM-03 Database dan persistensi

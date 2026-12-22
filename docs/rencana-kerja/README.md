@@ -37,13 +37,13 @@ Fase (0-5)
 
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
-| 0 | `erp_quality`, `frappe_core` | 68 | 28 | 243 | 77 |
+| 0 | `erp_quality`, `frappe_core` | 68 | 29 | 243 | 85 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 0 | 873 | 0 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 0 | 424 | 0 |
 | 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 0 | 1889 | 0 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 0 | 972 | 0 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 0 | 253 | 0 |
-| **Total** | | **1517** | **28** | **4654** | **77** |
+| **Total** | | **1517** | **29** | **4654** | **85** |
 
 ## Progres
 
@@ -57,6 +57,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-02-001 | selesai | 2026-12-21 | Parser JSON DocType: field, tipe, opsi, permission, flag (istable, issingle, is_tree, is_submittable) | frappe_meta::DocType/DocField/DocPerm; diuji terhadap 537 DocType ERPNext asli. |
 | FRM-02-002 | selesai | 2026-12-21 | Codegen struct Rust + child table dari JSON DocType (build script) | frappe_meta::codegen + run_build_script; kode untuk 537 DocType lolos parse syn. Struct punya field `extra` (custom field) dan konstanta DOCTYPE_JSON. |
 | FRM-02-003 | selesai | 2026-12-21 | Tipe field: Data, Link, Dynamic Link, Select, Currency, Float, Int, Check, Date, Datetime, Text, JSON, Table, Attach | frappe_meta::FieldType (46 tipe, dicocokkan dengan frappe/model/__init__.py) dan serde helper nilai gaya Frappe. |
+| FRM-02-004 | selesai | 2026-12-22 | Custom Field dan Property Setter (perubahan DocType saat runtime) | frappe_core::custom: DocType Custom Field dan Property Setter beserta controllernya, custom::apply membuat registri tersesuaikan (dipakai frappe_http per permintaan dan scheduler per tick), sort_fields/insert_after, Store::sync_doctype mengubah tabel PostgreSQL. Belum: Custom DocPerm, DocType Link/Action/State. Tes custom_fields. |
 | FRM-02-005 | selesai | 2026-12-22 | Aritmetika uang dan presisi: port flt(), cint(), aturan precision per field/mata uang (rust_decimal) | frappe_core::num: rounded (Banker's legacy/Banker's/Commercial), flt, cint, NumberSettings::precision sesuai frappe/utils/data.py. |
 | FRM-03-001 | dikerjakan | 2026-12-22 | Lapisan database (sqlx) untuk MariaDB dan PostgreSQL, transaksi, pool koneksi | frappe_core::pg::PgStore (fitur `postgres`, driver sinkron sesuai ADR-002): CRUD, transaksi, tabSeries, kolom dari information_schema. 22 Des 2026: 61 tes workspace (termasuk 22 tes Python Quality dan siklus submit/cancel/amend) lulus di PostgreSQL 18.7 lokal. Single DocType di tabSingles (FRM-03-004). Belum: Store MariaDB. 22 Des 2026: PgStore::connect_site dari DbConfig (db_* site config dan FRAPPE_DB_*, search_path db_schema, REPEATABLE READ seperti Frappe), dipakai erpnext-server dengan satu koneksi per permintaan; diuji di CI (f233037). 22 Des 2026: pool PgPool/PooledStore (max_open, rollback saat kembali, idle 5 menit, cache kolom dikosongkan per pengambilan), erpnext-server --db-pool; CI 0759065 131 tes, bench ERPNext run 51081233614 lulus. |
 | FRM-03-002 | dikerjakan | 2026-12-22 | Pembuatan/sinkronisasi tabel tab<DocType> dan kolom standar (name, owner, creation, modified, docstatus, idx, parent*) | frappe_core::schema: DDL MariaDB dan PostgreSQL sama dengan frappe/database/{mariadb,postgres}/schema.py (tipe kolom, kolom standar/anak, index, nama index Postgres). DDL Postgres terbukti jalan di PostgreSQL 18.7 lewat PgStore::temp_schema. 22 Des 2026: schema::alter_table (port PostgresTable.alter: kolom baru, tipe dengan USING, NOT NULL/default, index, unique tambah/lepas, index modified) + PgStore::table_columns_description/sync_table/sync_registry; tes unit dan PostgreSQL (create tidak perlu alter, sinkron idempoten), CI ef34333 135 tes. Belum: nullability, UUID, MariaDB. |

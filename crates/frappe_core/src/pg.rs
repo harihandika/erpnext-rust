@@ -601,6 +601,9 @@ impl Drop for PooledStore {
 }
 
 impl Store for PooledStore {
+    fn sync_doctype(&mut self, dt: &frappe_meta::DocType) -> Result<()> {
+        self.conn()?.sync_doctype(dt)
+    }
     fn begin(&mut self) -> Result<()> {
         self.conn()?.begin()
     }
@@ -665,6 +668,10 @@ impl Drop for PgStore {
 }
 
 impl Store for PgStore {
+    fn sync_doctype(&mut self, dt: &frappe_meta::DocType) -> Result<()> {
+        self.sync_table(dt).map(drop)
+    }
+
     fn begin(&mut self) -> Result<()> {
         self.client.batch_execute("begin").map_err(db)
     }

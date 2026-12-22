@@ -1,6 +1,7 @@
 //! Konteks satu operasi ([`Ctx`]) dan registri app ([`Registry`]).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use frappe_meta::DocType;
@@ -19,9 +20,9 @@ use crate::{Error, Result};
 pub type NamingVar = fn(&mut Ctx<'_>, &Row, &str) -> Result<String>;
 
 /// Registri app: metadata DocType dan hook yang didaftarkan modul. Dibangun sekali saat startup.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Registry {
-    doctypes: HashMap<String, DocType>,
+    doctypes: HashMap<String, Arc<DocType>>,
     naming_vars: HashMap<String, NamingVar>,
     doc_hooks: HashMap<String, Vec<DocHook>>,
     query_hooks: HashMap<String, Vec<QueryHook>>,
@@ -44,7 +45,7 @@ impl Registry {
 
     /// Mendaftarkan atau mengganti satu DocType.
     pub fn add(&mut self, dt: DocType) -> &mut Self {
-        self.doctypes.insert(dt.name.clone(), dt);
+        self.doctypes.insert(dt.name.clone(), Arc::new(dt));
         self
     }
 
@@ -52,6 +53,7 @@ impl Registry {
     pub fn get(&self, doctype: &str) -> Result<&DocType> {
         self.doctypes
             .get(doctype)
+            .map(Arc::as_ref)
             .ok_or_else(|| Error::not_found("DocType", doctype))
     }
 
@@ -97,7 +99,7 @@ impl Registry {
 
     /// Semua DocType terdaftar (urutan tidak tetap).
     pub fn doctypes(&self) -> impl Iterator<Item = &DocType> {
-        self.doctypes.values()
+        self.doctypes.values().map(Arc::as_ref)
     }
 
     /// Mendaftarkan parser variabel naming series, mis. `registry.naming_var("FY", fiscal_year)`.

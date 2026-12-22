@@ -18,6 +18,7 @@ pub mod auth;
 pub mod builtin;
 pub mod conf;
 pub mod context;
+pub mod custom;
 mod data_option;
 pub mod defaults;
 /// Struct DocType bawaan Frappe hasil codegen (Currency, Address, Contact, ...).

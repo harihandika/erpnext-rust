@@ -34,7 +34,7 @@ use frappe_core::permissions::GUEST;
 use frappe_core::query::StoreQuery;
 use frappe_core::resource::{self, ListArgs};
 use frappe_core::store::Filters;
-use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, method, site};
+use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, custom, method, site};
 use proxy::Proxy;
 
 /// Batas ukuran body permintaan.
@@ -277,7 +277,9 @@ where
             req.client_ip.as_deref(),
         )?;
         let commit = matches!(req.method.as_str(), "POST" | "PUT" | "DELETE" | "PATCH");
-        let mut ctx = Ctx::new(&mut *store, registry, user);
+        // Custom Field dan Property Setter dibaca setiap permintaan, seperti meta Frappe setelah cache dibuang.
+        let custom = custom::apply(&mut *store, registry)?;
+        let mut ctx = Ctx::new(&mut *store, custom.as_ref().unwrap_or(registry), user);
         site::apply_system_settings(&mut ctx)?;
         ctx.transaction_with(commit, |ctx| op(ctx, &req))
     });

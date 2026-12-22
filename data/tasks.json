@@ -121,9 +121,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::custom: DocType Custom Field dan Property Setter beserta controllernya, custom::apply membuat registri tersesuaikan (dipakai frappe_http per permintaan dan scheduler per tick), sort_fields/insert_after, Store::sync_doctype mengubah tabel PostgreSQL. Belum: Custom DocPerm, DocType Link/Action/State. Tes custom_fields."
  },
  {
   "id": "FRM-02-005",
