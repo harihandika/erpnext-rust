@@ -268,7 +268,8 @@ fn errors_like_frappe_v1() -> TestResult {
             .await?;
         assert_eq!(
             (status, &body["exc_type"]),
-            (StatusCode::EXPECTATION_FAILED, &json!("MandatoryError"))
+            (StatusCode::EXPECTATION_FAILED, &json!("ValidationError")),
+            "nama field:goal kosong, seperti bench ERPNext"
         );
         let (status, body) = call("POST", GOALS)
             .json(json!({"goal": "G3", "idx": "x"}))

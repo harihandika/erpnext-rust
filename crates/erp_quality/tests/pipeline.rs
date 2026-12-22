@@ -88,9 +88,11 @@ fn generic_validation_and_rollback() -> Result<()> {
     let mut ctx = ctx(&mut store, &reg);
 
     let mut g: QualityGoal = document::new_doc(&ctx)?;
-    assert!(
-        matches!(document::insert(&mut ctx, &mut g), Err(Error::Mandatory { ref fields, .. }) if fields == &["Goal"])
-    );
+    // Penamaan `field:goal` berjalan sebelum cek field wajib, seperti `set_name_from_naming_options`.
+    assert!(matches!(
+        document::insert(&mut ctx, &mut g),
+        Err(Error::Validation { ref message, .. }) if message == "Goal is required"
+    ));
 
     g.goal = Some("X".into());
     g.frequency = Some("Hourly".into());

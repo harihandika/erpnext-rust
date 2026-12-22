@@ -119,6 +119,7 @@ jobs:
         run: ../env/bin/python "$GITHUB_WORKSPACE/rust/tools/bench/prepare.py" "$SITE" keys "$RUNNER_TEMP/keys.json"
 
       - name: Gunicorn dan worker Python
+        id: python
         working-directory: ${{ env.BENCH }}/sites
         run: |
           if [ -x ../env/bin/gunicorn ]; then
@@ -144,6 +145,7 @@ jobs:
           exit "$smoke"
 
       - name: Scheduler lewat erpnext-server
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         working-directory: ${{ env.BENCH }}/sites
         run: |
           prepare="$GITHUB_WORKSPACE/rust/tools/bench/prepare.py"

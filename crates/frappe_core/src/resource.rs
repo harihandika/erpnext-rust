@@ -41,15 +41,19 @@ impl Resource {
     }
 }
 
-/// `doc.as_dict()` yang disaring: `doctype` di dokumen dan baris anak, lalu field `permlevel` yang tidak boleh
-/// dibaca dihapus (`copy_with_fieldlevel_read_permissions`).
+/// Dokumen seperti yang dikirim Frappe (`Document.__json__` = `as_dict(no_nulls=True)`): field bernilai null tidak
+/// ikut, juga di baris anak; `doctype` di dokumen dan baris anak; field `permlevel` yang tidak boleh dibaca dihapus
+/// (`copy_with_fieldlevel_read_permissions`). Teks kosong dibaca sebagai null oleh struct DocType, jadi kolom berisi
+/// `""` juga tidak ikut (Python mengirim `""`).
 fn output<T: Controller>(ctx: &mut Ctx<'_>, doc: &T) -> Result<Row> {
     let meta = ctx.doctype(T::DOCTYPE)?;
     let mut row = to_row(doc)?;
+    row.retain(|_, v| !v.is_null());
     row.insert("doctype".into(), Value::from(T::DOCTYPE));
     for (field, child) in meta.table_fields() {
         if let Some(Value::Array(items)) = row.get_mut(&field.fieldname) {
             for item in items.iter_mut().filter_map(Value::as_object_mut) {
+                item.retain(|_, v| !v.is_null());
                 item.insert("doctype".into(), Value::from(child));
             }
         }

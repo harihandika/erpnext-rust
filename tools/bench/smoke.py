@@ -68,11 +68,18 @@ def exc_type(payload):
     return payload.get("exc_type") if isinstance(payload, dict) else None
 
 
+# Beda yang diketahui (docs/HANDOVER.md): struct DocType Rust membaca teks kosong sebagai null, jadi kolom berisi ""
+# tidak dikirim Rust, sedangkan Python mengirim "".
+known = []
+
+
 def diff(rust, python, path=""):
     out = []
     if isinstance(rust, dict) and isinstance(python, dict):
         for k in sorted(set(rust) | set(python)):
-            if k not in rust:
+            if k not in rust and python[k] == "":
+                known.append(f"{path}{k}: Python \"\", Rust tidak mengirim")
+            elif k not in rust:
                 out.append(f"{path}{k}: hanya Python = {python[k]!r}")
             elif k not in python:
                 out.append(f"{path}{k}: hanya Rust = {rust[k]!r}")
@@ -182,5 +189,7 @@ check("nested set Rust konsisten menurut Python", nested, f"induk {parent} anak 
 same_doc("induk tulisan Python dibaca Rust", PROC + "/Induk Bench")
 same_doc("anak tulisan Rust dibaca Rust", PROC + "/Anak Bench")
 
+for note in sorted(set(known)):
+    print("catatan " + note)
 print(f"\n{len(failures)} gagal" if failures else "\nSemua lulus")
 sys.exit(1 if failures else 0)

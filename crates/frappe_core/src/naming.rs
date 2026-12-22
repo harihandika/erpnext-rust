@@ -198,10 +198,7 @@ pub fn finish(ctx: &mut Ctx<'_>, meta: &DocType, row: &mut Row) -> Result<()> {
                 .to_string();
             if v.is_empty() {
                 let label = meta.field(field).map_or(field, |f| f.title());
-                return Err(Error::Mandatory {
-                    doctype: meta.name.clone(),
-                    fields: vec![label.to_string()],
-                });
+                return Err(Error::validation(format!("{label} is required")));
             }
             v
         } else if lower.starts_with("naming_series:") {
@@ -318,7 +315,7 @@ mod tests {
         assert_eq!(name_for(c, "field:title", json!({"title": " Alpha "}))?, "Alpha");
         assert!(matches!(
             name_for(c, "field:title", json!({})),
-            Err(Error::Mandatory { .. })
+            Err(Error::Validation { ref message, .. }) if message == "Title is required"
         ));
         assert_eq!(name_for(c, "QG-.#####", json!({}))?, "QG-00001");
         assert_eq!(name_for(c, "{title}-.###", json!({"title": "AB"}))?, "AB-001");
