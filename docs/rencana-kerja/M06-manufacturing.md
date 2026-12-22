@@ -5,7 +5,7 @@ Crate: `erp_manufacturing` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_stock`.
 
 **Jumlah tugas:** 151  
-**Selesai:** 0 tugas, 0 dari 535 poin  
+**Selesai:** 1 tugas, 8 dari 535 poin  
 **Total poin relatif:** 535  
 **Sebaran ukuran:** S 62, M 67, L 14, XL 8
 
@@ -29,7 +29,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| MFG-01-001 | - | Model 53 DocType (34 child table) untuk `erp_manufacturing` | L | 4 | `erp_manufacturing` | FRM-02-002, FRM-03-002 | 1122 field |
+| MFG-01-001 | selesai | Model 53 DocType (34 child table) untuk `erp_manufacturing` | L | 4 | `erp_manufacturing` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_manufacturing/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## MFG-02 Master data
 

@@ -5,7 +5,7 @@ Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_buying` (fase 3), `erp_sel
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 78  
-**Selesai:** 0 tugas, 0 dari 137 poin  
+**Selesai:** 1 tugas, 3 dari 137 poin  
 **Total poin relatif:** 137  
 **Sebaran ukuran:** S 56, M 19, L 3
 
@@ -29,7 +29,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| CRM-01-001 | - | Model 28 DocType (13 child table) untuk `erp_crm` | M | 2 | `erp_crm` | FRM-02-002, FRM-03-002 | 359 field |
+| CRM-01-001 | selesai | Model 28 DocType (13 child table) untuk `erp_crm` | M | 2 | `erp_crm` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_crm/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## CRM-02 Master data
 

@@ -5,7 +5,7 @@ Crate: `erp_maintenance` (fase 5), `erp_support` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 31  
-**Selesai:** 0 tugas, 0 dari 57 poin  
+**Selesai:** 1 tugas, 3 dari 57 poin  
 **Total poin relatif:** 57  
 **Sebaran ukuran:** S 23, M 6, L 2
 
@@ -28,7 +28,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SUP-01-001 | - | Model 11 DocType (5 child table) untuk `erp_support` | M | 5 | `erp_support` | FRM-02-002, FRM-03-002 | 168 field |
+| SUP-01-001 | selesai | Model 11 DocType (5 child table) untuk `erp_support` | M | 5 | `erp_support` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_support/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## SUP-02 Master data
 

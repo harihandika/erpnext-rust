@@ -2,14 +2,15 @@
 //!
 //! Lapisan dependensi: 4.
 //!
-//! _Scaffold dibangkitkan `tools/gen_docs.py`; hapus baris ini untuk mengedit manual._
-//!
-//! DocType yang direncanakan di crate ini:
-//! - Call Log
-//! - Incoming Call Settings
-//! - Telephony Call Type
-//! - Voice Call Settings
+//! Struct 5 DocType dibangkitkan dari JSON ERPNext di `doctypes/` oleh `build.rs`.
 
-// Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
+/// Struct DocType hasil codegen.
+pub mod doctypes {
+    include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
+}
+
+pub use doctypes::*;
+
+// Dipakai controller yang menyusul.
 extern crate erp_crm as _;
 extern crate frappe_core as _;

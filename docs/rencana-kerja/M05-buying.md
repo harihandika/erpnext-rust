@@ -5,7 +5,7 @@ Crate: `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_buying` (fase 3), `er
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_crm`, `erp_transactions`, `erp_manufacturing`.
 
 **Jumlah tugas:** 64  
-**Selesai:** 0 tugas, 0 dari 155 poin  
+**Selesai:** 3 tugas, 10 dari 155 poin  
 **Total poin relatif:** 155  
 **Sebaran ukuran:** S 37, M 22, L 4, XL 1
 
@@ -29,9 +29,9 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| BUY-01-001 | - | Model 2 DocType (1 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | 84 field |
-| BUY-01-002 | - | Model 16 DocType (7 child table) untuk `erp_buying` | L | 3 | `erp_buying` | FRM-02-002, FRM-03-002 | 657 field |
-| BUY-01-003 | - | Model 1 DocType (1 child table) untuk `erp_accounts` | S | 3 | `erp_accounts` | FRM-02-002, FRM-03-002 | 23 field |
+| BUY-01-001 | selesai | Model 2 DocType (1 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| BUY-01-002 | selesai | Model 16 DocType (7 child table) untuk `erp_buying` | L | 3 | `erp_buying` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_buying/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| BUY-01-003 | selesai | Model 1 DocType (1 child table) untuk `erp_accounts` | S | 3 | `erp_accounts` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_accounts/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## BUY-02 Master data
 

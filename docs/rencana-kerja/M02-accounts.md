@@ -5,7 +5,7 @@ Crate: `erp_accounts_core` (fase 1), `erp_setup` (fase 1), `erp_party` (fase 2),
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 380  
-**Selesai:** 17 tugas, 30 dari 1250 poin  
+**Selesai:** 22 tugas, 54 dari 1250 poin  
 **Total poin relatif:** 1250  
 **Sebaran ukuran:** S 202, M 116, L 45, XL 17
 
@@ -30,11 +30,11 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | ACC-01-001 | selesai | Model 98 DocType (45 child table) untuk `erp_accounts_core` | L | 1 | `erp_accounts_core` | FRM-02-002, FRM-03-002 | erp_accounts_core: struct 98 DocType dibangkitkan; tabel PostgreSQL dan round-trip semua DocType non-Single lulus. Penamaan autoincrement belum didukung pipe... |
-| ACC-01-002 | - | Model 1 DocType (1 child table) untuk `erp_setup` | S | 1 | `erp_setup` | FRM-02-002, FRM-03-002 | 4 field |
-| ACC-01-003 | - | Model 2 DocType (2 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | 4 field |
-| ACC-01-004 | - | Model 85 DocType (47 child table) untuk `erp_accounts` | XL | 3 | `erp_accounts` | FRM-02-002, FRM-03-002 | 2176 field |
-| ACC-01-005 | - | Model 3 DocType (3 child table) untuk `erp_stock` | S | 3 | `erp_stock` | FRM-02-002, FRM-03-002 | 39 field |
-| ACC-01-006 | - | Model 1 DocType (1 child table) untuk `erp_regional` | S | 5 | `erp_regional` | FRM-02-002, FRM-03-002 | 1 field |
+| ACC-01-002 | selesai | Model 1 DocType (1 child table) untuk `erp_setup` | S | 1 | `erp_setup` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_setup/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| ACC-01-003 | selesai | Model 2 DocType (2 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| ACC-01-004 | selesai | Model 85 DocType (47 child table) untuk `erp_accounts` | XL | 3 | `erp_accounts` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_accounts/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| ACC-01-005 | selesai | Model 3 DocType (3 child table) untuk `erp_stock` | S | 3 | `erp_stock` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_stock/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| ACC-01-006 | selesai | Model 1 DocType (1 child table) untuk `erp_regional` | S | 5 | `erp_regional` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_regional/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## ACC-02 Master data
 

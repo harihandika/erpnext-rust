@@ -2,8 +2,15 @@
 //!
 //! Lapisan dependensi: 5.
 //!
-//! _Scaffold dibangkitkan `tools/gen_docs.py`; hapus baris ini untuk mengedit manual._
+//! Struct 2 DocType dibangkitkan dari JSON ERPNext di `doctypes/` oleh `build.rs`.
 
-// Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
+/// Struct DocType hasil codegen.
+pub mod doctypes {
+    include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
+}
+
+pub use doctypes::*;
+
+// Dipakai controller yang menyusul.
 extern crate erp_stock_core as _;
 extern crate frappe_core as _;

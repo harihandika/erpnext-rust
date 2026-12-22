@@ -2,11 +2,14 @@
 //!
 //! Lapisan dependensi: 2.
 //!
-//! _Scaffold dibangkitkan `tools/gen_docs.py`; hapus baris ini untuk mengedit manual._
-//!
-//! DocType yang direncanakan di crate ini:
-//! - Bulk Transaction Log
-//! - Bulk Transaction Log Detail
+//! Struct 2 DocType dibangkitkan dari JSON ERPNext di `doctypes/` oleh `build.rs`.
 
-// Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
+/// Struct DocType hasil codegen.
+pub mod doctypes {
+    include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
+}
+
+pub use doctypes::*;
+
+// Dipakai controller yang menyusul.
 extern crate frappe_core as _;

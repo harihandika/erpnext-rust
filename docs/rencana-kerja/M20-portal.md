@@ -5,7 +5,7 @@ Crate: `erp_portal` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`.
 
 **Jumlah tugas:** 4  
-**Selesai:** 0 tugas, 0 dari 6 poin  
+**Selesai:** 1 tugas, 1 dari 6 poin  
 **Total poin relatif:** 6  
 **Sebaran ukuran:** S 3, M 1
 
@@ -22,7 +22,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| PRT-01-001 | - | Model 2 DocType (2 child table) untuk `erp_portal` | S | 5 | `erp_portal` | FRM-02-002, FRM-03-002 | 2 field |
+| PRT-01-001 | selesai | Model 2 DocType (2 child table) untuk `erp_portal` | S | 5 | `erp_portal` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_portal/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## PRT-04 Logika inti (engine)
 

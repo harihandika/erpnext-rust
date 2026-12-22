@@ -10,7 +10,7 @@ use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::{Datelike, Duration, NaiveDate, Weekday};
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::nestedset;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result};
@@ -142,8 +142,14 @@ fn validate_party_accounts(
 }
 
 /// `validate_item_defaults`.
-fn validate_item_defaults(ctx: &mut Ctx<'_>, rows: &[Value]) -> Result<()> {
-    let rows: Vec<&Row> = rows.iter().filter_map(Value::as_object).collect();
+fn validate_item_defaults(ctx: &mut Ctx<'_>, rows: &[ItemDefault]) -> Result<()> {
+    let rows = rows
+        .iter()
+        .map(|r| match serde_json::to_value(r)? {
+            Value::Object(row) => Ok(row),
+            _ => Err(Error::validation("row must serialize to an object")),
+        })
+        .collect::<Result<Vec<Row>>>()?;
     let mut companies: Vec<&str> = rows.iter().map(|r| text(r, "company")).collect();
     companies.sort_unstable();
     companies.dedup();
@@ -163,7 +169,7 @@ fn validate_item_defaults(ctx: &mut Ctx<'_>, rows: &[Value]) -> Result<()> {
                 .then(|| (target, f.fieldname.clone()))
         })
         .collect();
-    for row in rows {
+    for row in &rows {
         for (doctype, field) in &links {
             let value = text(row, field);
             if value.is_empty() {

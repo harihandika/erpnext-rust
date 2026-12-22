@@ -5,7 +5,7 @@ Crate: `erp_edi` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 **Jumlah tugas:** 8  
-**Selesai:** 0 tugas, 0 dari 18 poin  
+**Selesai:** 1 tugas, 1 dari 18 poin  
 **Total poin relatif:** 18  
 **Sebaran ukuran:** S 3, M 5
 
@@ -24,7 +24,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| EDI-01-001 | - | Model 2 DocType (0 child table) untuk `erp_edi` | S | 5 | `erp_edi` | FRM-02-002, FRM-03-002 | 19 field |
+| EDI-01-001 | selesai | Model 2 DocType (0 child table) untuk `erp_edi` | S | 5 | `erp_edi` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_edi/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## EDI-02 Master data
 

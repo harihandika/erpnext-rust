@@ -5,7 +5,7 @@ Crate: `erp_stock` (fase 3), `erp_subcontracting` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_party`, `erp_transactions`, `erp_buying`, `erp_manufacturing`.
 
 **Jumlah tugas:** 27  
-**Selesai:** 0 tugas, 0 dari 105 poin  
+**Selesai:** 1 tugas, 3 dari 105 poin  
 **Total poin relatif:** 105  
 **Sebaran ukuran:** S 16, M 7, L 1, XL 3
 
@@ -27,7 +27,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SUB-01-001 | - | Model 13 DocType (9 child table) untuk `erp_subcontracting` | M | 4 | `erp_subcontracting` | FRM-02-002, FRM-03-002 | 449 field |
+| SUB-01-001 | selesai | Model 13 DocType (9 child table) untuk `erp_subcontracting` | M | 4 | `erp_subcontracting` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_subcontracting/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## SUB-02 Master data
 

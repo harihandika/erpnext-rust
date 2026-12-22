@@ -14,7 +14,7 @@ fn sample(dt: &DocType) -> Row {
     ] {
         row.insert(k.into(), v);
     }
-    for f in dt.value_fields() {
+    for f in dt.value_fields().filter(|f| !f.is_virtual()) {
         let value = match f.fieldtype {
             FieldType::Check => json!(1),
             FieldType::Int => json!(42),
@@ -34,7 +34,7 @@ fn sample(dt: &DocType) -> Row {
 fn every_setup_doctype_round_trips() -> Result<()> {
     let mut reg = Registry::default();
     reg.load_json(DOCTYPE_JSON)?;
-    assert_eq!(reg.doctypes().count(), 40);
+    assert_eq!(reg.doctypes().count(), 42);
     let mut store = test_store(&reg)?; // PostgreSQL: tabel dibuat dari metadata
     let mut checked = 0;
     let mut names: Vec<String> = reg.doctypes().map(|d| d.name.clone()).collect();

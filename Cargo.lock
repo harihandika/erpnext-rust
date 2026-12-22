@@ -370,6 +370,7 @@ dependencies = [
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -391,6 +392,7 @@ dependencies = [
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -398,6 +400,7 @@ name = "erp-bulk-transaction"
 version = "0.1.0"
 dependencies = [
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -410,6 +413,7 @@ dependencies = [
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -418,6 +422,7 @@ version = "0.1.0"
 dependencies = [
  "erp-setup",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -426,6 +431,7 @@ version = "0.1.0"
 dependencies = [
  "erp-setup",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -433,6 +439,7 @@ name = "erp-edi"
 version = "0.1.0"
 dependencies = [
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -441,6 +448,7 @@ version = "0.1.0"
 dependencies = [
  "erp-accounts",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -450,6 +458,7 @@ dependencies = [
  "erp-setup",
  "erp-stock-core",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -462,6 +471,7 @@ dependencies = [
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -472,6 +482,7 @@ dependencies = [
  "erp-setup",
  "erp-stock-core",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -480,6 +491,7 @@ version = "0.1.0"
 dependencies = [
  "erp-stock-core",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -490,6 +502,7 @@ dependencies = [
  "erp-party",
  "erp-setup",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -509,6 +522,7 @@ dependencies = [
  "erp-accounts-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -522,6 +536,7 @@ dependencies = [
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -543,6 +558,7 @@ dependencies = [
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -567,6 +583,7 @@ dependencies = [
  "erp-stock-core",
  "erp-transactions",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -575,6 +592,7 @@ version = "0.1.0"
 dependencies = [
  "erp-setup",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -583,6 +601,7 @@ version = "0.1.0"
 dependencies = [
  "erp-crm",
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]
@@ -602,6 +621,7 @@ name = "erp-utilities"
 version = "0.1.0"
 dependencies = [
  "frappe-core",
+ "frappe-meta",
 ]
 
 [[package]]

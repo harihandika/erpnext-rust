@@ -2,21 +2,16 @@
 //!
 //! Lapisan dependensi: 6.
 //!
-//! _Scaffold dibangkitkan `tools/gen_docs.py`; hapus baris ini untuk mengedit manual._
-//!
-//! DocType yang direncanakan di crate ini:
-//! - Activity Cost
-//! - Activity Type
-//! - Project
-//! - Project Template
-//! - Project Type
-//! - Project Update
-//! - Projects Settings
-//! - Task
-//! - Task Type
-//! - Timesheet
+//! Struct 15 DocType dibangkitkan dari JSON ERPNext di `doctypes/` oleh `build.rs`.
 
-// Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
+/// Struct DocType hasil codegen.
+pub mod doctypes {
+    include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
+}
+
+pub use doctypes::*;
+
+// Dipakai controller yang menyusul.
 extern crate erp_accounts_core as _;
 extern crate erp_party as _;
 extern crate erp_setup as _;

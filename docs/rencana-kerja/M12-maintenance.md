@@ -5,7 +5,7 @@ Crate: `erp_maintenance` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 9  
-**Selesai:** 0 tugas, 0 dari 22 poin  
+**Selesai:** 1 tugas, 1 dari 22 poin  
 **Total poin relatif:** 22  
 **Sebaran ukuran:** S 5, M 3, L 1
 
@@ -25,7 +25,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| MNT-01-001 | - | Model 5 DocType (3 child table) untuk `erp_maintenance` | S | 5 | `erp_maintenance` | FRM-02-002, FRM-03-002 | 96 field |
+| MNT-01-001 | selesai | Model 5 DocType (3 child table) untuk `erp_maintenance` | S | 5 | `erp_maintenance` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_maintenance/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## MNT-05 Dokumen transaksi
 

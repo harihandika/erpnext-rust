@@ -2,15 +2,16 @@
 //!
 //! Lapisan dependensi: 8.
 //!
-//! _Scaffold dibangkitkan `tools/gen_docs.py`; hapus baris ini untuk mengedit manual._
-//!
-//! DocType yang direncanakan di crate ini:
-//! - Import Supplier Invoice
-//! - Lower Deduction Certificate
-//! - South Africa VAT Settings
-//! - UAE VAT Settings
+//! Struct 6 DocType dibangkitkan dari JSON ERPNext di `doctypes/` oleh `build.rs`.
 
-// Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
+/// Struct DocType hasil codegen.
+pub mod doctypes {
+    include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
+}
+
+pub use doctypes::*;
+
+// Dipakai controller yang menyusul.
 extern crate erp_accounts as _;
 extern crate erp_accounts_core as _;
 extern crate erp_transactions as _;

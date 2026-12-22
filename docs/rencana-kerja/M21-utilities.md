@@ -5,7 +5,7 @@ Crate: `erp_party` (fase 2), `erp_utilities` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 21  
-**Selesai:** 0 tugas, 0 dari 31 poin  
+**Selesai:** 2 tugas, 2 dari 31 poin  
 **Total poin relatif:** 31  
 **Sebaran ukuran:** S 16, M 5
 
@@ -27,8 +27,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| UTL-01-001 | - | Model 1 DocType (1 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | 1 field |
-| UTL-01-002 | - | Model 3 DocType (0 child table) untuk `erp_utilities` | S | 5 | `erp_utilities` | FRM-02-002, FRM-03-002 | 23 field |
+| UTL-01-001 | selesai | Model 1 DocType (1 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| UTL-01-002 | selesai | Model 3 DocType (0 child table) untuk `erp_utilities` | S | 5 | `erp_utilities` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_utilities/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## UTL-02 Master data
 

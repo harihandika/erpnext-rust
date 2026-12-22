@@ -16,7 +16,6 @@ pub mod controllers;
 
 /// Child table milik modul lain yang dipakai master Setup (modulnya belum diport).
 pub const CHILD_DOCTYPE_JSON: &[&str] = &[
-    include_str!("../child_doctypes/item_default.json"),
     include_str!("../child_doctypes/item_tax.json"),
     include_str!("../child_doctypes/party_account.json"),
     include_str!("../child_doctypes/customer_credit_limit.json"),

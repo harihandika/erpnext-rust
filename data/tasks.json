@@ -1579,9 +1579,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "1 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_selling/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "SET-03-001",
@@ -3127,9 +3127,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "4 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_setup/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "ACC-01-003",
@@ -3145,9 +3145,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "4 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "ACC-01-004",
@@ -3163,9 +3163,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "2176 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_accounts/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "ACC-01-005",
@@ -3181,9 +3181,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "39 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_stock/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "ACC-01-006",
@@ -3199,9 +3199,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "1 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_regional/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "ACC-02-001",
@@ -9967,9 +9967,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "54 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_setup/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "STK-01-003",
@@ -9985,9 +9985,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "1 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "STK-01-004",
@@ -10003,9 +10003,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "1361 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_stock/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "STK-02-001",
@@ -15241,9 +15241,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "114 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "SEL-01-002",
@@ -15259,9 +15259,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "687 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_selling/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "SEL-02-001",
@@ -16861,9 +16861,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "84 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "BUY-01-002",
@@ -16879,9 +16879,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "657 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_buying/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "BUY-01-003",
@@ -16897,9 +16897,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "23 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_accounts/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "BUY-03-001",
@@ -18013,9 +18013,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "1122 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_manufacturing/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "MFG-03-001",
@@ -20731,9 +20731,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "239 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_projects/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "PRJ-02-001",
@@ -21667,9 +21667,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "359 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_crm/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "CRM-02-001",
@@ -23071,9 +23071,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "425 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_assets/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "AST-02-001",
@@ -24043,9 +24043,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "449 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_subcontracting/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "SUB-02-001",
@@ -24529,9 +24529,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "168 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_support/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "SUP-02-001",
@@ -25087,9 +25087,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "96 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_maintenance/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "MNT-05-001",
@@ -25645,9 +25645,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "34 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_regional/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "REG-02-001",
@@ -26185,9 +26185,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "9 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_integrations/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "INT-03-001",
@@ -26329,9 +26329,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "40 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_telephony/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "TEL-02-001",
@@ -26563,9 +26563,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "12 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_communication/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "COM-02-001",
@@ -26617,9 +26617,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "15 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_bulk_transaction/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "BLK-02-001",
@@ -26725,9 +26725,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "19 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_edi/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "EDI-02-001",
@@ -26869,9 +26869,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "2 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_portal/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "PRT-04-001",
@@ -26941,9 +26941,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "1 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "UTL-01-002",
@@ -26959,9 +26959,9 @@
   "bergantung_pada": "FRM-02-002, FRM-03-002",
   "catatan": "23 field",
   "kriteria_selesai": "Struct Rust dibangkitkan dari JSON DocType (termasuk child table); tabel kompatibel dengan skema `tab<DocType>`; round-trip baca/tulis lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Struct dibangkitkan di crates/erp_utilities/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG)."
  },
  {
   "id": "UTL-03-001",

@@ -5,7 +5,7 @@ Crate: `erp_projects` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_party`.
 
 **Jumlah tugas:** 52  
-**Selesai:** 0 tugas, 0 dari 124 poin  
+**Selesai:** 1 tugas, 3 dari 124 poin  
 **Total poin relatif:** 124  
 **Sebaran ukuran:** S 32, M 16, L 3, XL 1
 
@@ -29,7 +29,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| PRJ-01-001 | - | Model 15 DocType (5 child table) untuk `erp_projects` | M | 4 | `erp_projects` | FRM-02-002, FRM-03-002 | 239 field |
+| PRJ-01-001 | selesai | Model 15 DocType (5 child table) untuk `erp_projects` | M | 4 | `erp_projects` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_projects/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## PRJ-02 Master data
 

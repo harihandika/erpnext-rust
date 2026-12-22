@@ -5,7 +5,7 @@ Crate: `erp_telephony` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_crm`.
 
 **Jumlah tugas:** 13  
-**Selesai:** 0 tugas, 0 dari 17 poin  
+**Selesai:** 1 tugas, 1 dari 17 poin  
 **Total poin relatif:** 17  
 **Sebaran ukuran:** S 11, M 2
 
@@ -25,7 +25,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_crm`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| TEL-01-001 | - | Model 5 DocType (1 child table) untuk `erp_telephony` | S | 5 | `erp_telephony` | FRM-02-002, FRM-03-002 | 40 field |
+| TEL-01-001 | selesai | Model 5 DocType (1 child table) untuk `erp_telephony` | S | 5 | `erp_telephony` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_telephony/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## TEL-02 Master data
 

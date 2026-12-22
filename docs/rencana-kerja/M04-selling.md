@@ -5,7 +5,7 @@ Crate: `erp_crm` (fase 2), `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_b
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_transactions`, `erp_manufacturing`.
 
 **Jumlah tugas:** 90  
-**Selesai:** 0 tugas, 0 dari 243 poin  
+**Selesai:** 2 tugas, 9 dari 243 poin  
 **Total poin relatif:** 243  
 **Sebaran ukuran:** S 48, M 33, L 7, XL 2
 
@@ -29,8 +29,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SEL-01-001 | - | Model 4 DocType (3 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | 114 field |
-| SEL-01-002 | - | Model 16 DocType (5 child table) untuk `erp_selling` | L | 3 | `erp_selling` | FRM-02-002, FRM-03-002 | 687 field |
+| SEL-01-001 | selesai | Model 4 DocType (3 child table) untuk `erp_party` | S | 2 | `erp_party` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_party/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
+| SEL-01-002 | selesai | Model 16 DocType (5 child table) untuk `erp_selling` | L | 3 | `erp_selling` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_selling/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## SEL-02 Master data
 

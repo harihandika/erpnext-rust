@@ -5,7 +5,7 @@ Crate: `erp_setup` (fase 1), `erp_selling` (fase 3).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_stock_core`, `erp_crm`, `erp_party`, `erp_transactions`.
 
 **Jumlah tugas:** 86  
-**Selesai:** 8 tugas, 10 dari 191 poin  
+**Selesai:** 9 tugas, 11 dari 191 poin  
 **Total poin relatif:** 191  
 **Sebaran ukuran:** S 58, M 23, L 3, XL 2
 
@@ -28,7 +28,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_st
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | SET-01-001 | selesai | Model 39 DocType (11 child table) untuk `erp_setup` | M | 1 | `erp_setup` | FRM-02-002, FRM-03-002 | erp_setup: struct 40 DocType dibangkitkan dari JSON ERPNext; tabel PostgreSQL dibuat dari metadata dan round-trip semua DocType non-Single lulus. |
-| SET-01-002 | - | Model 1 DocType (1 child table) untuk `erp_selling` | S | 3 | `erp_selling` | FRM-02-002, FRM-03-002 | 1 field |
+| SET-01-002 | selesai | Model 1 DocType (1 child table) untuk `erp_selling` | S | 3 | `erp_selling` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_selling/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## SET-02 Master data
 

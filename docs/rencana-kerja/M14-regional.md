@@ -5,7 +5,7 @@ Crate: `erp_regional` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_transactions`, `erp_accounts`.
 
 **Jumlah tugas:** 30  
-**Selesai:** 0 tugas, 0 dari 57 poin  
+**Selesai:** 1 tugas, 1 dari 57 poin  
 **Total poin relatif:** 57  
 **Sebaran ukuran:** S 19, M 10, L 1
 
@@ -26,7 +26,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_tr
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| REG-01-001 | - | Model 5 DocType (1 child table) untuk `erp_regional` | S | 5 | `erp_regional` | FRM-02-002, FRM-03-002 | 34 field |
+| REG-01-001 | selesai | Model 5 DocType (1 child table) untuk `erp_regional` | S | 5 | `erp_regional` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_regional/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## REG-02 Master data
 

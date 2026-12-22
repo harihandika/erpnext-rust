@@ -5,7 +5,7 @@ Crate: `erp_integrations` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts`.
 
 **Jumlah tugas:** 8  
-**Selesai:** 0 tugas, 0 dari 16 poin  
+**Selesai:** 1 tugas, 1 dari 16 poin  
 **Total poin relatif:** 16  
 **Sebaran ukuran:** S 4, M 4
 
@@ -25,7 +25,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| INT-01-001 | - | Model 1 DocType (0 child table) untuk `erp_integrations` | S | 5 | `erp_integrations` | FRM-02-002, FRM-03-002 | 9 field |
+| INT-01-001 | selesai | Model 1 DocType (0 child table) untuk `erp_integrations` | S | 5 | `erp_integrations` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_integrations/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## INT-03 Settings
 

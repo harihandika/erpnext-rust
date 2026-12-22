@@ -5,7 +5,7 @@ Crate: `erp_bulk_transaction` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 **Jumlah tugas:** 6  
-**Selesai:** 0 tugas, 0 dari 10 poin  
+**Selesai:** 1 tugas, 1 dari 10 poin  
 **Total poin relatif:** 10  
 **Sebaran ukuran:** S 4, M 2
 
@@ -22,7 +22,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| BLK-01-001 | - | Model 2 DocType (0 child table) untuk `erp_bulk_transaction` | S | 5 | `erp_bulk_transaction` | FRM-02-002, FRM-03-002 | 15 field |
+| BLK-01-001 | selesai | Model 2 DocType (0 child table) untuk `erp_bulk_transaction` | S | 5 | `erp_bulk_transaction` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_bulk_transaction/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## BLK-02 Master data
 

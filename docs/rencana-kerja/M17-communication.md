@@ -5,7 +5,7 @@ Crate: `erp_communication` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`.
 
 **Jumlah tugas:** 3  
-**Selesai:** 0 tugas, 0 dari 5 poin  
+**Selesai:** 1 tugas, 1 dari 5 poin  
 **Total poin relatif:** 5  
 **Sebaran ukuran:** S 2, M 1
 
@@ -21,7 +21,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| COM-01-001 | - | Model 2 DocType (1 child table) untuk `erp_communication` | S | 5 | `erp_communication` | FRM-02-002, FRM-03-002 | 12 field |
+| COM-01-001 | selesai | Model 2 DocType (1 child table) untuk `erp_communication` | S | 5 | `erp_communication` | FRM-02-002, FRM-03-002 | Struct dibangkitkan di crates/erp_communication/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 
 ## COM-02 Master data
 
