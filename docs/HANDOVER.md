@@ -14,16 +14,18 @@ Status per tugas ada di [status.json](rencana-kerja/status.json); ringkasannya:
 | Mesin transaksi | `erp_transactions`: `taxes_and_totals`, `status_updater` | dibandingkan dengan Python asli (`tools/golden/`) |
 | Model | struct DocType **semua modul** (`tools/sync_models.py`) | `tests/models.rs` di tiap crate (memori + PostgreSQL) |
 | Setup | controller 21 master | `crates/erp_setup/tests` |
+| Order | Sales Order dan Purchase Order, tautan order -> pengiriman/penerimaan -> invoice (jumlah, persen, status, batas kelebihan) | `crates/erp_accounts/tests/buy_sell_cycle.rs` |
 | Accounts | master, bagan akun standar, General Ledger + Payment Ledger, Journal Entry, Sales Invoice, Purchase Invoice, Payment Entry | `crates/erp_accounts_core/tests`, `crates/erp_accounts/tests` |
 | Stock | valuasi FIFO/LIFO/Moving Average, Stock Ledger + Bin, master stok, Stock Entry (receipt/issue/transfer), Stock Reconciliation, Purchase Receipt, Delivery Note, GL perpetual inventory | `crates/erp_stock_core/tests`, `crates/erp_stock/tests` |
 
-Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **232 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
+Tes terakhir di lingkungan cloud (Linux, Rust 1.97, PostgreSQL 16): **235 lulus, 0 gagal** di memori dan di PostgreSQL, clippy `-D warnings` bersih.
 
 **Yang perlu diperhatikan sebelum dipakai sungguhan:**
 
 - Dokumen transaksi (Journal Entry, Sales/Purchase Invoice, Payment Entry, Stock Entry, Stock Reconciliation, Purchase Receipt, Delivery Note) baru diuji dengan skenario buatan sendiri, **belum** dibandingkan dengan ERPNext Python yang berjalan. Yang sudah dibandingkan bit-per-bit dengan Python: `taxes_and_totals`, `status_updater`, FIFO/LIFO, saldo stok, pembulatan, bagan akun standar.
 - `erpnext-server` **belum** mendaftarkan crate modul baru, jadi endpoint HTTP untuk dokumen-dokumen itu masih diteruskan ke Python. Jangan didaftarkan sebelum differential test.
-- Fitur yang belum ada ditolak dengan pesan "not supported yet" (mis. update stok di invoice, retur, POS, serial/batch, tautan ke Sales/Purchase Order, product bundle).
+- `reserved_qty` dan `ordered_qty` di Bin **tidak** diisi oleh Sales/Purchase Order Rust, jadi stok proyeksi dan reorder di Python akan salah bila order dibuat lewat Rust.
+- Fitur yang belum ada ditolak dengan pesan "not supported yet" (mis. update stok di invoice, retur, POS, serial/batch, product bundle, tagihan yang menunjuk order saja padahal barang sudah dikirim/diterima).
 - Yang **tidak** ditolak dan juga tidak dikerjakan: accounting dimension, payment terms (payment schedule tidak dibuat), pengisian harga dan pajak otomatis (`get_item_details`), batas kredit, budget, dan notifikasi.
 - Entri stok mundur atau pembatalan: GL dan rate Material Issue serta Stock Reconciliation sesudahnya di-repost; (juga Delivery Note); bila yang berubah nilainya adalah voucher lain (mis. Material Transfer), seluruh transaksi **ditolak** karena repost antar gudang belum ada.
 
@@ -194,6 +196,6 @@ Aturan:
 
 1. Differential test ujung ke ujung (FRM-11-001): jalankan skenario invoice/pembayaran/stok yang sama di bench ERPNext dan Rust, bandingkan GL, SLE, dan outstanding.
 2. Repost antar gudang (Material Transfer dan barang jadi).
-3. Mesin transaksi: `accounts_controller`, `stock_controller`, `get_item_details`, `selling/buying_controller`; lalu Sales/Purchase Order (memakai `status_updater`), tautan order -> pengiriman -> invoice, dan `update_stock` di invoice.
+3. Mesin transaksi: `accounts_controller`, `stock_controller`, `get_item_details`, `selling/buying_controller`; lalu `update_stock` di invoice, retur, Quotation/Material Request, dan `reserved_qty`/`ordered_qty` di Bin.
 4. Stock: sisa STK-02 (Item, Batch, Serial No, Putaway Rule), Stock Settings, serial/batch bundle.
 5. Uji `erpnext-server` di salinan database produksi (butuh pemilik), dan keputusan frontend (FRM-01-003).

@@ -15673,9 +15673,9 @@
   "bergantung_pada": "SEL-01-002, FRM-04-002, SEL-04-001, SEL-04-002",
   "catatan": "1196 baris controller, 5268 baris tes; update status dokumen sumber; child: Item Wise Tax Detail, Packed Item, Payment Schedule, Pricing Rule Detail, Sales Order Item, Sales Taxes and Charges, Sales Team",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_selling::sales_order: validasi, total/pajak, status; delivered_qty/per_delivered dari Delivery Note dan billed_amt/per_billed dari Sales Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). Belum: Quotation, reservasi, Bin reserved_qty, batas kredit, payment schedule, tutup/tahan, differential test."
  },
  {
   "id": "SEL-06-001",
@@ -17185,9 +17185,9 @@
   "bergantung_pada": "BUY-01-002, FRM-04-002, BUY-04-002, BUY-04-003",
   "catatan": "705 baris controller, 3324 baris tes; update status dokumen sumber; child: Item Wise Tax Detail, Payment Schedule, Pricing Rule Detail, Purchase Order Item, Purchase Taxes and Charges",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "erp_buying::purchase_order: validasi, total/pajak, status; received_qty/per_received dari Purchase Receipt dan per_billed dari Purchase Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). Belum: Material Request/Supplier Quotation, Bin ordered_qty, subkontrak, payment schedule, tutup/tahan, differential test."
  },
  {
   "id": "BUY-05-002",

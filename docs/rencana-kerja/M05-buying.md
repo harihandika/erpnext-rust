@@ -75,7 +75,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| BUY-05-001 | - | Transaksi: Purchase Order | XL | 3 | `erp_buying` | BUY-01-002, FRM-04-002, BUY-04-002, BUY-04-003 | 705 baris controller, 3324 baris tes; update status dokumen sumber; child: Item Wise Tax Detail, Payment Schedule, Pricing Rule Detail, Purchase Order Item, ... |
+| BUY-05-001 | dikerjakan | Transaksi: Purchase Order | XL | 3 | `erp_buying` | BUY-01-002, FRM-04-002, BUY-04-002, BUY-04-003 | erp_buying::purchase_order: validasi, total/pajak, status; received_qty/per_received dari Purchase Receipt dan per_billed dari Purchase Invoice, batas kelebi... |
 | BUY-05-002 | - | Transaksi: Request for Quotation | L | 3 | `erp_buying` | BUY-01-002, FRM-04-002, BUY-04-002, BUY-04-003 | 561 baris controller, 784 baris tes; child: Request for Quotation Item, Request for Quotation Supplier |
 | BUY-05-003 | - | Transaksi: Supplier Quotation | M | 3 | `erp_buying` | BUY-01-002, FRM-04-002, BUY-04-002, BUY-04-003 | 287 baris controller, 634 baris tes; update status dokumen sumber; child: Item Wise Tax Detail, Pricing Rule Detail, Purchase Taxes and Charges, Supplier Quo... |
 | BUY-05-004 | - | Transaksi: Supplier Scorecard Period | M | 3 | `erp_buying` | BUY-01-002, FRM-04-002, BUY-04-002, BUY-04-003 | 215 baris controller, 197 baris tes; child: Supplier Scorecard Scoring Criteria, Supplier Scorecard Scoring Variable |

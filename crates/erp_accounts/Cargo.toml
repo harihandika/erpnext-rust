@@ -24,4 +24,6 @@ frappe-meta = { path = "../frappe_meta" }
 
 [dev-dependencies]
 erp-stock = { path = "../erp_stock" }
+erp-selling = { path = "../erp_selling" }
+erp-buying = { path = "../erp_buying" }
 frappe-core = { path = "../frappe_core", features = ["postgres"] }

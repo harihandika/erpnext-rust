@@ -4,6 +4,8 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use erp_accounts::{PaymentEntry, PurchaseInvoice, SalesInvoice};
+use erp_buying::PurchaseOrder;
+use erp_selling::SalesOrder;
 use erp_stock::{DeliveryNote, PurchaseReceipt};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
@@ -19,6 +21,8 @@ fn registry() -> Result<Registry> {
     erp_stock_core::register(&mut reg)?;
     erp_stock::register(&mut reg)?;
     erp_accounts::register(&mut reg)?;
+    erp_selling::register(&mut reg)?;
+    erp_buying::register(&mut reg)?;
     reg.load_json(erp_party::DOCTYPE_JSON)?;
     Ok(reg)
 }
@@ -233,5 +237,123 @@ fn buy_then_sell() -> Result<()> {
         error.to_string().starts_with("1 units of Item A needed"),
         "{error}"
     );
+    Ok(())
+}
+
+/// Status dan persen order: `(status, per_delivered|per_received, per_billed)`.
+fn progress(ctx: &mut Ctx<'_>, doctype: &str, name: &str, field: &str) -> Result<(String, Decimal, Decimal)> {
+    let rows = ctx.store.find(doctype, &[("name", Value::from(name))])?;
+    let status = rows[0]
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    Ok((status, number(&rows[0], field), number(&rows[0], "per_billed")))
+}
+
+fn state(status: &str, done: i64, billed: i64) -> (String, Decimal, Decimal) {
+    (status.to_string(), Decimal::from(done), Decimal::from(billed))
+}
+
+#[test]
+fn orders_track_delivery_receipt_and_billing() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.clock = clock;
+    fixtures(&mut ctx)?;
+    ctx.flags.ignore_links = true;
+
+    // beli: PO 10 -> PR 4 + 6 -> PI
+    let po: PurchaseOrder = submit(
+        &mut ctx,
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "PUR-ORD-.YYYY.-",
+            "schedule_date": "2026-12-31", "buying_price_list": "Standard Buying", "items": [{"item_code": "A", "qty": 10, "rate": 1000,
+            "warehouse": "Gudang - C"}]}),
+    )?;
+    let order_row = po.items[0].base.name.clone();
+    let progress_po = |ctx: &mut Ctx<'_>| progress(ctx, "Purchase Order", &po.base.name, "per_received");
+    assert_eq!(progress_po(&mut ctx)?, state("To Receive and Bill", 0, 0));
+    let receipt = |qty: i64| {
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "MAT-PRE-.YYYY.-",
+            "set_warehouse": "Gudang - C", "items": [{"item_code": "A", "qty": qty, "rate": 1000,
+            "purchase_order": po.base.name, "purchase_order_item": order_row}]})
+    };
+    let first: PurchaseReceipt = submit(&mut ctx, receipt(4))?;
+    assert_eq!(progress_po(&mut ctx)?, state("To Receive and Bill", 40, 0));
+    let over = submit::<PurchaseReceipt>(&mut ctx, receipt(7)).expect_err("melebihi order");
+    assert!(
+        over.to_string()
+            .starts_with("This document is over limit by qty 1"),
+        "{over}"
+    );
+    assert_eq!(progress_po(&mut ctx)?, state("To Receive and Bill", 40, 0));
+    let second: PurchaseReceipt = submit(&mut ctx, receipt(6))?;
+    assert_eq!(progress_po(&mut ctx)?, state("To Bill", 100, 0));
+
+    // invoice yang hanya menunjuk PO ditolak karena barangnya sudah diterima
+    let lines: Vec<Value> = [(&first, 4), (&second, 6)]
+        .iter()
+        .map(|(pr, qty)| {
+            json!({"item_code": "A", "qty": qty, "rate": 1000, "purchase_order": po.base.name,
+                "po_detail": order_row, "purchase_receipt": pr.base.name, "pr_detail": pr.items[0].base.name})
+        })
+        .collect();
+    let bill = |items: &[Value]| {
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "ACC-PINV-.YYYY.-",
+            "buying_price_list": "Standard Buying", "items": items})
+    };
+    let loose = json!({"item_code": "A", "qty": 10, "rate": 1000, "purchase_order": po.base.name,
+        "po_detail": order_row});
+    let error = submit::<PurchaseInvoice>(&mut ctx, bill(&[loose])).expect_err("tanpa pr_detail");
+    assert!(error.to_string().contains("already fulfilled"), "{error}");
+    let mut pi: PurchaseInvoice = submit(&mut ctx, bill(&lines))?;
+    assert_eq!(progress_po(&mut ctx)?, state("Completed", 100, 100));
+    let receipt_state = progress(&mut ctx, "Purchase Receipt", &first.base.name, "per_billed")?;
+    assert_eq!(receipt_state, state("Completed", 100, 100));
+    assert_eq!(balances(&mut ctx)?, [("Hutang", -10_000), ("Persediaan", 10_000)]);
+    document::cancel(&mut ctx, &mut pi)?;
+    assert_eq!(progress_po(&mut ctx)?, state("To Bill", 100, 0));
+
+    // jual: SO 5 -> DN 5 -> SI
+    let so: SalesOrder = submit(
+        &mut ctx,
+        json!({"company": "_C", "customer": "Budi", "naming_series": "SAL-ORD-.YYYY.-",
+            "delivery_date": "2026-12-31", "selling_price_list": "Standard Selling", "items": [{"item_code": "A", "qty": 5, "rate": 1500,
+            "warehouse": "Gudang - C"}]}),
+    )?;
+    let order_row = so.items[0].base.name.clone();
+    let progress_so = |ctx: &mut Ctx<'_>| progress(ctx, "Sales Order", &so.base.name, "per_delivered");
+    assert_eq!(progress_so(&mut ctx)?, state("To Deliver and Bill", 0, 0));
+    let mut dn: DeliveryNote = submit(
+        &mut ctx,
+        json!({"company": "_C", "customer": "Budi", "naming_series": "MAT-DN-.YYYY.-",
+            "set_warehouse": "Gudang - C", "selling_price_list": "Standard Selling",
+            "items": [{"item_code": "A", "qty": 5, "rate": 1500,
+            "against_sales_order": so.base.name, "so_detail": order_row}]}),
+    )?;
+    assert_eq!(progress_so(&mut ctx)?, state("To Bill", 100, 0));
+    let si: SalesInvoice = submit(
+        &mut ctx,
+        json!({"company": "_C", "customer": "Budi", "naming_series": "ACC-SINV-.YYYY.-",
+            "selling_price_list": "Standard Selling", "items": [{"item_code": "A", "qty": 5, "rate": 1500,
+            "sales_order": so.base.name, "so_detail": order_row, "delivery_note": dn.base.name,
+            "dn_detail": dn.items[0].base.name}]}),
+    )?;
+    assert_eq!(progress_so(&mut ctx)?, state("Completed", 100, 100));
+    let delivery_state = progress(&mut ctx, "Delivery Note", &dn.base.name, "per_billed")?;
+    assert_eq!(delivery_state, state("Completed", 100, 100));
+    assert_eq!(si.grand_total, Decimal::from(7500));
+
+    // pengiriman yang sudah ditagih tidak bisa dibatalkan
+    ctx.flags.ignore_links = false;
+    let mut current: DeliveryNote = document::get(&mut ctx, &dn.base.name)?;
+    let error = document::cancel(&mut ctx, &mut current).expect_err("sudah ditagih");
+    assert!(
+        error.to_string().contains("is linked with Sales Invoice"),
+        "{error}"
+    );
+    dn = document::get(&mut ctx, &dn.base.name)?;
+    assert_eq!(dn.status.as_deref(), Some("Completed"));
     Ok(())
 }

@@ -365,7 +365,9 @@ name = "erp-accounts"
 version = "0.1.0"
 dependencies = [
  "erp-accounts-core",
+ "erp-buying",
  "erp-party",
+ "erp-selling",
  "erp-setup",
  "erp-stock",
  "erp-stock-core",

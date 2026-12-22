@@ -11,6 +11,9 @@
 
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
+use erp_transactions::order_links::{
+    SI_DN, SI_SO, apply, refresh, require_fulfilment_link, to_rows, validate,
+};
 use erp_transactions::taxes_and_totals::{Document, Settings, calculate};
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
@@ -52,12 +55,6 @@ impl SalesInvoice {
             (!self.advances.is_empty(), "Advances"),
             (!self.write_off_amount.is_zero(), "Write Off"),
             (self.is_cash_or_non_trade_discount, "Cash Discount"),
-            (
-                self.items
-                    .iter()
-                    .any(|i| set(&i.sales_order).is_some() || set(&i.delivery_note).is_some()),
-                "Linking to Sales Order / Delivery Note",
-            ),
             (
                 self.items
                     .iter()
@@ -502,6 +499,23 @@ pub(crate) fn invoice_status(
     }
 }
 
+impl SalesInvoice {
+    /// Jumlah tertagih di order dan dokumen Delivery Note, serta statusnya.
+    fn apply_links(&self, ctx: &mut Ctx<'_>, submitting: bool) -> Result<()> {
+        let lines = to_rows(&self.items)?;
+        apply(ctx, &self.base.name, submitting, &lines, &[SI_SO, SI_DN])?;
+        let mut done: Vec<&str> = Vec::new();
+        for line in &lines {
+            let name = line.get("delivery_note").and_then(Value::as_str).unwrap_or("");
+            if !name.is_empty() && !done.contains(&name) {
+                done.push(name);
+                refresh(ctx, "Delivery Note", name)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Controller for SalesInvoice {
     fn ignore_linked_doctypes(&self) -> &[&str] {
         &["GL Entry", "Payment Ledger Entry", "Stock Ledger Entry"]
@@ -511,6 +525,10 @@ impl Controller for SalesInvoice {
         self.reject_unsupported()?;
         let company_currency = self.set_defaults(ctx)?;
         self.calculate(ctx, &company_currency)?;
+        let lines = to_rows(&self.items)?;
+        let header = (s(&self.company), s(&self.currency), s(&self.customer));
+        validate(ctx, header, &lines, &[SI_SO, SI_DN])?;
+        require_fulfilment_link(ctx, &lines, SI_SO, "Delivery Note Item", "dn_detail", "so_detail")?;
         let mut against: Vec<&str> = Vec::new();
         for item in &self.items {
             if let Some(account) = set(&item.income_account) {
@@ -533,7 +551,8 @@ impl Controller for SalesInvoice {
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
-        refresh_status(ctx, "Sales Invoice", &self.base.name)
+        refresh_status(ctx, "Sales Invoice", &self.base.name)?;
+        self.apply_links(ctx, true)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -543,7 +562,8 @@ impl Controller for SalesInvoice {
             "Sales Invoice",
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
-        )
+        )?;
+        self.apply_links(ctx, false)
     }
 }
 

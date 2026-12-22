@@ -12,12 +12,14 @@ use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::make_sl_entries;
+use erp_transactions::order_links::{DN_SO, PR_PO, apply, to_rows, validate};
 use erp_transactions::taxes_and_totals::{Document, Item, Settings, calculate};
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::num::flt;
+use frappe_core::single;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
@@ -331,14 +333,14 @@ impl Controller for PurchaseReceipt {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        if self
-            .items
-            .iter()
-            .any(|r| set(&r.purchase_order).is_some() || set(&r.purchase_invoice).is_some())
-        {
-            return throw("Linking to Purchase Order / Purchase Invoice is not supported yet");
+        if self.items.iter().any(|r| set(&r.purchase_invoice).is_some()) {
+            return throw("Linking to Purchase Invoice is not supported yet");
         }
         let company = prepare!(self, ctx, supplier, "Supplier", "Purchase Receipt");
+        if set(&self.buying_price_list).is_none() && ctx.registry.has("Buying Settings") {
+            let list = single::get_value(ctx, "Buying Settings", "buying_price_list")?;
+            self.buying_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
+        }
         if self.is_subcontracted {
             return throw("Subcontracting is not supported yet for Purchase Receipt");
         }
@@ -358,6 +360,8 @@ impl Controller for PurchaseReceipt {
             items,
         )?;
         apply_totals!(self, result);
+        let header = (s(&self.company), s(&self.currency), s(&self.supplier));
+        validate(ctx, header, &to_rows(&self.items)?, &[PR_PO])?;
         for row in &mut self.items {
             row.valuation_rate = decimal(float(row.base_net_amount) / float(row.stock_qty));
         }
@@ -376,7 +380,7 @@ impl Controller for PurchaseReceipt {
             let gl_map = self.gl_map(ctx)?;
             make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         }
-        Ok(())
+        apply(ctx, &self.base.name, true, &to_rows(&self.items)?, &[PR_PO])
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -394,7 +398,8 @@ impl Controller for PurchaseReceipt {
             "Purchase Receipt",
             &self.base.name,
             PostingOptions::default(),
-        )
+        )?;
+        apply(ctx, &self.base.name, false, &to_rows(&self.items)?, &[PR_PO])
     }
 }
 
@@ -487,14 +492,14 @@ impl Controller for DeliveryNote {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        if self
-            .items
-            .iter()
-            .any(|r| set(&r.against_sales_order).is_some() || set(&r.against_sales_invoice).is_some())
-        {
-            return throw("Linking to Sales Order / Sales Invoice is not supported yet");
+        if self.items.iter().any(|r| set(&r.against_sales_invoice).is_some()) {
+            return throw("Linking to Sales Invoice is not supported yet");
         }
         let company = prepare!(self, ctx, customer, "Customer", "Delivery Note");
+        if set(&self.selling_price_list).is_none() && ctx.registry.has("Selling Settings") {
+            let list = single::get_value(ctx, "Selling Settings", "selling_price_list")?;
+            self.selling_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
+        }
         let items = rows!(self, ctx, company);
         let expense = text(&company, "default_expense_account").to_string();
         for row in &mut self.items {
@@ -511,6 +516,8 @@ impl Controller for DeliveryNote {
             items,
         )?;
         apply_totals!(self, result);
+        let header = (s(&self.company), s(&self.currency), s(&self.customer));
+        validate(ctx, header, &to_rows(&self.items)?, &[DN_SO])?;
         self.status = status_of(self.base.docstatus);
         Ok(())
     }
@@ -520,7 +527,8 @@ impl Controller for DeliveryNote {
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         self.apply_outgoing_rates(ctx)?;
-        self.post_gl(ctx)
+        self.post_gl(ctx)?;
+        apply(ctx, &self.base.name, true, &to_rows(&self.items)?, &[DN_SO])
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -533,6 +541,7 @@ impl Controller for DeliveryNote {
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )?;
-        reverse_gl_entries(ctx, "Delivery Note", &self.base.name, PostingOptions::default())
+        reverse_gl_entries(ctx, "Delivery Note", &self.base.name, PostingOptions::default())?;
+        apply(ctx, &self.base.name, false, &to_rows(&self.items)?, &[DN_SO])
     }
 }

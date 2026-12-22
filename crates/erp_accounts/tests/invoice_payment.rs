@@ -223,7 +223,7 @@ fn unsupported_and_invalid() -> Result<()> {
     linked.items[0].delivery_note = Some("MAT-DN-1".into());
     assert_eq!(
         message(document::insert(&mut ctx, &mut linked)),
-        "Linking to Sales Order / Delivery Note is not supported yet for Sales Invoice"
+        "Row #1: delivery_note and dn_detail must be set together"
     );
     let mut template = invoice(json!([item]))?;
     template.items[0].item_tax_template = Some("PPN - C".into());

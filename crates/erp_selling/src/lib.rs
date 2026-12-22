@@ -9,7 +9,17 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod sales_order;
+
 pub use doctypes::*;
+
+use frappe_core::{Registry, Result};
+
+/// Mendaftarkan DocType modul ini dan controllernya. DocType Setup, akuntansi, dan stok didaftarkan terpisah.
+pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
+    reg.load_json(DOCTYPE_JSON)?.controller::<SalesOrder>();
+    Ok(reg)
+}
 
 // Dipakai controller yang menyusul.
 extern crate erp_accounts_core as _;
@@ -17,5 +27,3 @@ extern crate erp_crm as _;
 extern crate erp_party as _;
 extern crate erp_setup as _;
 extern crate erp_stock_core as _;
-extern crate erp_transactions as _;
-extern crate frappe_core as _;

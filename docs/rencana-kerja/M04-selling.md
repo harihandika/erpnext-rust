@@ -81,7 +81,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | SEL-05-002 | - | Transaksi: Product Bundle | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002, SEL-04-001, SEL-04-002 | 304 baris controller, 204 baris tes; child: Product Bundle Item |
 | SEL-05-003 | - | Transaksi: Proforma Invoice | M | 3 | `erp_selling` | SEL-01-002, FRM-04-002, SEL-04-001, SEL-04-002 | 354 baris controller, 388 baris tes; child: Proforma Invoice Item |
 | SEL-05-004 | - | Transaksi: Quotation | L | 3 | `erp_selling` | SEL-01-002, FRM-04-002, SEL-04-001, SEL-04-002 | 671 baris controller, 1947 baris tes; child: Competitor Detail, Item Wise Tax Detail, Packed Item, Payment Schedule, Pricing Rule Detail, Quotation Item, Quo... |
-| SEL-05-005 | - | Transaksi: Sales Order | XL | 3 | `erp_selling` | SEL-01-002, FRM-04-002, SEL-04-001, SEL-04-002 | 1196 baris controller, 5268 baris tes; update status dokumen sumber; child: Item Wise Tax Detail, Packed Item, Payment Schedule, Pricing Rule Detail, Sales O... |
+| SEL-05-005 | dikerjakan | Transaksi: Sales Order | XL | 3 | `erp_selling` | SEL-01-002, FRM-04-002, SEL-04-001, SEL-04-002 | erp_selling::sales_order: validasi, total/pajak, status; delivered_qty/per_delivered dari Delivery Note dan billed_amt/per_billed dari Sales Invoice, batas k... |
 
 ## SEL-06 Pemetaan antar dokumen
 
