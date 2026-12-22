@@ -6,6 +6,7 @@
 //! - Struct untuk 16 DocType dibangkitkan dari JSON DocType ERPNext di `doctypes/` oleh `build.rs`.
 //! - [`controllers`]: logika `validate` per DocType (port `quality_management/doctype/*/*.py`).
 //! - [`jobs`]: job `review` (`daily_maintenance`), didaftarkan ke scheduler oleh [`register`].
+//! - [`api`]: fungsi whitelist `/api/method` (`get_children`, `add_node`).
 //! - Quality Procedure memakai `frappe_core::nestedset` (pohon `lft`/`rgt`).
 
 /// Struct DocType hasil codegen. Lihat [`doctypes::DOCTYPES`] untuk daftarnya.
@@ -13,6 +14,7 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod api;
 pub mod controllers;
 pub mod jobs;
 
@@ -24,8 +26,8 @@ use frappe_core::{Registry, Result};
 /// Method Python yang digantikan [`jobs::review`] (kunci baris `Scheduled Job Type`).
 pub const REVIEW_JOB: &str = "erpnext.quality_management.doctype.quality_review.quality_review.review";
 
-/// Mendaftarkan modul ke registri: DocType, controller untuk `/api/resource`, dan job terjadwal (`scheduler_events`
-/// di `hooks.py`).
+/// Mendaftarkan modul ke registri: DocType, controller untuk `/api/resource`, fungsi whitelist ([`api`]), dan job
+/// terjadwal (`scheduler_events` di `hooks.py`).
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<NonConformance>()
@@ -36,5 +38,6 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<QualityMeeting>()
         .controller::<QualityProcedure>()
         .controller::<QualityReview>();
+    api::register(reg);
     Ok(reg.scheduler_event(Frequency::DailyMaintenance, REVIEW_JOB, jobs::review))
 }

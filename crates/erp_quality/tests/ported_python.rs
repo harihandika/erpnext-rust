@@ -1,7 +1,8 @@
 //! Tes Python `erpnext/quality_management/**/test_*.py` yang diport ke Rust.
 //!
-//! `as_user(...)` diganti `ctx.user = fenced_user(...)`. Belum diport: endpoint `add_node` (FRM-06; di sini diganti
-//! insert biasa), `search_link` (diganti `permissions::get_list`), dan `test_review.py` (laporan, FRM-08-001).
+//! `as_user(...)` diganti `ctx.user = fenced_user(...)`; `add_node()` dengan `frappe.local.form_dict` diganti
+//! `method::execute`. Belum diport: `search_link` (diganti `permissions::get_list`) dan `test_review.py` (laporan,
+//! FRM-08-001).
 
 mod common;
 
@@ -9,7 +10,7 @@ use common::{ctx, doc, fenced_user, freeze, row, setup};
 use erp_quality::*;
 use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::{Ctx, Result, Store};
-use frappe_core::{Error, document, nestedset, permissions};
+use frappe_core::{Error, document, method, nestedset, permissions};
 
 /// `get_quality_goal()` dari `test_quality_goal.py`.
 fn quality_goal(ctx: &mut Ctx<'_>) -> Result<QualityGoal> {
@@ -367,17 +368,18 @@ fn add_node() -> Result<()> {
         json!({"quality_procedure_name": "Test Procedure 1", "is_group": 1,
                "processes": [{"process_description": "Test Step 1"}]}),
     )?;
-    // `add_node()` menyisipkan dokumen dengan induk dari form tree.
-    let node = procedure(
-        &mut ctx,
-        json!({"quality_procedure_name": "Test Child 1", "parent_quality_procedure": p.base.name}),
-    )?;
+    let form = row(
+        json!({"doctype": "Quality Procedure", "quality_procedure_name": "Test Child 1",
+        "parent_quality_procedure": p.base.name, "cmd": "test", "is_root": "false"}),
+    );
+    let node = method::execute(&mut ctx, api::ADD_NODE, "POST", form)?;
+    let node = node["name"].as_str().unwrap_or_default().to_string();
     let p = reload(&mut ctx, &p)?;
     assert!(p.is_group);
-    assert!(has_child(&p, &node.base.name), "baris anak dibuat");
-    document::delete::<QualityProcedure>(&mut ctx, &node.base.name)?;
+    assert!(has_child(&p, &node), "baris anak dibuat");
+    document::delete::<QualityProcedure>(&mut ctx, &node)?;
     let p = reload(&mut ctx, &p)?;
-    assert!(!p.processes.iter().any(|d| d.base.name == node.base.name));
+    assert!(!p.processes.iter().any(|d| d.base.name == node));
     Ok(())
 }
 
@@ -531,5 +533,52 @@ fn get_children_needs_read_permission() -> Result<()> {
         &mut ctx,
         Some(&parent.base.name)
     )));
+    Ok(())
+}
+
+/// `get_children` dan `add_node` lewat `/api/method`: hanya POST untuk `add_node`, Website User ditolak
+/// (`enforce_website_user_check` ERPNext), induk `All Quality Procedures` berarti root, `expandable` berupa 1/0.
+#[test]
+fn tree_methods_like_whitelist() -> Result<()> {
+    let (reg, mut store) = setup()?;
+    let mut ctx = ctx(&mut store, &reg);
+    let form = |name: &str| {
+        row(
+            json!({"doctype": "Quality Procedure", "quality_procedure_name": name, "is_group": 1,
+            "parent_quality_procedure": "All Quality Procedures", "is_root": "true"}),
+        )
+    };
+    let not_permitted = method::execute(&mut ctx, api::ADD_NODE, "GET", form("Root"));
+    assert!(matches!(not_permitted, Err(Error::PermissionDenied(m)) if m == "Not permitted"));
+    let root = method::execute(&mut ctx, api::ADD_NODE, "POST", form("Root"))?;
+    assert_eq!(root["parent_quality_procedure"], Value::Null);
+    let child = row(
+        json!({"doctype": "Quality Procedure", "quality_procedure_name": "Leaf",
+        "parent": root["name"], "is_root": "false"}),
+    );
+    let leaf = method::execute(&mut ctx, api::ADD_NODE, "POST", child)?;
+    assert_eq!(leaf["parent_quality_procedure"], root["name"]);
+
+    let args =
+        |parent: &Value| row(json!({"doctype": "Quality Procedure", "parent": parent, "is_root": "false"}));
+    let roots = method::execute(
+        &mut ctx,
+        api::GET_CHILDREN,
+        "GET",
+        args(&json!("All Quality Procedures")),
+    )?;
+    assert_eq!(roots, json!([{"value": root["name"], "expandable": 1}]));
+    let children = method::execute(&mut ctx, api::GET_CHILDREN, "QUERY", args(&root["name"]))?;
+    assert_eq!(children, json!([{"value": leaf["name"], "expandable": 0}]));
+
+    ctx.user = fenced_user(&mut ctx, "portal@example.com", &[])?;
+    let refused = method::execute(&mut ctx, api::GET_CHILDREN, "GET", args(&Value::Null));
+    assert!(
+        matches!(&refused, Err(Error::PermissionDenied(m)) if m.contains("not available to Website Users")),
+        "{refused:?}"
+    );
+    ctx.user = "Guest".into();
+    let refused = method::execute(&mut ctx, api::GET_CHILDREN, "GET", args(&Value::Null));
+    assert!(matches!(&refused, Err(Error::PermissionDenied(m)) if m.contains("is not whitelisted")));
     Ok(())
 }

@@ -2,7 +2,6 @@
 //! `TestWriteResponsesFieldLevelRead` di `frappe/tests/test_api.py`.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
 
 use frappe_core::document::Controller;
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
@@ -232,10 +231,10 @@ fn guest_cannot_read_or_create() -> Result<()> {
     Ok(())
 }
 
-fn form(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+fn form(pairs: &[(&str, &str)]) -> Row {
     pairs
         .iter()
-        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .map(|(k, v)| ((*k).to_string(), Value::from(*v)))
         .collect()
 }
 

@@ -21,6 +21,7 @@ pub mod defaults;
 pub mod document;
 pub mod error;
 pub mod logging;
+pub mod method;
 pub mod naming;
 pub mod nestedset;
 pub mod num;

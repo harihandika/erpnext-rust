@@ -1,12 +1,13 @@
 //! Konteks satu operasi ([`Ctx`]) dan registri app ([`Registry`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use frappe_meta::DocType;
 use frappe_meta::chrono::{DateTime, Duration, NaiveDateTime};
 
 use crate::document::Controller;
+use crate::method::Method;
 use crate::num::NumberSettings;
 use crate::permissions::{DocHook, PermissionSettings, QueryHook};
 use crate::resource::Resource;
@@ -26,6 +27,8 @@ pub struct Registry {
     query_hooks: HashMap<String, Vec<QueryHook>>,
     jobs: Vec<ScheduledJob>,
     resources: HashMap<String, Resource>,
+    methods: HashMap<String, Method>,
+    website_user_check: HashSet<String>,
 }
 
 impl Registry {
@@ -64,6 +67,30 @@ impl Registry {
     /// Fungsi CRUD generik untuk `doctype`, bila controller-nya didaftarkan.
     pub fn resource(&self, doctype: &str) -> Option<&Resource> {
         self.resources.get(doctype)
+    }
+
+    /// `@frappe.whitelist`: fungsi `path` (path Python lengkap, mis. `erpnext.x.y.add_node`) bisa dipanggil lewat
+    /// `/api/method/<path>` ([`crate::method::execute`]).
+    pub fn whitelist(&mut self, path: &str, method: Method) -> &mut Self {
+        self.methods.insert(path.to_string(), method);
+        self
+    }
+
+    /// Fungsi whitelist `path`.
+    pub fn method(&self, path: &str) -> Option<&Method> {
+        self.methods.get(path)
+    }
+
+    /// Hook `enforce_website_user_check` app: Website User hanya boleh memanggil fungsi `allow_guest` atau
+    /// `allow_website_user` milik app itu. ERPNext memakainya.
+    pub fn enforce_website_user_check(&mut self, app: &str) -> &mut Self {
+        self.website_user_check.insert(app.to_string());
+        self
+    }
+
+    /// App memakai `enforce_website_user_check`.
+    pub fn enforces_website_user_check(&self, app: &str) -> bool {
+        self.website_user_check.contains(app)
     }
 
     /// Semua DocType terdaftar (urutan tidak tetap).
@@ -161,6 +188,8 @@ pub struct Ctx<'a> {
     pub permission: PermissionSettings,
     /// Versi database dokumen yang sedang disimpan, per `(doctype, name)` (`_doc_before_save`).
     pub(crate) before_save: HashMap<(String, String), Row>,
+    /// `frappe.flags.commit`: transaksi permintaan disimpan walau metodenya GET ([`Ctx::transaction_with`]).
+    pub commit: bool,
     depth: u32,
 }
 
@@ -199,6 +228,7 @@ impl<'a> Ctx<'a> {
             flags: Flags::default(),
             permission: PermissionSettings::default(),
             before_save: HashMap::new(),
+            commit: false,
             depth: 0,
         }
     }
@@ -230,6 +260,13 @@ impl<'a> Ctx<'a> {
     /// Menjalankan `f` dalam satu transaksi. Panggilan bertingkat memakai transaksi terluar, sehingga error
     /// di hook mana pun membatalkan seluruh operasi.
     pub fn transaction<R>(&mut self, f: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
+        self.transaction_with(true, f)
+    }
+
+    /// Transaksi satu permintaan (`sync_database`): hasil yang berhasil disimpan bila `commit` (metode HTTP POST,
+    /// PUT, DELETE, PATCH) atau [`Ctx::commit`] benar, selain itu dibatalkan. Error selalu dibatalkan. Di dalam
+    /// transaksi lain, transaksi terluar yang menentukan.
+    pub fn transaction_with<R>(&mut self, commit: bool, f: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
         if self.depth == 0 {
             self.store.begin()?;
         }
@@ -238,8 +275,8 @@ impl<'a> Ctx<'a> {
         self.depth -= 1;
         if self.depth == 0 {
             match &out {
-                Ok(_) => self.store.commit()?,
-                Err(_) => self.store.rollback()?,
+                Ok(_) if commit || self.commit => self.store.commit()?,
+                _ => self.store.rollback()?,
             }
         }
         out

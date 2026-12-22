@@ -1,16 +1,18 @@
-//! Server HTTP yang kompatibel dengan REST API Frappe v1 (FRM-06-001): `/api/resource/<DocType>` dan
-//! `/api/v1/resource/<DocType>`. Port dari `frappe/api/v1.py`, `frappe/app.py` (`handle_exception`) dan
-//! `frappe/utils/response.py` (`report_error`, `_make_logs_v1`).
+//! Server HTTP yang kompatibel dengan REST API Frappe v1: `/api/resource/<DocType>` (FRM-06-001) dan
+//! `/api/method/<path>` (FRM-06-002), juga di bawah `/api/v1`. Port dari `frappe/api/v1.py`, `frappe/app.py`
+//! (`make_form_dict`, `sync_database`, `handle_exception`) dan `frappe/utils/response.py` (`report_error`).
 //!
 //! Setiap permintaan berjalan di thread blocking (`spawn_blocking`, ADR-002): koneksi dari [`Database`], user dari
-//! header `Authorization` ([`auth::validate_auth`]), lalu satu transaksi untuk operasinya. Hasil dibungkus
-//! `{"data": ...}`; error memakai format Frappe (`exc_type`, `_server_messages`), lihat [`error_response`].
+//! header `Authorization` ([`auth::validate_auth`]), lalu satu transaksi untuk operasinya. Transaksi disimpan hanya
+//! untuk POST, PUT, DELETE, dan PATCH (atau bila `ctx.commit`); permintaan GET dibatalkan seperti di Frappe. Resource
+//! menjawab `{"data": ...}`, method `{"message": ...}`; error memakai format Frappe (`exc_type`,
+//! `_server_messages`), lihat [`error_response`].
 //!
-//! Hanya DocType dengan controller Rust ([`Registry::controller`]) yang dilayani; yang lain mendapat 404 sehingga
-//! reverse proxy bisa meneruskannya ke Python. Belum: login dengan sesi (`sid`), `/api/method`, `/api/v2`,
-//! `run_method`, `expand_links`, child table langsung, log permintaan API, dan pool koneksi (FRM-03-001).
+//! Hanya DocType dengan controller Rust ([`Registry::controller`]) dan fungsi yang didaftarkan
+//! ([`Registry::whitelist`]) yang dilayani. Belum: login dengan sesi (`sid`), `/api/v2`, `run_method`,
+//! `expand_links`, child table langsung, body `multipart/form-data`, log permintaan API, dan pool koneksi
+//! (FRM-03-001).
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
@@ -22,13 +24,13 @@ use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{any, get};
 use frappe_core::conf::SiteConfig;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::permissions::GUEST;
 use frappe_core::resource::{self, ListArgs};
 use frappe_core::store::Filters;
-use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth};
+use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, method};
 
 /// Batas ukuran body permintaan.
 const MAX_BODY: usize = 10 * 1024 * 1024;
@@ -66,11 +68,12 @@ impl App {
     }
 }
 
-/// Rute `/api/resource` dan `/api/v1/resource`. Rute lain mendapat 404 `DoesNotExistError`.
+/// Rute `/api/resource` dan `/api/method`, juga di bawah `/api/v1`. Rute lain mendapat 404 `DoesNotExistError`.
 pub fn router(app: App) -> Router {
     let mut router = Router::new();
     for prefix in ["/api", "/api/v1"] {
         router = router
+            .route(&format!("{prefix}/method/{{*method}}"), any(call_method))
             .route(
                 &format!("{prefix}/resource/{{doctype}}"),
                 get(list_docs).post(create_doc),
@@ -89,16 +92,47 @@ pub async fn serve(listener: tokio::net::TcpListener, app: App) -> std::io::Resu
     axum::serve(listener, service).await
 }
 
-/// Bagian permintaan yang dipakai operasi: header auth, IP klien, `frappe.form_dict` (query dan body form), dan body.
+/// Bagian permintaan yang dipakai operasi: metode HTTP, header auth, IP klien, `frappe.form_dict`, dan body.
 struct Req {
+    method: String,
     authorization: Option<String>,
     client_ip: Option<String>,
-    form: BTreeMap<String, String>,
+    form: Row,
     body: Bytes,
 }
 
-fn pairs(input: &[u8]) -> impl Iterator<Item = (String, String)> + '_ {
-    form_urlencoded::parse(input).map(|(k, v)| (k.into_owned(), v.into_owned()))
+/// Parameter `a=1&b=2` sebagai teks. Untuk nama yang berulang dipakai nilai pertama (`dict.update(MultiDict)`).
+fn first_values(input: &[u8]) -> Row {
+    let mut out = Row::new();
+    for (key, value) in form_urlencoded::parse(input) {
+        if !out.contains_key(&*key) {
+            out.insert(key.into_owned(), Value::from(value.into_owned()));
+        }
+    }
+    out
+}
+
+/// `make_form_dict`: body JSON bila ada (objek; daftar menjadi `data`), selain itu parameter query lalu body form.
+/// Parameter `_` (anti-cache jQuery) dibuang.
+fn make_form_dict(query: &str, body: &[u8], json: bool, form_body: bool) -> Result<Row> {
+    let mut form = Row::new();
+    if json && !body.is_empty() {
+        match serde_json::from_slice::<Value>(body) {
+            Ok(Value::Object(map)) => form = map,
+            Ok(list @ Value::Array(_)) => {
+                form.insert("data".into(), list);
+            }
+            Ok(_) => return Err(Error::validation("Invalid request arguments")),
+            Err(_) => return Err(Error::validation_kind("DataError", "Invalid request body")),
+        }
+    } else {
+        form.extend(first_values(query.as_bytes()));
+        if form_body {
+            form.extend(first_values(body));
+        }
+    }
+    form.remove("_");
+    Ok(form)
 }
 
 async fn read_request(request: Request) -> Result<Req> {
@@ -111,8 +145,15 @@ async fn read_request(request: Request) -> Result<Req> {
             .map(str::to_string)
     };
     let authorization = text(header::AUTHORIZATION);
-    let form_body =
-        text(header::CONTENT_TYPE).is_some_and(|c| c.starts_with("application/x-www-form-urlencoded"));
+    let content_type = text(header::CONTENT_TYPE).unwrap_or_default();
+    let mime = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    // `request.is_json` werkzeug
+    let json = mime == "application/json" || (mime.starts_with("application/") && mime.ends_with("+json"));
     let peer = parts
         .extensions
         .get::<ConnectInfo<SocketAddr>>()
@@ -124,15 +165,13 @@ async fn read_request(request: Request) -> Result<Req> {
         .filter_map(|v| v.to_str().ok())
         .collect();
     let client_ip = auth::client_ip(peer.as_deref(), &forwarded);
-    let mut form: BTreeMap<String, String> =
-        pairs(parts.uri.query().unwrap_or_default().as_bytes()).collect();
     let body = axum::body::to_bytes(body, MAX_BODY)
         .await
         .map_err(|e| Error::validation(format!("Request body cannot be read: {e}")))?;
-    if form_body {
-        form.extend(pairs(&body));
-    }
+    let query = parts.uri.query().unwrap_or_default();
+    let form = make_form_dict(query, &body, json, mime == "application/x-www-form-urlencoded")?;
     Ok(Req {
+        method: parts.method.as_str().to_string(),
         authorization,
         client_ip,
         form,
@@ -140,24 +179,27 @@ async fn read_request(request: Request) -> Result<Req> {
     })
 }
 
-/// `get_request_form_data`: JSON di parameter `data` atau di body; bila bukan JSON, semua parameter form.
+/// `get_request_form_data`: `form_dict.data` atau body, diurai sebagai JSON; bila bukan JSON, seluruh `form_dict`.
 fn form_data(req: &Req) -> Result<Row> {
-    let text = match req.form.get("data") {
-        Some(data) => data.as_str(),
-        None => std::str::from_utf8(&req.body).unwrap_or_default(),
+    let data = match req.form.get("data") {
+        None | Some(Value::Null) => Value::from(String::from_utf8_lossy(&req.body).into_owned()),
+        Some(data) => data.clone(),
     };
-    match serde_json::from_str::<Value>(text) {
-        Ok(Value::Object(row)) => Ok(row),
-        Ok(other) => Err(Error::validation(format!("Data must be a JSON object: {other}"))),
-        Err(_) => Ok(req
-            .form
-            .iter()
-            .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
-            .collect()),
+    let data = match data {
+        Value::String(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(parsed) => parsed,
+            Err(_) => return Ok(req.form.clone()),
+        },
+        other => other,
+    };
+    match data {
+        Value::Object(row) => Ok(row),
+        other => Err(Error::validation(format!("Data must be a JSON object: {other}"))),
     }
 }
 
-/// Operasi satu permintaan di thread blocking: koneksi, autentikasi, lalu `op` di dalam satu transaksi.
+/// Operasi satu permintaan di thread blocking: koneksi, autentikasi, lalu `op` di dalam satu transaksi yang
+/// disimpan hanya untuk metode yang mengubah data (`sync_database`).
 async fn run<F>(app: App, request: Request, op: F) -> Result<Value>
 where
     F: FnOnce(&mut Ctx<'_>, &Req) -> Result<Value> + Send + 'static,
@@ -172,7 +214,8 @@ where
             req.authorization.as_deref(),
             req.client_ip.as_deref(),
         )?;
-        Ctx::new(&mut *store, registry, user).transaction(|ctx| op(ctx, &req))
+        let commit = matches!(req.method.as_str(), "POST" | "PUT" | "DELETE" | "PATCH");
+        Ctx::new(&mut *store, registry, user).transaction_with(commit, |ctx| op(ctx, &req))
     });
     task.await
         .map_err(|e| Error::Database(format!("request task failed: {e}")))?
@@ -221,6 +264,20 @@ pub fn error_response(err: &Error) -> Response {
 
 async fn not_found() -> Response {
     json_response(StatusCode::NOT_FOUND, &json!({ "exc_type": "DoesNotExistError" }))
+}
+
+/// `/api/method/<path>` (`handle_rpc_call`, `execute_cmd`): bagian setelah `/` pertama diabaikan. Hasil
+/// `{"message": ...}`, atau `{}` bila fungsi tidak mengembalikan nilai.
+async fn call_method(State(app): State<App>, Path(path): Path<String>, request: Request) -> Response {
+    let path = path.split('/').next().unwrap_or_default().to_string();
+    let result = run(app, request, move |ctx, req| {
+        method::execute(ctx, &path, &req.method, req.form.clone())
+    });
+    match result.await {
+        Ok(Value::Null) => json_response(StatusCode::OK, &json!({})),
+        Ok(message) => json_response(StatusCode::OK, &json!({ "message": message })),
+        Err(e) => error_response(&e),
+    }
 }
 
 /// `GET /api/resource/<doctype>` (`document_list`).

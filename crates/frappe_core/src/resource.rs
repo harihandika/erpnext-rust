@@ -9,11 +9,11 @@
 //! `group_by`, operator filter selain `=`, dan field berupa ekspresi SQL (`count(name)`, alias).
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use frappe_meta::serde_json::{self, Value};
 use frappe_meta::{DocType, FieldType};
 
+use crate::conf::truthy;
 use crate::document::{self, Controller, from_row, to_row};
 use crate::permissions::{self, Perm};
 use crate::schema::{CHILD_TABLE_COLUMNS, DEFAULT_COLUMNS, OPTIONAL_COLUMNS, columns};
@@ -153,27 +153,40 @@ impl Default for ListArgs {
     }
 }
 
-/// `sbool`: `"false"`/`"0"` (huruf besar-kecil bebas) dan teks kosong bernilai salah.
-fn sbool(s: &str) -> bool {
-    !matches!(s.to_lowercase().as_str(), "false" | "0" | "")
+/// `sbool`: teks `"false"`/`"0"` (huruf besar-kecil bebas) dan teks kosong bernilai salah; nilai lain menurut
+/// truthiness Python.
+fn sbool(value: &Value) -> bool {
+    match value {
+        Value::String(s) => !matches!(s.to_lowercase().as_str(), "false" | "0" | ""),
+        other => truthy(other),
+    }
 }
 
-fn count(s: &str) -> usize {
-    usize::try_from(num::cint(&Value::from(s), 0)).unwrap_or(0)
+fn count(value: &Value) -> usize {
+    usize::try_from(num::cint(value, 0)).unwrap_or(0)
 }
 
-/// `frappe.parse_json`: teks JSON diurai, teks lain tetap teks.
-fn parse_json(s: &str) -> Value {
-    serde_json::from_str(s).unwrap_or_else(|_| Value::from(s))
+/// `frappe.parse_json`: teks JSON diurai, teks lain tetap teks, nilai yang sudah JSON tidak diubah.
+fn parse_json(value: &Value) -> Value {
+    match value {
+        Value::String(s) => serde_json::from_str(s).unwrap_or_else(|_| value.clone()),
+        other => other.clone(),
+    }
+}
+
+/// `if frappe.form_dict.get(key)`: nilai kosong, nol, atau null dianggap tidak ada.
+fn present<'r>(form: &'r Row, key: &str) -> Option<&'r Value> {
+    form.get(key).filter(|v| truthy(v))
 }
 
 impl ListArgs {
-    /// Dari parameter permintaan (`frappe.form_dict`), seperti `document_list`: `fields` dan `filters` berupa JSON,
-    /// `limit` atau `limit_page_length` (bawaan 20), `limit_start`, `order_by`, dan `as_dict`. Parameter lain
-    /// (mis. `sid`) diabaikan.
-    pub fn from_form(doctype: &str, form: &BTreeMap<String, String>) -> Result<ListArgs> {
+    /// Dari `frappe.form_dict` (parameter query atau body JSON), seperti `document_list`: `fields` dan `filters`
+    /// berupa JSON atau teks JSON, `limit` atau `limit_page_length` (bawaan 20), `limit_start`, `order_by`, dan
+    /// `as_dict`. Parameter lain (mis. `sid`) diabaikan.
+    pub fn from_form(doctype: &str, form: &Row) -> Result<ListArgs> {
         let mut args = ListArgs::default();
-        if let Some(fields) = form.get("fields").filter(|f| !f.is_empty()) {
+        let get = |key: &str| present(form, key);
+        if let Some(fields) = get("fields") {
             args.fields = match parse_json(fields) {
                 Value::Array(items) => items
                     .iter()
@@ -187,19 +200,20 @@ impl ListArgs {
                 other => return Err(Error::validation(format!("Invalid fields: {other}"))),
             };
         }
-        if let Some(filters) = form.get("filters").filter(|f| !f.is_empty()) {
+        if let Some(filters) = get("filters") {
             args.filters = parse_filters(doctype, &parse_json(filters))?;
         }
-        let page = ["limit", "limit_page_length"]
-            .iter()
-            .find_map(|k| form.get(*k).filter(|v| !v.is_empty()));
-        if let Some(page) = page {
+        if let Some(page) = get("limit").or_else(|| get("limit_page_length")) {
             args.limit_page_length = count(page);
         }
         if let Some(start) = form.get("limit_start") {
             args.limit_start = count(start);
         }
-        args.order_by = form.get("order_by").filter(|o| !o.trim().is_empty()).cloned();
+        args.order_by = form
+            .get("order_by")
+            .and_then(Value::as_str)
+            .filter(|o| !o.trim().is_empty())
+            .map(str::to_string);
         if let Some(as_dict) = form.get("as_dict") {
             args.as_dict = sbool(as_dict);
         }

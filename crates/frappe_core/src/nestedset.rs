@@ -30,7 +30,8 @@ const OLD_PARENT: &str = "old_parent";
 pub struct TreeNode {
     /// Nama dokumen.
     pub value: String,
-    /// Node grup yang bisa dibuka.
+    /// Node grup yang bisa dibuka. Dikirim sebagai `1`/`0` seperti `is_group` di Python.
+    #[serde(serialize_with = "frappe_meta::value::bool_int::serialize")]
     pub expandable: bool,
 }
 
@@ -40,6 +41,41 @@ pub fn parent_field(meta: &DocType) -> String {
         .clone()
         .filter(|f| !f.is_empty())
         .unwrap_or_else(|| format!("parent_{}", scrub(&meta.name)))
+}
+
+/// `make_tree_args` (`frappe/desk/treeview.py`): argumen form tampilan pohon untuk dokumen baru. `cmd` dibuang,
+/// `is_root` teks `"true"`/`"false"` menjadi boolean, dan field `parent_<doctype>` diisi dari `parent` bila DocType
+/// induknya bukan DocType itu sendiri. `doctype` dan `is_root` wajib ada.
+pub fn make_tree_args(mut args: Row) -> Result<Row> {
+    args.remove("cmd");
+    let required = |args: &Row, key: &str| {
+        args.get(key).cloned().ok_or_else(|| {
+            Error::validation_kind(
+                "FrappeTypeError",
+                format!("make_tree_args() missing required argument: '{key}'"),
+            )
+        })
+    };
+    let doctype = required(&args, "doctype")?;
+    let doctype = doctype.as_str().unwrap_or_default();
+    let parent_field = format!("parent_{}", scrub(doctype));
+    let is_root = match required(&args, "is_root")?.as_str() {
+        Some("false") => Some(false),
+        Some("true") => Some(true),
+        _ => None,
+    };
+    if let Some(is_root) = is_root {
+        args.insert("is_root".into(), Value::Bool(is_root));
+    }
+    // `kwarg.get("parent") or kwarg.get(parent_field)`
+    let parent = match args.get("parent") {
+        Some(p) if crate::conf::truthy(p) => p.clone(),
+        _ => args.get(&parent_field).cloned().unwrap_or(Value::Null),
+    };
+    if parent.as_str() != Some(doctype) {
+        args.insert(parent_field, parent);
+    }
+    Ok(args)
 }
 
 /// `frappe.scrub`: `Quality Procedure` -> `quality_procedure`.

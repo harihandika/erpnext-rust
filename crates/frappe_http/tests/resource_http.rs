@@ -1,14 +1,18 @@
-//! `/api/resource` lewat HTTP tanpa socket (`tower::ServiceExt::oneshot`), dengan Quality Goal dari `erp_quality`.
-//! Port sebagian `TestResourceAPI` dan `TestAuth` di `frappe/tests/test_api.py`.
+//! `/api/resource` dan `/api/method` lewat HTTP tanpa socket (`tower::ServiceExt::oneshot`), dengan Quality Goal
+//! dan Quality Procedure dari `erp_quality`. Port sebagian `TestResourceAPI`, `TestMethodAPI`, dan `TestAuth` di
+//! `frappe/tests/test_api.py`.
 
 use std::net::SocketAddr;
 
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
+use erp_quality::api;
 use frappe_core::conf::SiteConfig;
+use frappe_core::meta::serde::Deserialize;
 use frappe_core::meta::serde_json::{self, Value, json};
-use frappe_core::{Ctx, Registry, auth, store, test_store, users};
+use frappe_core::method::Method;
+use frappe_core::{Ctx, Registry, Row, auth, resource, store, test_store, users};
 use frappe_http::{App, Database, SharedStore, router};
 use tower::ServiceExt;
 
@@ -30,11 +34,38 @@ fn conf() -> SiteConfig {
     }
 }
 
+/// Argumen `frappe_http_test.echo`.
+#[derive(Deserialize)]
+#[serde(crate = "frappe_core::meta::serde")]
+struct Echo {
+    text: String,
+    #[serde(default)]
+    times: i64,
+    #[serde(default)]
+    loud: bool,
+}
+
+fn echo(ctx: &mut Ctx<'_>, args: Echo) -> frappe_core::Result<Value> {
+    Ok(json!({"text": args.text, "times": args.times, "loud": args.loud, "user": ctx.user}))
+}
+
+fn nothing(_: &mut Ctx<'_>, (): ()) -> frappe_core::Result<()> {
+    Ok(())
+}
+
+/// Bisa dipanggil dengan GET, sehingga terlihat bahwa transaksi GET dibatalkan.
+fn add_goal(ctx: &mut Ctx<'_>, args: Row) -> frappe_core::Result<Row> {
+    resource::create_doc(ctx, "Quality Goal", args)
+}
+
 /// App dengan user API ber-role Quality Manager; [`SharedStore`] ikut dikembalikan untuk mengubah data di tes.
 fn app() -> TestResult<(App, SharedStore)> {
     let mut reg = Registry::default();
     reg.load_json(frappe_core::CORE_DOCTYPE_JSON)?;
-    erp_quality::register(&mut reg)?;
+    erp_quality::register(&mut reg)?
+        .whitelist("frappe_http_test.echo", Method::new(echo))
+        .whitelist("frappe_http_test.nothing", Method::new(nothing))
+        .whitelist("frappe_http_test.add_goal", Method::new(add_goal));
     let db = SharedStore::new(test_store(&reg)?);
     {
         let mut store = db.connect()?;
@@ -287,6 +318,135 @@ fn restrict_ip_trusts_forwarded_for_only_from_proxy() -> TestResult {
             StatusCode::UNAUTHORIZED,
             "hop paling kanan yang bukan proxy"
         );
+        TestResult::Ok(())
+    })
+}
+
+#[test]
+fn method_like_frappe_v1() -> TestResult {
+    let (app, _) = app()?;
+    block_on(async {
+        let uri = "/api/method/frappe_http_test.echo?text=hai&times=3&loud=true&_=1";
+        let (status, body) = call("GET", uri).send(&app).await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let expected = json!({"text": "hai", "times": 3, "loud": true, "user": USER});
+        assert_eq!(body, json!({ "message": expected }));
+
+        let (status, body) = call("POST", "/api/v1/method/frappe_http_test.echo/diabaikan")
+            .json(json!({"text": "x", "times": 2, "flags": {"ignore_permissions": 1}}))
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["message"],
+            json!({"text": "x", "times": 2, "loud": false, "user": USER})
+        );
+
+        let (status, body) = call("POST", "/api/method/frappe_http_test.echo")
+            .form("text=dari+form&times=4")
+            .send(&app)
+            .await?;
+        assert_eq!(
+            (status, &body["message"]["times"]),
+            (StatusCode::OK, &json!(4)),
+            "{body}"
+        );
+
+        let (status, body) = call("GET", "/api/method/frappe_http_test.nothing?x=1")
+            .send(&app)
+            .await?;
+        assert_eq!((status, body), (StatusCode::OK, json!({})));
+
+        let (status, body) = call("GET", "/api/method/frappe_http_test.echo?text=a&times=tiga")
+            .send(&app)
+            .await?;
+        assert_eq!(
+            (status, &body["exc_type"]),
+            (StatusCode::EXPECTATION_FAILED, &json!("FrappeTypeError"))
+        );
+        assert_eq!(
+            server_message(&body)?["message"],
+            json!(
+                "Argument 'times' in 'frappe_http_test.echo' should be of type 'int' but got 'str' instead."
+            )
+        );
+
+        let (status, body) = call("GET", "/api/method/frappe_http_test.nope")
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::EXPECTATION_FAILED);
+        assert_eq!(server_message(&body)?["message"], json!("Method not found"));
+
+        let (status, body) = call("GET", "/api/method/frappe_http_test.echo?text=a")
+            .auth(None)
+            .send(&app)
+            .await?;
+        assert_eq!(
+            (status, &body["exc_type"]),
+            (StatusCode::FORBIDDEN, &json!("PermissionError"))
+        );
+
+        let mut broken = call("POST", "/api/method/frappe_http_test.echo");
+        broken.body = Some(("application/json", "{".to_string()));
+        let (status, body) = broken.send(&app).await?;
+        assert_eq!(
+            (status, &body["exc_type"]),
+            (StatusCode::EXPECTATION_FAILED, &json!("DataError"))
+        );
+        TestResult::Ok(())
+    })
+}
+
+/// `sync_database`: perubahan dari GET dibatalkan, dari POST disimpan.
+#[test]
+fn method_commits_only_unsafe_requests() -> TestResult {
+    let (app, _) = app()?;
+    block_on(async {
+        let uri = "/api/method/frappe_http_test.add_goal";
+        let (status, body) = call("GET", &format!("{uri}?goal=G-get")).send(&app).await?;
+        assert_eq!(
+            (status, &body["message"]["name"]),
+            (StatusCode::OK, &json!("G-get")),
+            "{body}"
+        );
+        let (status, _) = call("GET", &format!("{GOALS}/G-get")).send(&app).await?;
+        assert_eq!(status, StatusCode::NOT_FOUND, "GET dibatalkan");
+
+        let (status, body) = call("POST", uri)
+            .json(json!({"goal": "G-post"}))
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, _) = call("GET", &format!("{GOALS}/G-post")).send(&app).await?;
+        assert_eq!(status, StatusCode::OK, "POST disimpan");
+        TestResult::Ok(())
+    })
+}
+
+/// Tampilan pohon Quality Procedure: `add_node` dengan form seperti desk, lalu `get_children`.
+#[test]
+fn quality_procedure_tree_over_http() -> TestResult {
+    let (app, _) = app()?;
+    block_on(async {
+        let form = "doctype=Quality+Procedure&quality_procedure_name=Root&is_group=1\
+                    &parent_quality_procedure=All+Quality+Procedures&is_root=true&cmd=x";
+        let add = format!("/api/method/{}", api::ADD_NODE);
+        let (status, body) = call("GET", &add).send(&app).await?;
+        assert_eq!(
+            (status, &body["exc_type"]),
+            (StatusCode::FORBIDDEN, &json!("PermissionError"))
+        );
+        let (status, body) = call("POST", &add).form(form).send(&app).await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["message"]["name"], json!("Root"));
+
+        let children = format!(
+            "/api/method/{}?doctype=Quality+Procedure&parent=All+Quality+Procedures&is_root=true",
+            api::GET_CHILDREN
+        );
+        let (status, body) = call("GET", &children).send(&app).await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, json!({"message": [{"value": "Root", "expandable": 1}]}));
         TestResult::Ok(())
     })
 }
