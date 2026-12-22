@@ -324,12 +324,17 @@ fn list_like_get_list() -> Result<()> {
         error(list(&mut auditor, &[("fields", r#"["nope"]"#)])),
         "Field not permitted in query: nope"
     );
+    assert_eq!(
+        list(&mut auditor, &[("filters", r#"[["title", "like", "%a%"]]"#)])?,
+        [json!({"name": "A"})],
+        "like tidak peka huruf besar-kecil"
+    );
     assert!(
         error(list(
             &mut auditor,
-            &[("filters", r#"[["title", "like", "%A%"]]"#)]
+            &[("filters", r#"[["title", "descendants of", "A"]]"#)]
         ))
-        .contains("like")
+        .contains("descendants of")
     );
     Ok(())
 }
