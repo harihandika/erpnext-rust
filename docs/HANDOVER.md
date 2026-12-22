@@ -18,21 +18,25 @@ Isi `frappe_core`:
 
 | Modul `frappe_core` | Isi | Port dari |
 |---|---|---|
+| `auth` | `validate_auth` (header `token key:secret` dan `Basic`), `validate_api_key_secret` (secret Fernet di `__Auth` dengan `encryption_key` site config, sama dengan Python), `validate_ip_address` (`restrict_ip`, pengecualian 2FA), `client_ip` (X-Forwarded-For hanya dari proxy tepercaya), `encrypt`/`decrypt`, `get_decrypted_password`/`set_encrypted_password` | `frappe/auth.py`, `frappe/utils/password.py`, `frappe/utils/ip_network.py` |
 | `conf` | `SiteConfig::load` (`common_site_config.json` ditimpa `site_config.json`), `is_set` dengan truthiness Python, `truthy` | `frappe/config.py` |
-| `context` | `Registry` (meta DocType, variabel naming series, hook permission, job terjadwal), `Ctx` (store, user, jam, `NumberSettings`, flags, setting permission), `Ctx::transaction` bersarang, `Ctx::with_flags` | `frappe.local` |
-| `store` | trait `Store` (find/insert/update/delete/next_series/transaksi, `singles`/`set_singles`), `MemoryStore`, `test_store` (memori atau PostgreSQL) | `frappe.db` |
+| `context` | `Registry` (meta DocType, variabel naming series, hook permission, job terjadwal, controller untuk `resource`), `Ctx` (store, user, jam, `NumberSettings`, flags, setting permission), `Ctx::transaction` bersarang, `Ctx::with_flags` | `frappe.local` |
+| `store` | trait `Store` (find/insert/update/delete/next_series/transaksi, `singles`/`set_singles`, `encrypted_password`/`set_encrypted_password` untuk `__Auth`; `Store: Send`), `MemoryStore`, `test_store` (memori atau PostgreSQL) | `frappe.db` |
 | `pg` (fitur `postgres`) | `PgStore`: `Store` untuk PostgreSQL, kolom dari `information_schema`, `tabSingles`, `temp_schema` untuk tes paralel | `frappe/database/postgres` |
 | `single` | Single DocType: `get_doc`, `get_value` (cast ala Frappe), `set_value`, `system_setting` (`frappe.get_system_settings`); dipakai pipeline dokumen otomatis, nilai tulisan Python dinormalkan | `database.py` (`get_single_value` dkk.), `document.py` (`update_single`) |
 | `defaults` | `get_default`/`set_default`, `get_global`/`set_global` di `tabDefaultValue` | `frappe/defaults.py`, `frappe.db.get_global` |
 | `document` | trait `Controller` (17 hook default kosong), `new_doc`, `get`, `insert`, `save`, `submit`, `cancel`, `amend`, `delete`, `has_value_changed`; cek permission dan reset `permlevel` | `frappe/model/document.py` |
-| `permissions` | `Perm`, `roles`, `role_permissions` (`if_owner`), `has_permission`, `check`/`check_doc`, User Permission, share, `permlevel_access`, `get_list` tersaring | `frappe/permissions.py`, `share.py`, `database/query.py` |
+| `permissions` | `Perm`, `roles`, `role_permissions` (`if_owner`), `has_permission`, `check`/`check_doc`, User Permission, share, `permlevel_access`, `apply_fieldlevel_read_permissions`, `get_list` tersaring | `frappe/permissions.py`, `share.py`, `database/query.py` |
 | `users` | `add_user`, `add_role`, `add_user_permission`, `add_share`; JSON DocType inti di `CORE_DOCTYPE_JSON` | `frappe/core/doctype/*` |
 | `scheduler` | `Frequency`, `sync_jobs`, `next_execution`, `Cron` (semantik croniter), `run_pending` + Scheduled Job Log, `Forwarder`/`BenchForwarder` untuk job Python, `tick` (`is_scheduler_inactive`, `is_dormant`, `schedule_jobs_based_on_activity`, `disabled_apps`), `set_scheduler_enabled`, `SchedulerSettings::load`, `sleep_duration` | `frappe/utils/scheduler.py`, `scheduled_job_type.py`, `frappe/apps.py` |
 | `nestedset` | pohon `lft`/`rgt`: `on_update`, `on_trash`, `validate_parent`, `ancestors_of`, `descendants_of`, `rebuild_tree` | `frappe/utils/nestedset.py` |
 | `naming` | field:, naming_series:, format:, ekspresi `#`, Prompt, hash, amend `NAMA-1` | `frappe/model/naming.py` |
 | `validate` | mandatory, Link/Dynamic Link, Select, fetch_from, non_negative, panjang, allow_on_submit | `base_document.py` |
 | `num` | `rounded` (3 metode), `flt`, `cint`, presisi field | `frappe/utils/data.py` |
-| `schema` | `create_table(dt, Dialect)`, `series_table`, `singles_table` untuk MariaDB dan PostgreSQL | `frappe/database/{mariadb,postgres}/schema.py` |
+| `resource` | CRUD generik per DocType yang controllernya didaftarkan (`Registry::controller`): `read_doc`, `create_doc`, `update_doc`, `delete_doc`, `list_docs` + `ListArgs::from_form` (fields, filter `=`, order_by, limit, as_dict); hasil disaring `permlevel` | `frappe/api/v1.py`, `frappe/client.py` |
+| `schema` | `create_table(dt, Dialect)`, `series_table`, `singles_table`, `auth_table` untuk MariaDB dan PostgreSQL | `frappe/database/{mariadb,postgres}/schema.py` |
+
+Crate `frappe_http` (axum 0.8): `router` untuk `/api/resource` dan `/api/v1/resource` (hasil `{"data": ...}`, delete 202 `"ok"`), `serve`, `error_response` dengan format Frappe v1 (`exc_type`, `_server_messages`; error 5xx tanpa pesan internal), trait `Database` (satu store per permintaan), dan `SharedStore` (satu store bergantian untuk tes dan pengembangan). Setiap permintaan: `spawn_blocking`, `validate_auth`, lalu satu transaksi.
 
 Bukti di tes:
 
@@ -42,6 +46,9 @@ Bukti di tes:
 - [scheduler.rs](../crates/erp_quality/tests/scheduler.rs): job review Quality lewat scheduler (offset site, sekali sehari, log), job gagal di-rollback, job `stopped` dilewati, dan job Python diteruskan sekali per tick (dilewati bila proses bench sebelumnya belum selesai).
 - [singles.rs](../crates/frappe_core/tests/singles.rs): port tes Single dari `test_db.py` dan `test_document.py` (load, simpan pertama, konflik, permission, field virtual, cast `get_single_value`) dan nilai yang ditulis Python (`true`, waktu tanpa mikrodetik, custom field tetap ada).
 - [scheduler_status.rs](../crates/frappe_core/tests/scheduler_status.rs): port `test_is_dormant` dan `test_once_a_day_for_dormant`, scheduler tidak aktif karena site config atau `enable_scheduler`, default global, dan `tick` yang melewati job app di `disabled_apps`.
+- [api_auth.rs](../crates/frappe_core/tests/api_auth.rs): token dan Basic, secret salah, key tidak dikenal, user nonaktif, `restrict_ip` (IPv4/IPv6) dengan pengecualian 2FA, `encryption_key` lain. Vektor uji spesifikasi Fernet ada di tes unit `auth`.
+- [resource_api.rs](../crates/frappe_core/tests/resource_api.rs): CRUD generik, field `permlevel` 1 hilang dari hasil baca dan list (juga baris anak) tetapi tidak terhapus saat user lain menyimpan, Guest ditolak, list (fields, filter dict/list, order_by, limit, as_dict).
+- [resource_http.rs](../crates/frappe_http/tests/resource_http.rs): CRUD Quality Goal lewat HTTP, `data` form-urlencoded, error 400/401/403/404/409/417 dengan isi seperti Frappe, X-Forwarded-For palsu dari peer publik diabaikan.
 - [permissions.rs](../crates/frappe_core/tests/permissions.rs): role dan `if_owner`, User Permission (Link, baris anak, strict), share, `permlevel`, dan pesan error yang sama dengan Frappe.
 
 Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengubahnya, jalankan `python -I tools\gen_plan.py`.
@@ -54,11 +61,17 @@ Status per tugas ada di [status.json](rencana-kerja/status.json). Setelah mengub
   - Buka terminal baru setelah variabel diubah.
 - Temuan dari PostgreSQL: dokumen yang dibaca membawa kolom opsional bernilai NULL. Sekarang `from_row` membuang nilai NULL, sehingga dokumen sama persis di semua store.
 - DDL MariaDB belum pernah dijalankan; MariaDB `Store` belum ada.
-- **Permission (FRM-05)** hanya diuji di pipeline dan `get_list`; belum ada login, sesi, token API, hashing password, atau saring field `permlevel` saat baca. Syarat list dievaluasi per baris, belum di SQL.
+- **Permission (FRM-05)**: token API dan saring `permlevel` saat baca sudah ada. Belum ada login dengan password, sesi (`sid` disimpan Python di Redis), hashing password, OAuth, `auth_hooks`, dan log kegagalan ke Activity Log. Syarat list dievaluasi per baris, belum di SQL.
+- **API HTTP (FRM-06-001)**:
+  - Belum ada pool koneksi dan binary server (site config, pilihan database). `SharedStore` melayani satu permintaan pada satu waktu.
+  - Token yang dibuat di ERPNext Python seharusnya berlaku di Rust (Fernet sama), tetapi belum dicoba dengan `encryption_key` dan `__Auth` dari site sungguhan.
+  - List: filter hanya `=`, `order_by` hanya kolom, pengurutan dan `limit` di memori (Store belum punya `order_by`/`limit`).
+  - DocType tanpa controller Rust mendapat 404. Reverse proxy yang meneruskannya ke Python belum diatur.
+  - Belum: `/api/method`, `/api/v2`, `run_method`, `expand_links`, child table langsung, mask field.
 - `users::add_*` menulis baris langsung tanpa controller User/User Permission (validasi duplikat default dan sebagainya belum ada).
 - `ignore_permissions` berlaku untuk seluruh `Ctx`, jadi simpan bertingkat di hook ikut dilewati. Di Python flag ini per dokumen.
 - Belum ada di pipeline: cek back-link saat delete, Version log, unique (dibebankan ke index DB), `set_only_once`, naming autoincrement/UUID/Document Naming Rule.
-- Laporan Review belum diport (menunggu FRM-08-001). Endpoint `add_node` menunggu FRM-06.
+- Laporan Review belum diport (menunggu FRM-08-001). Endpoint `add_node` menunggu FRM-06-002 (`/api/method`).
 - Single DocType belum punya cache nilai per request (`frappe.db.value_cache`), dan Single tidak bisa dihapus lewat `document::delete`.
 - **Scheduler: Rust satu-satunya scheduler** ([ADR-003](keputusan/ADR-003-scheduler-transisi.md), diterima). Proses `bench schedule` Python dimatikan, dan job Python diteruskan lewat `BenchForwarder`.
   - Satu putaran per site memakai `scheduler::tick`; `run_pending` saja tidak mengecek scheduler aktif.
@@ -103,5 +116,5 @@ Aturan:
 3. FRM-03-002: sinkron kolom (ALTER) ke tabel yang sudah ada.
 4. Uji `BenchForwarder` dan `SchedulerSettings::load` di bench sungguhan (salinan site ERPNext).
 5. Setelah pengecualian antivirus ada: jalankan tes lokal lagi dan cek sisa skema `frappe_test_*` dari run yang dihentikan 22 Des 2026.
-6. FRM-06 HTTP bersama sisa FRM-05-001 (login, sesi, token, password), saring field `permlevel`, dan proses loop scheduler.
-7. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru.
+6. FRM-06-002 `/api/method` (fungsi whitelist), lalu binary server (site config, database, proses loop scheduler). Login password dan sesi menunggu keputusan frontend.
+7. **Keputusan frontend** (FRM-01-003): meniru API Frappe atau UI baru. Ini menentukan FRM-06-004 dan login dengan sesi.

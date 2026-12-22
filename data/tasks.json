@@ -357,7 +357,7 @@
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "frappe_core::users: DocType inti (User, User Type, Role, Has Role, User Permission, DocShare; subset field Frappe), add_user (user_type dari desk_access role), add_role; permissions::roles (role otomatis All/Guest/Desk User). Belum: controller User lengkap, login/sesi, token API, hashing password (bersama FRM-06)."
+  "status_catatan": "frappe_core::users: DocType inti (User, User Type, Role, Has Role, User Permission, DocShare; subset field Frappe), add_user (user_type dari desk_access role), add_role; permissions::roles (role otomatis All/Guest/Desk User). frappe_core::auth: token API (header token/Basic, api_secret Fernet di __Auth dengan encryption_key site config, sama dengan Python), restrict_ip dengan pengecualian 2FA, client_ip dari X-Forwarded-For lewat proxy tepercaya. Belum: controller User lengkap, login password dan sesi (sid), hashing password, OAuth, auth_hooks, log kegagalan ke Activity Log."
  },
  {
   "id": "FRM-05-002",
@@ -411,7 +411,7 @@
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "Reset field permlevel > 0 saat insert/save (validate_higher_perm_levels), permlevel_access, share (users::add_share, hak read/write/submit/share, everyone, disable_document_sharing). Belum: saring field permlevel saat baca (API, FRM-06), mask, hapus share, notifikasi."
+  "status_catatan": "Reset field permlevel > 0 saat insert/save (validate_higher_perm_levels), permlevel_access, share (users::add_share, hak read/write/submit/share, everyone, disable_document_sharing). Saring field permlevel saat baca (apply_fieldlevel_read_permissions, juga baris anak dan field list API). Belum: mask, hapus share, notifikasi."
  },
  {
   "id": "FRM-06-001",
@@ -427,9 +427,9 @@
   "bergantung_pada": "FRM-04-002, FRM-05-002",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "Crate frappe_http (axum 0.8): /api/resource dan /api/v1/resource list/create/read/update/delete seperti frappe/api/v1.py, error format v1 (exc_type, _server_messages), per permintaan spawn_blocking + validate_auth + satu transaksi. frappe_core::resource: CRUD generik untuk DocType yang controllernya didaftarkan (Registry::controller; erp_quality mendaftarkan 8), list dengan fields, filter =, order_by, limit, as_dict. Tes HTTP dengan Quality Goal. Belum: pool koneksi (FRM-03-001), binary server dan site config, sesi sid, child table langsung, run_method, expand_links, operator filter selain =, proxy ke Python untuk DocType yang belum diport."
  },
  {
   "id": "FRM-06-002",

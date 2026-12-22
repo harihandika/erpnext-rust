@@ -19,5 +19,4 @@ tracing.workspace = true
 [dev-dependencies]
 frappe-core = { path = "../frappe_core", features = ["postgres"] }
 erp-quality = { path = "../erp_quality" }
-tokio = { workspace = true, features = ["macros"] }
 tower.workspace = true

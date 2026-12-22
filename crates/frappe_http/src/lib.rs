@@ -290,6 +290,9 @@ type Slot = (Mutex<Option<Box<dyn Store>>>, Condvar);
 
 /// Satu store yang dipakai bergantian oleh semua permintaan, untuk tes dan pengembangan. Permintaan menunggu sampai
 /// store dikembalikan, jadi transaksi tidak pernah bercampur. Untuk produksi dibutuhkan pool koneksi (FRM-03-001).
+///
+/// Untuk `PgStore`: buat, ubah, dan buang store (salinan terakhir `SharedStore` dan [`App`]) di luar
+/// thread async. Driver `postgres` sinkron panik bila dipakai atau di-drop di dalam runtime tokio.
 #[derive(Clone)]
 pub struct SharedStore(Arc<Slot>);
 
