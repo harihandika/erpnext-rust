@@ -445,9 +445,9 @@
   "bergantung_pada": "FRM-06-001",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-22",
+  "status_catatan": "frappe_core::method: Registry::whitelist(path, Method::new(f)) dengan allow_guest, xss_safe, allow_website_user, methods (GET menambah QUERY); execute seperti execute_cmd/is_whitelisted (Method not found, AppDisabledError, Guest, enforce_website_user_check, Not permitted, sanitasi argumen Guest, buang flags/ignore_permissions/cmd). Argumen bertipe struct Deserialize dengan konversi longgar ala pydantic (FrappeTypeError dengan pesan Python). frappe_http: /api/method dan /api/v1/method, make_form_dict, {\"message\": ...}, transaksi GET dibatalkan dan POST/PUT/DELETE disimpan (Ctx::commit = frappe.flags.commit). Dipakai erp_quality: get_children dan add_node Quality Procedure. CI GitHub (5e3fdd2): 115 tes lulus di memori dan PostgreSQL. Belum: override_whitelisted_methods, Server Script API, run_doc_method, rate limit, multipart."
  },
  {
   "id": "FRM-06-003",
@@ -25377,7 +25377,7 @@
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; 7 tes Python lulus di memori dan PostgreSQL. Belum: endpoint add_node (FRM-06)."
+  "status_catatan": "Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; endpoint get_children dan add_node lewat /api/method (FRM-06-002, erp_quality::api), test_add_node diport. Lulus di memori dan PostgreSQL."
  },
  {
   "id": "QMS-02-008",

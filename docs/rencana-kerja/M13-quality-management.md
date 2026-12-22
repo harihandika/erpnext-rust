@@ -39,7 +39,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 | QMS-02-004 | selesai | Master: Quality Feedback Template | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | validate (parameter kosong/duplikat) diport; tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 | QMS-02-005 | selesai | Master: Quality Goal | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | Tanpa hook controller; naming/default/validasi generik dan tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 | QMS-02-006 | selesai | Master: Quality Meeting | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | Naming format:QA-MEET-{YY}-{MM}-{DD}-{###} dan tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
-| QMS-02-007 | dikerjakan | Master (pohon): Quality Procedure | M | 0 | `erp_quality` | QMS-01-001, FRM-04-002, FRM-03-005 | Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; 7 tes Python lulus di memori dan PostgreSQL. Belum: endpoint add_nod... |
+| QMS-02-007 | dikerjakan | Master (pohon): Quality Procedure | M | 0 | `erp_quality` | QMS-01-001, FRM-04-002, FRM-03-005 | Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; endpoint get_children dan add_node lewat /api/method (FRM-06-002, er... |
 | QMS-02-008 | selesai | Master: Quality Review | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | validate (salin objective dari goal, cek objective, status) diport; 5 tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 
 ## QMS-07 Laporan

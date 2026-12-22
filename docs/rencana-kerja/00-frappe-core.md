@@ -74,7 +74,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | FRM-06-001 | dikerjakan | Server HTTP (axum): /api/resource/<DocType> CRUD generik | M | 0 | `frappe_core` | FRM-04-002, FRM-05-002 | Crate frappe_http (axum 0.8): /api/resource dan /api/v1/resource list/create/read/update/delete seperti frappe/api/v1.py, error format v1 (exc_type, _server_... |
-| FRM-06-002 | - | /api/method/<path>: registri fungsi whitelist dengan tipe argumen | M | 0 | `frappe_core` | FRM-06-001 | - |
+| FRM-06-002 | dikerjakan | /api/method/<path>: registri fungsi whitelist dengan tipe argumen | M | 0 | `frappe_core` | FRM-06-001 | frappe_core::method: Registry::whitelist(path, Method::new(f)) dengan allow_guest, xss_safe, allow_website_user, methods (GET menambah QUERY); execute sepert... |
 | FRM-06-003 | - | Query pencarian Link field (search_link) dan registri query kustom | M | 0 | `frappe_core` | FRM-06-002 | - |
 | FRM-06-004 | - | Kompatibilitas API desk Frappe (frappe.client, frappe.desk.*) bila memilih UI lama | XL | 0 | `frappe_core` | FRM-06-002 | - |
 
