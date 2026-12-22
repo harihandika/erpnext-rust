@@ -36,8 +36,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Test (memori)
-        run: cargo test --workspace --all-features
+        run: cargo test --workspace --all-features --no-fail-fast
       - name: Test (PostgreSQL)
-        run: cargo test --workspace --all-features
+        run: cargo test --workspace --all-features --no-fail-fast
         env:
           FRAPPE_TEST_PG_URL: postgres://erprust_test:erprust_test@localhost:5432/erprust_test

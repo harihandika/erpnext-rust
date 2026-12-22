@@ -499,7 +499,9 @@ fn save_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, key: &(String, Stri
     apply_defaults(ctx, meta, &mut row)?;
     permissions::check_row(ctx, meta, &row, Perm::Write)?;
     let prev = load(ctx, meta, &name)?.ok_or_else(|| Error::not_found(&meta.name, &name))?;
-    if prev.get("modified") != row.get("modified") {
+    // `check_if_latest`: kolom yang tidak ada sama dengan null (Single yang belum pernah disimpan).
+    let modified = |r: &Row| r.get("modified").cloned().unwrap_or(Value::Null);
+    if modified(&prev) != modified(&row) {
         return Err(Error::Conflict {
             doctype: meta.name.clone(),
             name,
