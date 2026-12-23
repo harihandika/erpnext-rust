@@ -111,7 +111,7 @@ fn projected_quantities(
 
 fn default_company(ctx: &mut Ctx<'_>) -> Result<String> {
     let default = single::get_value(ctx, "Global Defaults", "default_company")?;
-    if let Some(company) = default.as_ref().and_then(Value::as_str).filter(|c| !c.is_empty()) {
+    if let Some(company) = default.as_str().filter(|c| !c.is_empty()) {
         return Ok(company.to_string());
     }
     Ok(ctx
@@ -278,7 +278,7 @@ pub struct Reordered {
 pub fn run(ctx: &mut Ctx<'_>) -> Result<Reordered> {
     let set_up =
         !ctx.store.find("Company", &[])?.is_empty() && !ctx.store.find("Fiscal Year", &[])?.is_empty();
-    let auto = single::get_value(ctx, "Stock Settings", "auto_indent")?.is_some_and(|v| cint(&v, 0) != 0);
+    let auto = cint(&single::get_value(ctx, "Stock Settings", "auto_indent")?, 0) != 0;
     if !set_up || !auto {
         return Ok(Reordered::default());
     }
