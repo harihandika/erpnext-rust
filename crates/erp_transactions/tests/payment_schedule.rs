@@ -101,7 +101,12 @@ fn check(ctx: &mut Ctx<'_>, case: &Value) -> Result<Vec<String>> {
         }
         "template_due" => {
             let name = case["template"].as_str().unwrap_or("");
-            insert_template(ctx, name, case["terms"].as_array().map_or(&[], Vec::as_slice), 0)?;
+            insert_template(
+                ctx,
+                name,
+                case["terms"].as_array().map_or(&[][..], Vec::as_slice),
+                0,
+            )?;
             let posting = day(&case["posting_date"]).unwrap_or_default();
             let got = get_due_date_from_template(ctx, name, posting, day(&case["bill_date"]))?;
             let expected = case["result"].as_str().unwrap_or("");
@@ -112,7 +117,7 @@ fn check(ctx: &mut Ctx<'_>, case: &Value) -> Result<Vec<String>> {
         }
         _ => {
             if let Some(name) = case["template"].as_str() {
-                let terms = case["terms"].as_array().map_or(&[], Vec::as_slice);
+                let terms = case["terms"].as_array().map_or(&[][..], Vec::as_slice);
                 insert_template(ctx, name, terms, case["allocate"].as_i64().unwrap_or(0))?;
             }
             let doctype = case["doctype"].as_str().unwrap_or("");
@@ -134,8 +139,8 @@ fn check(ctx: &mut Ctx<'_>, case: &Value) -> Result<Vec<String>> {
                     doc.get("payment_terms_template")
                 ));
             }
-            let expected = case["result"].as_array().map_or(&[], Vec::as_slice);
-            let actual = doc["payment_schedule"].as_array().map_or(&[], Vec::as_slice);
+            let expected = case["result"].as_array().map_or(&[][..], Vec::as_slice);
+            let actual = doc["payment_schedule"].as_array().map_or(&[][..], Vec::as_slice);
             if expected.len() != actual.len() {
                 problems.push(format!("rows {} != {}", expected.len(), actual.len()));
             }
