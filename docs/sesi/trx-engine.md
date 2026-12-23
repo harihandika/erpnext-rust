@@ -3,11 +3,18 @@
 Cabang `claude/trx-engine-881cf6`, crate `crates/erp_transactions`. Status `data/tasks.json` belum diubah;
 sesi utama yang memindahkannya.
 
-SHA lolos CI: `cf0bfb6` (memori dan PostgreSQL). Commit sesudahnya hanya menambah file ini.
+**CI terhenti (2026-12-23):** run untuk `4c0aa0b` tidak dijalankan GitHub ("recent account payments have failed
+or your spending limit needs to be increased"). Perlu diperbaiki di Billing & plans akun GitHub sebelum ada kode
+yang bisa diverifikasi (tes lokal tidak bisa dipakai di mesin ini).
+
+- SHA terakhir lolos CI penuh: `cf0bfb6` (memori dan PostgreSQL).
+- `fd8918f`: Format, Clippy, dan tes memori lolos; PostgreSQL gagal hanya di
+  `autoincrement_names_parents_and_children` (update baris bernama bigint).
+- `7ca3c12` (controller kecil) dan `4c0aa0b` (perbaikan bigint): **belum diverifikasi sama sekali**.
 
 ## Ringkasan
 
-6 tugas `selesai`, 10 `dikerjakan`, 24 `belum`. Yang diport adalah bagian dasar controller bersama. Selling,
+8 tugas `selesai`, 15 `dikerjakan`, 17 `belum`. Yang diport adalah bagian dasar controller bersama. Selling,
 Buying, Manufacturing, dan Subcontracting sudah bisa memakai fungsi di bawah, tetapi controller-controller ini
 belum lengkap.
 
@@ -36,21 +43,31 @@ kode Python, belum dibandingkan otomatis.
 | TRX-09-006 endpoint `sales_and_purchase_return.py` | selesai | `get_payment_data`, `get_invoice_item_returned_qty`, `is_invoice_returnable`. |
 | TRX-09-008 endpoint `stock_controller.py` | dikerjakan | Ada: `check_item_quality_inspection`. Belum: `make_quality_inspections` (membuat dokumen) dan tiga preview ledger (butuh format laporan). |
 | TRX-09-001 endpoint `accounts_controller.py` | belum | Butuh `run_doc_method`, render alamat, dan `set_advances` yang belum ada. |
-| TRX-09-003 `update_closed_status` | belum | Butuh hook controller milik crate modul. |
+| TRX-09-003 `update_closed_status` | dikerjakan | Endpoint ada di `item_close`, hanya didaftarkan bila CRUD Sales Order dan Purchase Order dilayani Rust. Belum lulus CI. |
 | TRX-09-004 endpoint `item_variant.py` | belum | Butuh pembuatan Item varian (`copy_attributes_to_variant`); `get_variant` sebagian saja akan merusak jalur manufacturer. |
 | TRX-09-007 `process_item_selection` | belum | Method dokumen, butuh controller Selling. |
 | TRX-09-009, TRX-09-010 | belum | Milik crate `erp_subcontracting`. |
 | TRX-11-001 golden pajak dan pricing | dikerjakan | Bagian pricing: golden Pricing Rule (`tools/golden/pricing_rule.py`). Bagian pajak tidak berubah. |
-| TRX-04-023 `pricing_rule.py` | dikerjakan | Ada: cari, saring, dan terapkan Pricing Rule per item (diskon, rate, margin, barang gratis), dipakai `get_item_details`; aturan tingkat transaksi (`pricing_transaction`: diskon dokumen, barang gratis, dipanggil `validate`); validasi dan hitungan pemakaian kupon. Belum: Promotional Scheme, endpoint `apply_pricing_rule`/`remove_pricing_rules` (butuh `validate_pricing_context`), validasi DocType Pricing Rule. Fungsi kupon belum dipanggil hook submit/cancel (controller invoice ada di crate modul). Aturan ber-`condition` ditolak dengan error (belum ada `safe_eval`). |
-| TRX-04-002, 004, 008, 009, 011 s.d. 021 | belum | |
+| TRX-04-023 `pricing_rule.py` | dikerjakan | Ada: cari, saring, dan terapkan Pricing Rule per item (diskon, rate, margin, barang gratis), dipakai `get_item_details`; aturan tingkat transaksi (`pricing_transaction`: diskon dokumen, barang gratis, dipanggil `validate`); validasi dan hitungan pemakaian kupon. Belum: Promotional Scheme, endpoint `apply_pricing_rule`/`remove_pricing_rules` (butuh `validate_pricing_context`), validasi DocType Pricing Rule. Fungsi kupon belum dipanggil hook submit/cancel (controller invoice ada di crate modul). Aturan ber-`condition` dievaluasi dengan `safe_eval` (yang gagal dievaluasi dilewati, seperti Python). |
+| TRX-04-008 `queries.py` | selesai | Ke-28 query sudah diport (lihat TRX-09-005). |
+| TRX-04-019 `draft_links.py` | selesai | `get_existing_drafts` (lihat TRX-09-002). |
+| TRX-04-017 `item_close.py` | dikerjakan | `item_close`. Belum: validasi stok reserved dan subkontrak, qty Bin, Blanket Order; persen tagihan dari `billed_amt`/`amount`. Belum lulus CI. |
+| TRX-04-018 `linked_company_permission.py` | dikerjakan | `linked_company_permission` (hook permission dan list). Belum lulus CI. |
+| TRX-04-020 `print_settings.py` | dikerjakan | `print_settings` (peta template; Rust belum merender Print Format). Belum lulus CI. |
+| TRX-04-021 `mapper.py` | dikerjakan | `mapper::get_qty_already_mapped`. Belum lulus CI. |
+| TRX-04-002, 004, 009, 011 s.d. 016 | belum | |
 | TRX-06-001 s.d. TRX-06-003 (pemetaan) | belum | |
 
 ## Perlu dikerjakan di luar crate ini
 
-- `erpnext_server::registry()` baru mendaftarkan Quality, dan sesi ini sengaja tidak menambah
-  `erp_transactions::register` di sana: job harian dan endpoint hanya didaftarkan bila DocType yang dibacanya ada
-  di registri (supaya tidak diambil alih dari Python sebelum Rust bisa melayaninya), jadi sekarang pemanggilan itu
-  tidak mendaftarkan apa pun. Panggil setelah modul Setup, Accounts, dan invoice didaftarkan di server.
+- `erpnext_server::registry()` sekarang memuat metadata DocType modul (tanpa controller, jadi CRUD tetap di
+  Python) dan memanggil `erp_transactions::register`, sehingga endpoint dan link search mesin transaksi dilayani
+  Rust.
+- CRM: `erp_crm::register` masih mengosongkan `autoname` CRM Note dan Prospect Opportunity. Inti sekarang
+  mendukung `autoincrement`, jadi pengosongan itu sebaiknya dihapus (dengan kolom bigint di site asli, nama hash
+  gagal disimpan).
+- Accounts, Quality, CRM: method dokumen bisa didaftarkan dengan `Registry::doc_method` supaya dipanggil lewat
+  `run_doc_method` seperti dari form Python.
 - Crate modul (Selling, Buying, Stock, Accounts) belum memanggil controller di crate ini. Dokumen diubah ke
   `serde_json::Value`, lalu panggil `validate` atau fungsi satuannya dari hook controller.
 - `update_valuation_rate`, komisi, dan `get_item_details` membaca DocType milik modul lain (Buying Settings,
@@ -61,11 +78,17 @@ kode Python, belum dibandingkan otomatis.
 
 - `dates` (baru): `getdate`, `add_days`, `add_months`, awal/akhir bulan, `date_diff`, `formatdate`.
 - `float::py_repr`: teks float persis seperti Python.
+- `Registry::doc_method` + `run_doc_method` (`method::DocMethod`); `frappe_http` mengembalikan `docs` dan
+  meneruskan method dokumen yang belum diport ke Python.
+- `Ctx::msgprint` / `msgprint_with`, dikirim sebagai `_server_messages`.
+- `autoname = autoincrement` (sequence `{doctype}_id_seq`), juga untuk baris anak.
+- DocType Communication, Communication Link, Email Template, Email Queue, Email Unsubscribe, Contact Us Settings.
+- `safe_eval` (ekspresi gaya Python) dan `template` (Jinja sederhana) untuk kondisi SLA, Contract Template, dsb.
 
 ## Perbedaan yang diketahui dari Python
 
 - `get_link_to_form` diganti nama DocType di pesan error (dan nama Pricing Rule tanpa tautan di peringatan).
-- Peringatan Pricing Rule tingkat transaksi tidak sampai ke pengguna lewat `validate` (belum ada `msgprint`).
+- Peringatan Pricing Rule tingkat transaksi belum diteruskan `validate` ke `msgprint`.
 - Daftar item pada pesan "not marked as sales item" mengikuti urutan baris, bukan urutan `get_all`.
 - `get_period_date_ranges` dengan `year_start_date` (tanpa tahun buku) ditolak; di Python jalur itu gagal
   `UnboundLocalError`.
