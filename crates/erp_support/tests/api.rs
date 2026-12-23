@@ -26,8 +26,8 @@ fn call(ctx: &mut Ctx<'_>, http: &str, path: &str, args: Value) -> Result<Value>
 #[test]
 fn issue_endpoints() -> Result<()> {
     let reg = registry()?;
-    let mut store = test_store(&reg)?;
-    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    let mut boxed = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *boxed, &reg, "Administrator");
     ctx.flags.ignore_links = true;
     users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
 
@@ -44,7 +44,8 @@ fn issue_endpoints() -> Result<()> {
     )?;
     assert_eq!(task["doctype"], json!("Task"));
     assert_eq!(task["subject"], json!("Printer mati"));
-    assert_eq!(task["status"], json!("Open"));
+    // Status Issue bertanda `no_copy`, jadi Task memakai default-nya sendiri.
+    assert_eq!(task.get("status"), None);
 
     call(
         &mut ctx,
@@ -52,13 +53,8 @@ fn issue_endpoints() -> Result<()> {
         "erpnext.support.doctype.issue.issue.set_multiple_status",
         json!({"names": [name], "status": "Closed"}),
     )?;
-    let task = call(
-        &mut ctx,
-        "GET",
-        "erpnext.support.doctype.issue.issue.make_task",
-        json!({"source_name": name}),
-    )?;
-    assert_eq!(task["status"], json!("Closed"));
+    let row = store::get(ctx.store, "Issue", name.as_str().unwrap_or(""))?.unwrap_or_default();
+    assert_eq!(row.get("status"), Some(&json!("Closed")));
 
     let doctypes = call(
         &mut ctx,
