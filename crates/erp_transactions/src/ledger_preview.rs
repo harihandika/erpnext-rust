@@ -70,6 +70,21 @@ const SL_COLUMNS: [&str; 10] = [
     "stock_value_difference",
 ];
 
+/// Field angka: dibaca sebagai float (store bisa mengembalikannya sebagai teks).
+const NUMERIC_FIELDS: [&str; 11] = [
+    "debit",
+    "credit",
+    "amount",
+    "in_qty",
+    "out_qty",
+    "qty_after_transaction",
+    "incoming_rate",
+    "in_out_rate",
+    "valuation_rate",
+    "stock_value",
+    "stock_value_difference",
+];
+
 /// Tabel pratinjau.
 #[derive(Debug, Clone, Default)]
 pub struct Preview {
@@ -110,18 +125,21 @@ fn columns(report: &[Value], fields: &[&str], currency: &str) -> Vec<Value> {
 /// `get_data`: nilai kosong (termasuk 0) menjadi teks kosong.
 fn data(fields: &[&str], rows: &[Value]) -> Vec<Vec<Value>> {
     rows.iter()
-        .map(|row| {
-            fields
-                .iter()
-                .map(|field| {
-                    row.get(*field)
-                        .filter(|v| truthy(Some(v)))
-                        .cloned()
-                        .unwrap_or_else(|| Value::from(""))
-                })
-                .collect()
-        })
+        .map(|row| fields.iter().map(|field| cell(row, field)).collect())
         .collect()
+}
+
+fn cell(row: &Value, field: &str) -> Value {
+    let value = row.get(field);
+    if NUMERIC_FIELDS.contains(&field) {
+        let number = float(row, field);
+        if number != 0.0 {
+            return Value::from(number);
+        }
+    } else if let Some(value) = value.filter(|v| truthy(Some(v))) {
+        return value.clone();
+    }
+    Value::from("")
 }
 
 /// Posting uji coba lalu membaca entri `table` voucher.
