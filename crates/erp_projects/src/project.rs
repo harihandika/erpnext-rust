@@ -9,11 +9,11 @@
 
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
-use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveTime};
+use frappe_core::meta::chrono::{Datelike, Duration, NaiveDate, NaiveTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result};
+use frappe_core::{Ctx, Error, Result, single};
 
 use crate::costing::{ProjectCostQueries, total};
 use crate::util::{bold, find, get_row, int, parse, s, text, throw};
@@ -471,4 +471,32 @@ pub fn update_project(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
         .map(|k| (*k, row.get(*k).cloned().unwrap_or(Value::Null)))
         .collect();
     store::set_value(ctx.store, Project::DOCTYPE, name, &values)
+}
+
+/// Method Python yang digantikan [`update_project_sales_billing`].
+pub const SALES_BILLING_JOB: &str = "erpnext.projects.doctype.project.project.update_project_sales_billing";
+
+/// `update_project_sales_billing`: bila Selling Settings tidak memperbarui per transaksi, simpan ulang proyek
+/// yang tidak batal (bulanan hanya tanggal 1).
+pub fn update_project_sales_billing(ctx: &mut Ctx<'_>) -> Result<()> {
+    let frequency = if ctx.registry.has("Selling Settings") {
+        single::get_value(ctx, "Selling Settings", "sales_update_frequency")?
+    } else {
+        Value::Null
+    };
+    let frequency = frequency.as_str().unwrap_or("");
+    if frequency == "Each Transaction" || (frequency == "Monthly" && ctx.now().date().day() != 1) {
+        return Ok(());
+    }
+    for row in ctx.store.find(Project::DOCTYPE, &[])? {
+        if text(&row, "status") == "Cancelled" {
+            continue;
+        }
+        let mut project: Project = document::get(ctx, text(&row, "name"))?;
+        ctx.with_flags(
+            |f| f.ignore_permissions = true,
+            |ctx| document::save(ctx, &mut project),
+        )?;
+    }
+    Ok(())
 }
