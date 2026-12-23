@@ -13,6 +13,7 @@ pub mod bin_qty;
 mod common;
 mod inspection;
 pub mod material_request;
+pub mod packing_slip;
 pub mod pick_list;
 mod purchase_receipt_gl;
 pub mod quality_inspection;
@@ -37,6 +38,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<DeliverySettings>()
         .controller::<ItemVariantSettings>()
         .controller::<MaterialRequest>()
+        .controller::<PackingSlip>()
         .controller::<PickList>()
         .controller::<QualityInspection>()
         .controller::<QuickStockBalance>()
