@@ -3,11 +3,11 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Sesudah `b1a76ab` belum lulus CI penuh.** Commit kode `d35c0d4` (run 51295894434): Format, Clippy, dan semua
-tes memori lulus; tahap PostgreSQL gagal dengan `out of shared memory` / `max_locks_per_transaction` pada
-`erp_accounts/tests/banking.rs` dan `erp_stock/tests/stock_entry.rs` (skema tes besar dibuat paralel). Perbaikannya
-ada di `frappe_core` pada commit `6a14536` (branch `claude/trx-engine-881cf6`, CI hijau di run 51295397819), bukan di
-branch ini. Karena itu semua tugas di bawah yang dikerjakan sesudah `b1a76ab` tetap `dikerjakan`.
+**Keadaan CI sekarang (run 51345225978, sesudah `b1a76ab`):** Format, Clippy, semua tes memori, dan semua tes Stock
+di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of shared
+memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536` (branch
+`claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan sesudah
+`b1a76ab` tetap `dikerjakan`.
 
 | Tugas | Status | Catatan |
 |---|---|---|
@@ -28,7 +28,7 @@ branch ini. Karena itu semua tugas di bawah yang dikerjakan sesudah `b1a76ab` te
 | STK-07-042 Stock Balance | dikerjakan | Script Report inti: saldo awal/masuk/keluar/akhir per item-gudang, filter company, tanggal, item, item group, brand, gudang, warehouse type, `include_uom`, baris nol. Commit `5d3517e`. Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry, reserved stock, umur stok, atribut varian, UOM alternatif. |
 | STK-05-007 Pick List | dikerjakan | Lokasi dari saldo Bin, batch (FEFO/FIFO), atau nomor seri dikurangi pegangan lain; `picked_qty`/`per_picked` Sales Order; `picked_qty` Material Request; `transferred_qty` dan status dari Stock Entry. Belum: Product Bundle, Work Order, Stock Reservation, Delivery Note, pemotongan pegangan melebihi sisa pesanan. |
 
-## Sambungan ke mesin transaksi (belum lulus CI)
+## Sambungan ke mesin transaksi
 
 | Tugas | Status | Catatan |
 |---|---|---|
@@ -48,6 +48,14 @@ branch ini. Karena itu semua tugas di bawah yang dikerjakan sesudah `b1a76ab` te
 | STK-06-002 sampai STK-06-015 | dikerjakan | `erp_stock::mappers`, 14 method whitelist (`source_name`). Sebagian diuji di `tests/packing_slip.rs`. Belum: `target_doc`, `filtered_children`, payment terms, saringan nomor seri yang diretur. STK-06-001 (antar company) belum. |
 | STK-07-023, 034, 035, 036 | dikerjakan | Laporan Report Builder (`reports::lists`). |
 | STK-07-004, 006, 019, 033, 048, 049, 052, 053 | dikerjakan | `reports::inventory`. Batch-Wise Balance History dan Serial No Ledger memakai Serial and Batch Entry saja (tanpa data lama di SLE dan Stock Closing). Diuji: 006, 033, 035, 048. Belum diuji: 004, 019, 023, 034, 036, 049, 052, 053. |
+| STK-05-012 Shipment, STK-09-034 | dikerjakan | `erp_stock::shipment`: validasi berat dan nilai, status, endpoint alamat/kontak. Tes `tests/logistics.rs`. |
+| STK-05-002 Delivery Trip, STK-09-010 | dikerjakan | `erp_stock::delivery_trip`: validasi, status, field Delivery Note, 3 dari 5 endpoint. Belum: `process_route` (Google Maps), `notify_customers` (email). Tes `tests/logistics.rs`. |
+| STK-08-004, STK-04-025 reorder | dikerjakan | `erp_stock::reorder`: job harian membuat Material Request; galat dicatat di Error Log. Belum: email pemberitahuan. Tes `tests/logistics.rs`. |
+| STK-08-006, STK-08-007 Company Restriction | dikerjakan | `erp_stock::company_restriction`: hook validasi transaksi dan master. Tes `tests/logistics.rs`. |
+| STK-08-003 job status pemeliharaan Serial No | dikerjakan | Sudah ada sejak STK-02-017. |
+| STK-07-045 Stock Ledger Invariant Check | dikerjakan | `reports::integrity`, golden 150 kasus vs Python (`tools/golden/invariant_check.py`). Belum: aksi Repost Item Valuation. |
+| STK-07-012, 015, 044, 046, 051 | dikerjakan | `reports::integrity`. 012, 044, 046, 051 baru diuji pada ledger yang benar (hasil kosong); 015 belum diuji. Belum: aksi perbaikan (`fix_uncancelled_entries` dkk). |
+| STK-07-001, 016, 017, 018, 022, 024, 025, 026, 027, 028, 031 | dikerjakan | `reports::movement`, `pricing`, `replenishment`; diuji di `tests/report_lists.rs`. Belum: label ID serial/batch (`prepare_serial_batch_report`). |
 
 ## Catatan untuk sesi utama
 
