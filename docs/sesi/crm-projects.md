@@ -14,6 +14,23 @@ hijau pertama yang memuat pekerjaan itu:
 | `c51d34f` | Maintenance dan Quality |
 | `9cf0a3d` | Appointment, Email Campaign, event Event/Contact |
 
+## CI terhenti (23 Des 2026, sore)
+
+Run 51288752394 (`560c7d3`) tidak dijalankan GitHub: "recent account payments have failed or your spending limit
+needs to be increased". Ini setelan Billing akun, bukan kegagalan kode. Run terakhir yang hijau: `e2e4edc`.
+`560c7d3` dan commit sesudahnya **belum dikompilasi atau diuji**.
+
+## Laporan (batch kedua)
+
+| ID | Status | Sha CI | Catatan |
+|---|---|---|---|
+| CRM-07-001, 002, 004 sampai 007, 009 | selesai | `e2e4edc` | Script Report diport dan diuji (memori dan PostgreSQL). |
+| CRM-07-003, 008 | dikerjakan | `e2e4edc` | Butuh DocType Communication; diuji dengan definisi tiruan di tes, di produksi hasilnya kosong sampai inti punya DocType itu. |
+| PRJ-07-001 sampai 005 | dikerjakan | belum | Kode dan tes ada di `560c7d3`, belum pernah dikompilasi. |
+
+Belum dikerjakan: laporan Support (SUP-07-001 sampai 004), Maintenance (MNT-07-001), Quality (QMS-07-001),
+endpoint `/api/method`, costing Project (PRJ-04), dan mapper (CRM-06).
+
 Status: `selesai` = controller/fungsi diport dan diuji; `dikerjakan` = sebagian (yang belum ada di catatan).
 Baris yang tidak disebut tetap seperti di `status.json`.
 
@@ -50,7 +67,7 @@ Dilewati:
 - CRM-06-001, 06-003 sampai 06-008: tujuan mapper (Customer, Quotation, RFQ, Supplier Quotation) ada di lapisan lain.
 - CRM-08-004, 08-007, 08-008, 08-010, 08-012: butuh Communication, Email Template, antrean email, Email
   Unsubscribe, atau Contact Us Settings yang belum ada di inti.
-- CRM-04-002, 04-006, CRM-09-003 sampai 09-005, 09-008, 09-009, laporan (07), UI (10), differential test (11).
+- CRM-04-002, 04-006, CRM-09-003 sampai 09-005, 09-008, 09-009, UI (10), differential test (11).
 
 ## Projects
 
@@ -64,7 +81,7 @@ Dilewati:
 | PRJ-08-004 | selesai | `0f4af6b` | `set_tasks_as_overdue`. |
 | PRJ-09-006, 09-007 | dikerjakan | `0f4af6b` | Sebagian fungsi (`set_multiple_status`, `check_if_child_exists`, `get_activity_cost`), belum di `/api/method`. |
 
-Dilewati: PRJ-04 (costing dan overview, butuh Sales/Purchase Invoice dan stok), PRJ-07 (laporan), PRJ-08-001/002/003/005/006
+Dilewati: PRJ-04 (costing dan overview, butuh Sales/Purchase Invoice dan stok), PRJ-08-001/002/003/005/006
 (email dan penagihan), PRJ-09-001 sampai 005 dan 008, UI (10), differential test (11).
 
 ## Support
