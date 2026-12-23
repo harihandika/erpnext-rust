@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 
 use erp_accounts_core::general_ledger::repost_payment_ledger;
 use frappe_core::document;
-use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::method::Method;

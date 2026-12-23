@@ -16,6 +16,7 @@ pub mod bank_clearance_summary;
 pub mod bank_reconciliation_statement;
 pub mod financial_statements;
 pub mod general_ledger;
+pub mod ledger;
 pub mod receivable;
 pub mod trial_balance;
 
@@ -79,6 +80,34 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
             add_total_row: false,
             execute: receivable::accounts_payable,
+        },
+        Report {
+            name: "Voucher-wise Balance",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: ledger::voucher_wise_balance,
+        },
+        Report {
+            name: "Day Book",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: ledger::day_book,
+        },
+        Report {
+            name: "Payment Ledger",
+            ref_doctype: "Payment Ledger Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: ledger::payment_ledger,
+        },
+        Report {
+            name: "Trial Balance for Party",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: ledger::trial_balance_for_party,
         },
     ] {
         reg.report(report);

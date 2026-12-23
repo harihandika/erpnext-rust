@@ -835,3 +835,56 @@ fn outstanding(ctx: &mut Ctx<'_>, invoice: &str) -> Result<i64> {
         .parse()
         .unwrap_or(-1))
 }
+
+#[test]
+fn ledger_reports_from_invoice_and_payment() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi Santoso", "docstatus": 0}))?,
+    )?;
+    let si = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    pay(&mut ctx, &si.base.name, 40_000)?;
+    let run = |ctx: &mut Ctx<'_>, name: &str, filters: Value| report::run(ctx, name, &row(filters)?);
+    let amount = |r: &Row, k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0).round() as i64;
+
+    let out = run(&mut ctx, "Voucher-wise Balance", json!({"company": "_C"}))?;
+    assert!(out.result.is_empty(), "semua voucher seimbang: {:?}", out.result);
+
+    let out = run(&mut ctx, "Day Book", json!({"company": "_C", "detailed": 1}))?;
+    let heads: Vec<&Row> = out.result.iter().filter(|r| r["indent"] == json!(0)).collect();
+    assert_eq!(heads.len(), 2);
+    assert_eq!(heads[0]["particulars"], json!("Budi Santoso"));
+    assert_eq!(amount(heads[0], "debit"), 100_000);
+    assert_eq!(amount(heads[1], "credit"), 40_000);
+    assert_eq!(out.result.len(), 6);
+
+    let out = run(&mut ctx, "Payment Ledger", json!({"company": "_C"}))?;
+    let total = out
+        .result
+        .iter()
+        .find(|r| r.get("against_voucher_no") == Some(&json!("Outstanding:")))
+        .map(|r| amount(r, "amount"));
+    assert_eq!(total, Some(60_000));
+    assert_eq!(out.result.len(), 4);
+
+    let filters = json!({"company": "_C", "fiscal_year": "2026", "party_type": "Customer"});
+    let out = run(&mut ctx, "Trial Balance for Party", filters)?;
+    assert_eq!(out.result.len(), 2);
+    assert_eq!(amount(&out.result[0], "debit"), 100_000);
+    assert_eq!(amount(&out.result[0], "credit"), 40_000);
+    assert_eq!(amount(&out.result[0], "closing_debit"), 60_000);
+    assert_eq!(amount(&out.result[1], "closing_debit"), 60_000);
+    assert!(
+        message(run(&mut ctx, "Trial Balance for Party", json!({"company": "_C"})))
+            .contains("Fiscal Year None is required")
+    );
+
+    // sebelum periode: seluruhnya menjadi saldo awal
+    let filters = json!({"company": "_C", "fiscal_year": "2026", "party_type": "Customer",
+        "from_date": "2026-12-15"});
+    let out = run(&mut ctx, "Trial Balance for Party", filters)?;
+    assert_eq!(amount(&out.result[0], "opening_debit"), 60_000);
+    assert_eq!(amount(&out.result[0], "debit"), 0);
+    Ok(())
+}

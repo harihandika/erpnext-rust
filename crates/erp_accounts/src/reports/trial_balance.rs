@@ -319,7 +319,7 @@ fn columns() -> Vec<Column> {
 }
 
 /// `validate_filters`: tanggal diisi dari tahun buku dan dibatasi ke dalamnya.
-fn validate_filters(ctx: &mut Ctx<'_>, filters: &Row) -> Result<(Row, Option<String>)> {
+pub(crate) fn validate_filters(ctx: &mut Ctx<'_>, filters: &Row) -> Result<(Row, Option<String>)> {
     let year = get(filters, "fiscal_year");
     if year.is_empty() {
         // `_("Fiscal Year {0} is required").format(filters.fiscal_year)`: None ditulis apa adanya.
