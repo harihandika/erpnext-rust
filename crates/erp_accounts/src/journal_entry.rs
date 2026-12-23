@@ -3,9 +3,12 @@
 //!
 //! Submit memposting General Ledger (dan Payment Ledger untuk akun piutang/utang); cancel membalikkannya.
 //!
-//! Belum: kurs otomatis untuk akun valuta asing (rate harus diisi atau ada di Currency Exchange), referensi ke
-//! invoice/order (validasi, outstanding, status), pemotongan pajak, aset, inter company, invoice discounting,
-//! akun stok saat perpetual inventory, batas kredit, dan `get_outstanding_invoices`.
+//! Referensi Sales/Purchase Invoice (outstanding dan status) dan Sales/Purchase Order (uang muka) divalidasi
+//! seperti `JournalEntryReferenceValidator`.
+//!
+//! Belum: kurs otomatis untuk akun valuta asing (rate harus diisi atau ada di Currency Exchange), pemotongan
+//! pajak, aset, inter company, invoice discounting, akun stok saat perpetual inventory, batas kredit,
+//! `get_outstanding_invoices`, dan rujukan selain invoice, order, Journal Entry, dan revaluasi kurs.
 
 use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
@@ -25,7 +28,9 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
 use crate::bank::remove_from_bank_transaction;
-use crate::common::exchange_rate;
+use crate::common::{exchange_rate, set_advance_paid};
+use crate::dunning::{outstanding_snapshot, refresh_changed};
+use crate::sales_invoice::refresh_status;
 use crate::{JournalEntry, JournalEntryAccount};
 
 fn set(value: &Option<String>) -> Option<&str> {
@@ -227,6 +232,165 @@ impl JournalEntry {
         self.total_debit = decimal(debit);
         self.total_credit = decimal(credit);
         self.difference = decimal(money.flt(debit - credit));
+        Ok(())
+    }
+
+    /// Nama dokumen rujukan per jenis, tanpa duplikat.
+    fn referenced(&self, doctype: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for d in &self.accounts {
+            let name = s(&d.reference_name);
+            if s(&d.reference_type) == doctype && !name.is_empty() && !out.iter().any(|n| n == name) {
+                out.push(name.to_string());
+            }
+        }
+        out
+    }
+
+    /// `JournalEntryReferenceValidator`: arah, pihak dan akun tiap baris rujukan, lalu total per dokumen
+    /// terhadap sisa invoice atau nilai order.
+    fn validate_references(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let money = Money::of(ctx);
+        let company_currency = company_currency(ctx, s(&self.company))?;
+        // (jenis, nama, akun, total)
+        let mut totals: Vec<(String, String, String, f64)> = Vec::new();
+        for (i, row) in self.accounts.iter_mut().enumerate() {
+            let idx = i + 1;
+            if set(&row.reference_type).is_none() {
+                row.reference_name = None;
+            }
+            if set(&row.reference_name).is_none() {
+                row.reference_type = None;
+                continue;
+            }
+            let kind = s(&row.reference_type).to_string();
+            let name = s(&row.reference_name).to_string();
+            let (party_field, account_field) = match kind.as_str() {
+                "Sales Invoice" => ("customer", Some("debit_to")),
+                "Purchase Invoice" => ("supplier", Some("credit_to")),
+                "Sales Order" => ("customer", None),
+                "Purchase Order" => ("supplier", None),
+                _ => continue,
+            };
+            if kind == "Sales Order" && row.debit > Decimal::ZERO {
+                return throw(format!("Row {idx}: Debit entry can not be linked with a {kind}"));
+            }
+            if kind == "Purchase Order" && row.credit > Decimal::ZERO {
+                return throw(format!("Row {idx}: Credit entry can not be linked with a {kind}"));
+            }
+            let amount = if matches!(kind.as_str(), "Sales Order" | "Sales Invoice") {
+                float(row.credit_in_account_currency)
+            } else {
+                float(row.debit_in_account_currency)
+            };
+            match totals.iter_mut().find(|t| t.0 == kind && t.1 == name) {
+                Some(entry) => {
+                    entry.2 = s(&row.account).to_string();
+                    entry.3 += amount;
+                }
+                None => totals.push((kind.clone(), name.clone(), s(&row.account).to_string(), amount)),
+            }
+            let document = if ctx.registry.has(&kind) {
+                store::get(ctx.store, &kind, &name)?
+            } else {
+                None
+            };
+            let Some(document) = document else {
+                return throw(format!("Row {idx}: Invalid reference {name}"));
+            };
+            let party = text(&document, party_field);
+            match account_field {
+                Some(field) => {
+                    if s(&self.voucher_type) != "Exchange Gain Or Loss"
+                        && (party != s(&row.party) || text(&document, field) != s(&row.account))
+                    {
+                        let (label, account_label) = if field == "debit_to" {
+                            ("Customer", "Debit To")
+                        } else {
+                            ("Supplier", "Credit To")
+                        };
+                        return throw(format!(
+                            "Row {idx}: Party / Account does not match with {label} / {account_label} in {kind} {name}"
+                        ));
+                    }
+                }
+                None => {
+                    if party != s(&row.party) {
+                        return throw(format!(
+                            "Row {idx}: {} {} does not match with {kind}",
+                            s(&row.party_type),
+                            s(&row.party)
+                        ));
+                    }
+                }
+            }
+        }
+        let note = matches!(s(&self.voucher_type), "Debit Note" | "Credit Note");
+        for (kind, name, account, total) in &totals {
+            let document = row_of(ctx, kind, name)?;
+            let number = |key: &str| document.get(key).map_or(0.0, |v| float(frappe_core::num::flt(v)));
+            let submitted = cint(document.get("docstatus").unwrap_or(&Value::Null), 0) == 1;
+            if matches!(kind.as_str(), "Sales Order" | "Purchase Order") {
+                if !submitted {
+                    return throw(format!("{kind} {name} is not submitted"));
+                }
+                if number("per_billed") >= 100.0 {
+                    return throw(format!("{kind} {name} is fully billed"));
+                }
+                if text(&document, "status") == "Closed" {
+                    return throw(format!("{kind} {name} is closed"));
+                }
+                let account_currency =
+                    text(&row_of(ctx, "Account", account)?, "account_currency").to_string();
+                let voucher_total = if account_currency.is_empty() || account_currency == company_currency {
+                    number("base_grand_total")
+                } else {
+                    number("grand_total")
+                };
+                if money.flt(voucher_total) < money.flt(number("advance_paid") + total) {
+                    return throw(format!(
+                        "Advance paid against {kind} {name} cannot be greater than Grand Total {}",
+                        money.flt(voucher_total)
+                    ));
+                }
+                continue;
+            }
+            if note {
+                continue;
+            }
+            if !submitted {
+                return throw(format!("{kind} {name} is not submitted"));
+            }
+            let outstanding = number("outstanding_amount");
+            if *total != 0.0 && money.flt(outstanding) < money.flt(*total) {
+                return throw(format!(
+                    "Payment against {kind} {name} cannot be greater than Outstanding Amount {}",
+                    money.flt(outstanding)
+                ));
+            }
+            // `_validate_block_invoice`
+            if kind == "Purchase Invoice" && cint(document.get("on_hold").unwrap_or(&Value::Null), 0) != 0 {
+                let release = text(&document, "release_date");
+                if release.is_empty() || release > ctx.now().date().to_string().as_str() {
+                    return throw(format!("{kind} {name} is blocked and on hold until {release}."));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Status invoice, Dunning, dan uang muka order setelah Payment Ledger berubah.
+    fn update_references(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        for doctype in ["Sales Invoice", "Purchase Invoice"] {
+            for name in self.referenced(doctype) {
+                refresh_status(ctx, doctype, &name)?;
+            }
+        }
+        for doctype in ["Sales Order", "Purchase Order"] {
+            for name in self.referenced(doctype) {
+                set_advance_paid(ctx, doctype, &name)?;
+            }
+        }
         Ok(())
     }
 
@@ -495,11 +659,15 @@ impl Controller for JournalEntry {
         }
         self.validate_party(ctx)?;
         self.validate_advance()?;
-        // Referensi invoice/order mengubah outstanding lewat Payment Ledger tanpa validasinya: belum diport.
         if let Some(row) = self.accounts.iter().find(|d| {
             !matches!(
                 s(&d.reference_type),
-                "" | "Journal Entry" | "Exchange Rate Revaluation"
+                "" | "Journal Entry"
+                    | "Exchange Rate Revaluation"
+                    | "Sales Invoice"
+                    | "Purchase Invoice"
+                    | "Sales Order"
+                    | "Purchase Order"
             )
         }) {
             return throw(format!(
@@ -522,6 +690,7 @@ impl Controller for JournalEntry {
         }
         self.set_totals(ctx)?;
         self.validate_against_journal(ctx)?;
+        self.validate_references(ctx)?;
         if self.base.docstatus == DocStatus::Draft {
             self.set_against_account();
         }
@@ -567,12 +736,18 @@ impl Controller for JournalEntry {
         }
         let options = Self::posting_options(ctx)?;
         let gl_map = self.gl_map(ctx)?;
-        make_gl_entries(ctx, gl_map, options)
+        let before = outstanding_snapshot(ctx, &self.referenced("Sales Invoice"))?;
+        make_gl_entries(ctx, gl_map, options)?;
+        refresh_changed(ctx, &before)?;
+        self.update_references(ctx)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         remove_from_bank_transaction(ctx, "Journal Entry", &self.base.name)?;
         let options = Self::posting_options(ctx)?;
-        reverse_gl_entries(ctx, "Journal Entry", &self.base.name, options)
+        let before = outstanding_snapshot(ctx, &self.referenced("Sales Invoice"))?;
+        reverse_gl_entries(ctx, "Journal Entry", &self.base.name, options)?;
+        refresh_changed(ctx, &before)?;
+        self.update_references(ctx)
     }
 }

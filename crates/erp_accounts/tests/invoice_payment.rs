@@ -253,10 +253,26 @@ fn foreign_invoice_on_local_receivable() -> Result<()> {
         "accounts": [{"account": "Kas - C", "debit_in_account_currency": 1},
             {"account": "Piutang - C", "party_type": "Customer", "party": "Budi", "credit_in_account_currency": 1,
              "reference_type": "Sales Invoice", "reference_name": si.base.name}]}))?;
+    // Journal Entry terhadap invoice mengurangi outstanding, dan batalnya mengembalikan
+    document::insert(&mut ctx, &mut je)?;
+    document::submit(&mut ctx, &mut je)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?.0, dec("749999"));
+    let mut over: erp_accounts::JournalEntry =
+        serde_json::from_value(json!({"voucher_type": "Journal Entry",
+        "company": "_C", "naming_series": "ACC-JV-.YYYY.-", "posting_date": "2026-12-22",
+        "accounts": [{"account": "Kas - C", "debit_in_account_currency": 800_000},
+            {"account": "Piutang - C", "party_type": "Customer", "party": "Budi",
+             "credit_in_account_currency": 800_000,
+             "reference_type": "Sales Invoice", "reference_name": si.base.name}]}))?;
     assert_eq!(
-        message(document::insert(&mut ctx, &mut je)),
-        "Reference Type Sales Invoice is not supported yet for Journal Entry"
+        message(document::insert(&mut ctx, &mut over)),
+        format!(
+            "Payment against Sales Invoice {} cannot be greater than Outstanding Amount 749999",
+            si.base.name
+        )
     );
+    document::cancel(&mut ctx, &mut je)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?.0, dec("750000"));
     Ok(())
 }
 

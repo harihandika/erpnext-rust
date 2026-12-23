@@ -25,7 +25,9 @@ use frappe_core::{Ctx, Result};
 
 use crate::PaymentEntry;
 use crate::bank::remove_from_bank_transaction;
-use crate::common::{Money, Side, Voucher, decimal, float, json, row_of, s, set, text, through_json, throw};
+use crate::common::{
+    Money, Side, Voucher, decimal, float, json, row_of, s, set, set_advance_paid, text, through_json, throw,
+};
 use crate::dunning::{outstanding_snapshot, refresh_changed, update_dunnings_linked_to_payment};
 use crate::sales_invoice::refresh_status;
 
@@ -459,49 +461,13 @@ impl PaymentEntry {
         Ok(())
     }
 
-    /// `set_total_advance_paid` order yang direferensikan: jumlah alokasi Payment Entry tersubmit.
-    fn update_order_advances(&self, ctx: &mut Ctx<'_>, submitting: bool) -> Result<()> {
+    /// `set_total_advance_paid` order yang direferensikan.
+    fn update_order_advances(&self, ctx: &mut Ctx<'_>) -> Result<()> {
         let order_doctype = self.order_doctype();
-        let money = Money::of(ctx);
-        let mut orders: Vec<&str> = self
-            .references
-            .iter()
-            .filter(|r| s(&r.reference_doctype) == order_doctype)
-            .map(|r| s(&r.reference_name))
-            .collect();
-        orders.sort_unstable();
-        orders.dedup();
-        for order in orders {
-            let mut total: f64 = if submitting {
-                self.references
-                    .iter()
-                    .filter(|r| s(&r.reference_doctype) == order_doctype && s(&r.reference_name) == order)
-                    .map(|r| float(r.allocated_amount))
-                    .sum()
-            } else {
-                0.0
-            };
-            let filters = [
-                ("reference_doctype", Value::from(order_doctype)),
-                ("reference_name", Value::from(order)),
-            ];
-            for row in ctx.store.find("Payment Entry Reference", &filters)? {
-                let parent = text(&row, "parent");
-                if parent == self.base.name {
-                    continue;
-                }
-                let submitted = store::get(ctx.store, "Payment Entry", parent)?
-                    .is_some_and(|p| p.get("docstatus").map_or(0, |v| cint(v, 0)) == 1);
-                if submitted {
-                    total += row.get("allocated_amount").map_or(0.0, |v| float(flt(v)));
-                }
+        for row in &self.references {
+            if s(&row.reference_doctype) == order_doctype {
+                set_advance_paid(ctx, order_doctype, s(&row.reference_name))?;
             }
-            store::set_value(
-                ctx.store,
-                order_doctype,
-                order,
-                &[("advance_paid", json(money.flt(total)))],
-            )?;
         }
         Ok(())
     }
@@ -733,7 +699,7 @@ impl Controller for PaymentEntry {
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
-        self.update_order_advances(ctx, true)?;
+        self.update_order_advances(ctx)?;
         self.refresh_references(ctx)
     }
 
@@ -751,7 +717,7 @@ impl Controller for PaymentEntry {
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )?;
-        self.update_order_advances(ctx, false)?;
+        self.update_order_advances(ctx)?;
         self.refresh_references(ctx)
     }
 }

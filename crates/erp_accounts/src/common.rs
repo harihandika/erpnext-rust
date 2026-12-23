@@ -290,3 +290,40 @@ pub(crate) fn clear_unset_prices(doc: &mut Value) {
         }
     }
 }
+
+/// `set_total_advance_paid`: uang muka order = jumlah alokasi Payment Entry dan baris Journal Entry tersubmit
+/// yang merujuknya (pengganti Advance Payment Ledger yang belum ada).
+pub(crate) fn set_advance_paid(ctx: &mut Ctx<'_>, order_doctype: &str, order: &str) -> Result<()> {
+    let je_amount = if order_doctype == "Sales Order" {
+        "credit_in_account_currency"
+    } else {
+        "debit_in_account_currency"
+    };
+    let mut total = 0.0;
+    for (child, parent_doctype, amount) in [
+        ("Payment Entry Reference", "Payment Entry", "allocated_amount"),
+        ("Journal Entry Account", "Journal Entry", je_amount),
+    ] {
+        if !ctx.registry.has(child) {
+            continue;
+        }
+        let (type_field, name_field) = if child == "Payment Entry Reference" {
+            ("reference_doctype", "reference_name")
+        } else {
+            ("reference_type", "reference_name")
+        };
+        let filters = [
+            (type_field, Value::from(order_doctype)),
+            (name_field, Value::from(order)),
+        ];
+        for row in ctx.store.find(child, &filters)? {
+            let submitted = store::get(ctx.store, parent_doctype, text(&row, "parent"))?
+                .is_some_and(|p| p.get("docstatus").map_or(0, |v| cint(v, 0)) == 1);
+            if submitted {
+                total += row.get(amount).map_or(0.0, |v| float(frappe_core::num::flt(v)));
+            }
+        }
+    }
+    let total = json(Money::of(ctx).flt(total));
+    store::set_value(ctx.store, order_doctype, order, &[("advance_paid", total)])
+}
