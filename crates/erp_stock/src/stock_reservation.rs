@@ -16,7 +16,7 @@ use frappe_core::method::Method;
 use frappe_core::num::{cint, flt};
 use frappe_core::permissions::{self, Perm};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Registry, Result, single};
+use frappe_core::{Ctx, Error, Registry, Result};
 
 use crate::StockReservationEntry;
 use crate::common::{Precision, decimal, flag, float, number, row_of, s, set, text, throw};
@@ -986,15 +986,18 @@ fn delivered_by_row(ctx: &mut Ctx<'_>, row: &Row) -> Result<(Vec<String>, HashMa
     Ok((serials, batches))
 }
 
+/// Kunci (Sales Order, baris order, gudang) beserta baris Delivery Note yang memenuhinya.
+type OrderRows = ((String, String, String), Vec<Row>);
+
 /// Baris Delivery Note yang memenuhi Sales Order, dikelompokkan per (order, baris order, gudang).
-fn order_rows(ctx: &mut Ctx<'_>, delivery_note: &str) -> Result<Vec<((String, String, String), Vec<Row>)>> {
+fn order_rows(ctx: &mut Ctx<'_>, delivery_note: &str) -> Result<Vec<OrderRows>> {
     let filters = [
         ("parent", Value::from(delivery_note)),
         ("parenttype", Value::from("Delivery Note")),
     ];
     let mut items = ctx.store.find("Delivery Note Item", &filters)?;
     items.sort_by_key(|r| r.get("idx").map_or(0, |v| cint(v, 0)));
-    let mut groups: Vec<((String, String, String), Vec<Row>)> = Vec::new();
+    let mut groups: Vec<OrderRows> = Vec::new();
     for item in items {
         let key = (
             text(&item, "against_sales_order").to_string(),
