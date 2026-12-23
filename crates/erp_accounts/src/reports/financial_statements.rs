@@ -5,7 +5,7 @@
 //! Belum: `report_template` (Financial Report Template), `group_by_dimension`, `presentation_currency` lain
 //! (ditolak "not supported yet"), view Growth/Margin, chart, dan snapshot DuckDB.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::dimension_fields;
@@ -103,24 +103,29 @@ pub(crate) fn filter_accounts(accounts: Vec<Row>) -> Tree {
     }
 }
 
-/// `filter_out_zero_value_rows`: baris bernilai, atau grup yang punya anak langsung bernilai. Baris tanpa
-/// `account` (baris kosong) memakai anak akar, seperti `parent_children_map.get(None)` di Python.
+/// `filter_out_zero_value_rows`: baris bernilai beserta semua induknya (walau saldo induk nol). Baris kosong
+/// (tanpa `account`) hanya ikut bila `show_zero_values`.
 pub(crate) fn filter_out_zero_value_rows(data: Vec<Row>, tree: &Tree, show_zero_values: bool) -> Vec<Row> {
-    fn account(d: &Row) -> String {
-        d.get("account").and_then(Value::as_str).unwrap_or("").to_string()
+    fn account(d: &Row) -> &str {
+        d.get("account").and_then(Value::as_str).unwrap_or("")
     }
-    let valued: Vec<String> = data.iter().filter(|d| on(d, "has_value")).map(account).collect();
-    data.iter()
-        .filter(|d| {
-            show_zero_values
-                || on(d, "has_value")
-                || tree
-                    .children
-                    .get(&account(d))
-                    .is_some_and(|kids| kids.iter().any(|k| valued.contains(k)))
-        })
-        .cloned()
-        .collect()
+    let parents: HashMap<&str, &str> = tree
+        .children
+        .iter()
+        .filter(|(parent, _)| !parent.is_empty())
+        .flat_map(|(parent, kids)| kids.iter().map(move |k| (k.as_str(), parent.as_str())))
+        .collect();
+    let mut shown: HashSet<String> = HashSet::new();
+    for d in data.iter().filter(|d| show_zero_values || on(d, "has_value")) {
+        let mut name = account(d);
+        while shown.insert(name.to_string()) {
+            match parents.get(name) {
+                Some(parent) => name = parent,
+                None => break,
+            }
+        }
+    }
+    data.into_iter().filter(|d| shown.contains(account(d))).collect()
 }
 
 /// `get_zero_cutoff(currency)`.

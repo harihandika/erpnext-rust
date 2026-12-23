@@ -258,7 +258,6 @@ fn trial_balance_without_closing() -> Result<()> {
             "Penjualan - C",
             "Beban - C",
             "HPP - C",
-            "",
             "'Total'"
         ]
     );
