@@ -896,6 +896,14 @@ fn sales_register_lists_accounts_and_taxes() -> Result<()> {
     // baris item, subtotal pihak, pemisah, dan total
     assert_eq!(detail.result.len(), 4);
     assert_eq!(number(&detail.result[3], "total"), dec("111000"));
+    let scoped = row(json!({"companies": ["_C"], "report_date": "2026-12-31",
+        "ageing_based_on": "Due Date", "range": "30, 60, 90, 120"}))?;
+    let out = frappe_core::report::run(&mut ctx, "Consolidated Accounts Receivable", &scoped)?;
+    assert_eq!(out.result[0].get("company"), Some(&Value::from("_C")));
+    assert_eq!(number(&out.result[0], "outstanding"), dec("111000"));
+    let out = frappe_core::report::run(&mut ctx, "Consolidated Accounts Receivable Summary", &scoped)?;
+    assert_eq!(out.result.len(), 2); // satu baris pihak dan totalnya
+    assert_eq!(number(&out.result[1], "outstanding"), dec("111000"));
     let none = frappe_core::report::run(&mut ctx, "Item-wise Purchase Register", &filters)?;
     assert!(none.result.is_empty());
     Ok(())

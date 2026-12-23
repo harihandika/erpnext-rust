@@ -16,6 +16,7 @@ pub mod bank_clearance_summary;
 pub mod bank_reconciliation_statement;
 pub mod billing_gap;
 pub mod budget_variance;
+pub mod consolidated;
 pub mod equity;
 pub mod financial_statements;
 pub mod general_ledger;
@@ -320,6 +321,34 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts Manager", "Accounts User"],
             add_total_row: false,
             execute: billing_gap::inactive_sales_items,
+        },
+        Report {
+            name: "Consolidated Accounts Receivable",
+            ref_doctype: "Sales Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_receivable,
+        },
+        Report {
+            name: "Consolidated Accounts Payable",
+            ref_doctype: "Purchase Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_payable,
+        },
+        Report {
+            name: "Consolidated Accounts Receivable Summary",
+            ref_doctype: "Sales Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_receivable_summary,
+        },
+        Report {
+            name: "Consolidated Accounts Payable Summary",
+            ref_doctype: "Purchase Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_payable_summary,
         },
     ] {
         reg.report(report);
