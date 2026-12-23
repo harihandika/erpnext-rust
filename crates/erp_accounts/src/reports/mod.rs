@@ -142,6 +142,13 @@ pub fn register(reg: &mut Registry) {
             execute: party_ledger_summary::supplier,
         },
         Report {
+            name: "Cash Flow",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: financial_statements::cash_flow::execute,
+        },
+        Report {
             name: "Account Balance",
             ref_doctype: "Bank Account",
             roles: &[],

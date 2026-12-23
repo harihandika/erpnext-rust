@@ -655,3 +655,36 @@ fn customer_ledger_summary_with_adjustment() -> Result<()> {
     assert_eq!(found.map(|r| text(r, "dr_or_cr")).as_deref(), Some("Dr"));
     Ok(())
 }
+
+/// Arus kas: laba tahun berjalan dan perubahan piutang sama dengan perubahan kas.
+#[test]
+fn cash_flow_matches_cash_movement() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    submit_journal(
+        &mut ctx,
+        "2026-05-01",
+        json!([
+            {"account": "Piutang - C", "party_type": "Customer", "party": "Budi",
+                "debit_in_account_currency": 250, "cost_center": "Main - C"},
+            {"account": "Penjualan - C", "credit_in_account_currency": 250, "cost_center": "Main - C"},
+        ]),
+    )?;
+    let f = filters(
+        json!({"company": "_C", "filter_based_on": "Fiscal Year", "from_fiscal_year": "2026",
+        "to_fiscal_year": "2026", "periodicity": "Yearly", "show_opening_and_closing_balance": 1}),
+    )?;
+    let out = report::run(&mut ctx, "Cash Flow", &f)?;
+    let value = |section: &str| {
+        out.result
+            .iter()
+            .find(|r| text(r, "section") == section)
+            .map(|r| amt(r, "dec_2026"))
+    };
+    assert_eq!(value("'Profit for the year'"), Some(850));
+    assert_eq!(value("Net Change in Accounts Receivable"), Some(-250));
+    assert_eq!(value("'Net Change in Cash'"), Some(600));
+    assert_eq!(value("Opening"), Some(300));
+    assert_eq!(value("Closing (Opening + Total)"), Some(900));
+    Ok(())
+}

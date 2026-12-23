@@ -5,6 +5,8 @@
 //! Belum: `report_template` (Financial Report Template), `group_by_dimension`, `presentation_currency` lain
 //! (ditolak "not supported yet"), view Growth/Margin, chart, dan snapshot DuckDB.
 
+pub mod cash_flow;
+
 use std::collections::{HashMap, HashSet};
 
 use erp_accounts_core::controllers::get_fiscal_year;
@@ -258,6 +260,16 @@ fn label(periodicity: &str, from: NaiveDate, to: NaiveDate) -> String {
 
 /// `get_period_list` (tanpa `split_on_fiscal_year`).
 pub fn get_period_list(ctx: &mut Ctx<'_>, filters: &Row, accumulated_values: bool) -> Result<Vec<Period>> {
+    period_list(ctx, filters, accumulated_values, false)
+}
+
+/// `get_period_list`; `split` memotong periode di akhir tahun buku (`split_on_fiscal_year`).
+fn period_list(
+    ctx: &mut Ctx<'_>,
+    filters: &Row,
+    accumulated_values: bool,
+    split: bool,
+) -> Result<Vec<Period>> {
     let company = get(filters, "company").to_string();
     let (start, end) = if get(filters, "filter_based_on") == "Date Range" {
         let (Some(from), Some(to)) = (
@@ -313,8 +325,11 @@ pub fn get_period_list(ctx: &mut Ctx<'_>, filters: &Row, accumulated_values: boo
         } else {
             add_months(current, months)
         } - Duration::days(1);
-        let to = to.min(end);
         let fiscal = get_fiscal_year(ctx, current, Some(&company))?;
+        let mut to = to.min(end);
+        if split {
+            to = to.min(fiscal.2);
+        }
         let to_fiscal = get_fiscal_year(ctx, to, Some(&company))?.0;
         periods.push(Period {
             key: String::new(),
