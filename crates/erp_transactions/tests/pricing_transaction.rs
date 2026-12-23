@@ -145,6 +145,12 @@ fn free_item_and_validate() -> Result<()> {
         "UOM",
         json!({"name": "Nos", "uom_name": "Nos", "enabled": 1}),
     )?;
+    insert(
+        &mut ctx,
+        "Fiscal Year",
+        json!({"name": "2026", "year": "2026", "disabled": 0, "year_start_date": "2026-01-01",
+            "year_end_date": "2026-12-31"}),
+    )?;
     for name in ["I1", "F1"] {
         insert(
             &mut ctx,
