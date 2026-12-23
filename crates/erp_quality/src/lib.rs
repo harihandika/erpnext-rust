@@ -17,6 +17,7 @@ pub mod doctypes {
 pub mod api;
 pub mod controllers;
 pub mod jobs;
+pub mod reports;
 
 pub use doctypes::*;
 
@@ -39,5 +40,6 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<QualityProcedure>()
         .controller::<QualityReview>();
     api::register(reg);
+    reports::register(reg);
     Ok(reg.scheduler_event(Frequency::DailyMaintenance, REVIEW_JOB, jobs::review))
 }

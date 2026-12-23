@@ -20,3 +20,4 @@ frappe-meta = { path = "../frappe_meta" }
 
 [dev-dependencies]
 frappe-core = { path = "../frappe_core", features = ["postgres"] }
+erp-accounts-core = { path = "../erp_accounts_core" }

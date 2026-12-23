@@ -609,6 +609,7 @@ dependencies = [
 name = "erp-support"
 version = "0.1.0"
 dependencies = [
+ "erp-accounts-core",
  "erp-setup",
  "frappe-core",
  "frappe-meta",
