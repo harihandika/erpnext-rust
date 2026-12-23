@@ -880,11 +880,13 @@ fn ledger_reports_from_invoice_and_payment() -> Result<()> {
             .contains("Fiscal Year None is required")
     );
 
-    // sebelum periode: seluruhnya menjadi saldo awal
+    // faktur sebelum periode menjadi saldo awal; pembayaran (hari ini) tetap mutasi
     let filters = json!({"company": "_C", "fiscal_year": "2026", "party_type": "Customer",
         "from_date": "2026-12-15"});
     let out = run(&mut ctx, "Trial Balance for Party", filters)?;
-    assert_eq!(amount(&out.result[0], "opening_debit"), 60_000);
+    assert_eq!(amount(&out.result[0], "opening_debit"), 100_000);
     assert_eq!(amount(&out.result[0], "debit"), 0);
+    assert_eq!(amount(&out.result[0], "credit"), 40_000);
+    assert_eq!(amount(&out.result[0], "closing_debit"), 60_000);
     Ok(())
 }
