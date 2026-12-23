@@ -11,6 +11,8 @@ pub mod doctypes {
 
 pub mod bin_qty;
 mod common;
+pub mod company_restriction;
+pub mod delivery_trip;
 mod inspection;
 pub mod landed_cost;
 pub mod mappers;
@@ -20,8 +22,10 @@ pub mod pick_list;
 mod purchase_receipt_gl;
 pub mod quality_inspection;
 pub mod quick_stock_balance;
+pub mod reorder;
 pub mod reports;
 mod repost;
+pub mod shipment;
 pub mod stock_entry;
 pub mod stock_reconciliation;
 mod tracking;
@@ -38,6 +42,8 @@ use frappe_core::{Registry, Result};
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<DeliverySettings>()
+        .controller::<DeliveryTrip>()
+        .controller::<Shipment>()
         .controller::<ItemVariantSettings>()
         .controller::<LandedCostVoucher>()
         .controller::<MaterialRequest>()
@@ -53,6 +59,10 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     material_request::register(reg);
     bin_qty::register(reg);
     mappers::register(reg);
+    company_restriction::register(reg);
+    delivery_trip::register(reg);
+    shipment::register(reg);
+    reorder::register(reg);
     quick_stock_balance::register(reg);
     reports::register(reg);
     Ok(reg)
