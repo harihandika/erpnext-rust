@@ -4,7 +4,7 @@ Pekerjaan modul Accounts yang tidak menunggu mesin transaksi bersama (`accounts_
 `selling_controller`, `buying_controller` di `erp_transactions`). Status di bawah untuk dipindahkan sesi utama ke
 `docs/rencana-kerja/status.json`; file bersama tidak diubah di sesi ini.
 
-Commit yang lulus CI (memori + PostgreSQL): `c087993` (run 51237381188; commit sesudahnya hanya mengubah catatan ini).
+Commit yang lulus CI (memori + PostgreSQL): `8876494` (run 51242583493; commit sesudahnya hanya mengubah catatan ini).
 
 ## Tugas
 
@@ -19,21 +19,35 @@ Commit yang lulus CI (memori + PostgreSQL): `c087993` (run 51237381188; commit s
 | ACC-07-008 Balance Sheet | selesai | Periode (Yearly/Half-Yearly/Quarterly/Monthly, Fiscal Year atau Date Range), saldo dari ACB PCV terakhir, provisional P/L, Total (Credit), cek tahun lalu belum ditutup, unclosed P/L. **Belum:** Financial Report Template, group by dimension, presentation currency, view Growth/Margin, chart. Tes: `tests/reports.rs`. |
 | ACC-07-040 Profit and Loss Statement | selesai | Pendapatan/beban tahun berjalan, "Profit for the year" per periode. Batasan sama dengan Balance Sheet. Tes: `tests/reports.rs`. |
 | ACC-07-004 Accounts Receivable | dikerjakan | Inti dari Payment Ledger Entry, retur dilipat ke faktur asal, umur per rentang, payment terms (dari Payment Schedule), group by party, future payments, filter sales person/partner/customer group/territory/payment terms template, delivery notes, sales person. **Belum** (ditolak "not supported yet"): employee advance, revaluasi kurs; juga filter "(Not Set)", pembatasan User Permission, chart. Tes: `tests/reports.rs`, `tests/banking.rs`, golden `tests/receivable_golden.rs`. |
-| ACC-07-002 Accounts Payable | dikerjakan | Memakai inti yang sama dengan Accounts Receivable. Golden test hanya untuk sisi Receivable. |
+| ACC-07-002 Accounts Payable | dikerjakan | Memakai inti yang sama dengan Accounts Receivable; golden test kini mencakup sisi Payable. Batasan sama dengan Receivable. |
 | ACC-05-008 Dunning | dikerjakan | Controller (validasi, bunga, biaya, total, status, superseded), pembaruan status saat Payment Entry. **Belum:** `set_party_details` (alamat/kontak), render Jinja teks surat, jadwal `update_superseded_dunnings`, pembayaran bunga/biaya lewat Payment Entry (deductions ditolak). Tes: `tests/banking.rs`. |
 | ACC-06-001 `create_dunning` | selesai | Mapper Sales Invoice ke Dunning (hanya termin yang lewat jatuh tempo), endpoint whitelist dengan cek read invoice dan create Dunning. |
-| ACC-09-025 endpoint `dunning.py` | dikerjakan | Logika `get_dunning_letter_text` ada (`set_letter_text`), belum diekspos sebagai metode dokumen. |
+| ACC-09-025 endpoint `dunning.py` | selesai | `get_dunning_letter_text` diekspos dengan cek permission; bahasa diisi dan body/closing dikosongkan bila teks tidak ada. Render Jinja belum. |
 | ACC-05-004 Bank Transaction | dikerjakan | Controller: alokasi, fee, status, validasi duplikat/mata uang, lepas saat voucher dibatalkan. **Belum:** pencocokan pihak fuzzy (hanya nomor rekening/IBAN), `save_version` voucher. Tes: `tests/banking.rs`. |
-| ACC-09-016 endpoint `bank_transaction.py` | dikerjakan | 3 dari 4 (`remove_payment_entries` sebagai metode dokumen belum diekspos). |
-| ACC-03-002 Bank Clearance | dikerjakan | `get_payment_entries` dan `update_clearance_date` ada sebagai fungsi, belum diekspos sebagai metode dokumen. Tes: `tests/banking.rs`. |
-| ACC-09-011 endpoint `bank_clearance.py` | dikerjakan | Sama: menunggu pemanggilan metode dokumen. |
-| ACC-03-003 Bank Reconciliation Tool | dikerjakan | Pencocokan voucher, rekonsiliasi, auto reconcile, buat Journal/Payment Entry dari transaksi, clearance date. **Belum:** pembuatan massal, internal transfer, pencarian pasangan transfer, antrean auto reconcile, multi mata uang pada Payment Entry, permission per baris daftar, Bank Transaction Rule. |
-| ACC-09-013 endpoint `bank_reconciliation_tool.py` | dikerjakan | 11 dari 19 dengan cek permission. Belum: 7 endpoint massal/internal transfer dan `auto_reconcile_vouchers` (fungsinya ada). |
+| ACC-09-016 endpoint `bank_transaction.py` | selesai | 4 dari 4, termasuk `remove_payment_entries` (metode dokumen didaftarkan sebagai metode biasa). |
+| ACC-03-002 Bank Clearance | selesai | `get_payment_entries` dan `update_clearance_date`, kini diekspos sebagai metode dengan `docs`/`doc`. Tes: `tests/banking.rs`. |
+| ACC-09-011 endpoint `bank_clearance.py` | selesai | 2 dari 2, dengan cek permission. |
+| ACC-03-003 Bank Reconciliation Tool | dikerjakan | Pencocokan voucher, rekonsiliasi, auto reconcile, buat Journal/Payment Entry dan internal transfer (satuan dan massal), pencarian pasangan transfer. **Belum:** antrean auto reconcile (berjalan sinkron), multi mata uang, dimensi selain `cost_center`/`project` pada buat massal, permission per baris daftar, Bank Transaction Rule. |
+| ACC-09-013 endpoint `bank_reconciliation_tool.py` | selesai | 19 dari 19 dengan cek permission. |
 | ACC-09-010 endpoint `bank_account.py` | selesai | Keempat endpoint, ada di `erp_accounts` (bukan `erp_accounts_core`); `get_list` belum disaring User Permission per baris. |
 | ACC-07-010 Bank Reconciliation Statement | selesai | Entri belum clearance dan saldo rekening koran. Tes: `tests/banking.rs`. |
+| ACC-07-009 Bank Clearance Summary | dikerjakan | Port lengkap (Journal Entry, Payment Entry, Purchase Invoice tunai, pembayaran POS). Belum dibandingkan dengan Python (golden). |
+| ACC-02-005 Accounting Period | selesai | `closed_documents` terisi otomatis saat before_insert; dokumen pada periode tertutup ditolak saat disimpan. Tes: `tests/banking.rs`. |
+| ACC-09-008 endpoint `accounting_period.py` | selesai | `get_doctypes_for_closing`. |
+| ACC-08-010 validasi periode saat simpan dokumen | dikerjakan | `validate_accounting_period_on_doc_save` dipanggil dari `validate` Sales/Purchase Invoice, Journal Entry, Payment Entry, Dunning, dan PCV. **Belum:** doctype stok/aset (modul lain); framework belum punya `doc_events`. |
+| ACC-05-009 Exchange Rate Revaluation | dikerjakan | Saldo akun valuta asing dari GL, dokumen (submit/cancel), jurnal revaluasi, jurnal saldo nol, jurnal pembalik. **Beda dari Python:** ditolak bila kurs tidak ada (Python memakai 0). **Belum:** job revaluasi otomatis, differential test. Tes: `tests/revaluation.rs`. |
+| ACC-09-026 endpoint `exchange_rate_revaluation.py` | selesai | 5 dari 5 dengan cek permission. Tes: `tests/revaluation.rs`. |
+| ACC-05-017 Payment Entry (tambahan) | dikerjakan | Internal Transfer antar akun kas/bank satu mata uang. |
+| ACC-03-010 Payment Reconciliation | dikerjakan | Payment Entry terhadap Sales/Purchase Invoice: ambil data, alokasi, validasi, rekonsiliasi (referensi ditambahkan, Payment Ledger diposting ulang, GL tetap); pembatalan pembayaran melepas entrinya. **Belum:** Journal Entry, nota debit/kredit, order, selisih kurs, dimensi, Process Payment Reconciliation. Tes: `tests/banking.rs`. |
+| ACC-09-040 endpoint `payment_reconciliation.py` | dikerjakan | 4 dari 6. Belum: `calculate_difference_on_allocation_change` dan `get_queries_for_dimension_filters` (menunggu multi mata uang dan dimensi). |
+| ACC-07-024 Day Book | dikerjakan | Port lengkap, termasuk baris anak `detailed`. Belum golden test. Tes: `tests/banking.rs`. |
+| ACC-07-038 Payment Ledger | dikerjakan | Port lengkap, termasuk pembatasan User Permission atas pihak. Belum golden test. |
+| ACC-07-056 Trial Balance for Party | dikerjakan | Port lengkap kecuali pembatasan Company Restriction master. Belum golden test. |
+| ACC-07-057 Voucher-wise Balance | dikerjakan | Port lengkap. Belum golden test. |
 
 ## Dilewati karena menunggu `accounts_controller`
 
+- Journal Entry dengan referensi ke invoice (dan karena itu Payment Reconciliation dari Journal Entry).
 - Cek anggaran saat transaksi (Budget `validate_expense_against_budget`) dan Payment Request.
 - Payment schedule dari Sales/Purchase Order, uang muka, dan pembaruan `paid_amount` termin saat pembayaran
   (AR/AP mengalokasikan FIFO dari ledger seperti Python).
@@ -43,8 +57,10 @@ Commit yang lulus CI (memori + PostgreSQL): `c087993` (run 51237381188; commit s
 
 - ACC-02-007 Bank Account: helper party/company bank account kini ada di `erp_accounts::bank_reconciliation`;
   yang tersisa hanya hapus contact/address.
-- ACC-07-009 Bank Clearance Summary belum dikerjakan.
-- Endpoint metode dokumen (`run_doc_method`) diperlukan untuk Bank Clearance, Bank Transaction, dan Dunning.
+- `frappe_core` belum punya `run_doc_method`; metode dokumen (Bank Clearance, Bank Transaction, Revaluation,
+  Payment Reconciliation) didaftarkan sebagai metode biasa yang menerima `docs`/`doc`.
+- `frappe_core` belum punya `doc_events` lintas modul; validasi Accounting Period dipanggil dari tiap controller
+  Accounts, modul stok/aset perlu memanggil `erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save`.
 
 ## Catatan teknis
 
@@ -54,9 +70,9 @@ Commit yang lulus CI (memori + PostgreSQL): `c087993` (run 51237381188; commit s
 - `erp_accounts_core::general_ledger`: `dimension_fields`, `check_freezing_date`, `validate_frozen_account`,
   dan `cost_center_allocation` dibuat publik untuk dipakai PCV, Budget, dan laporan.
 - Golden test terhadap fungsi Python asli (`tools/golden/`): `gl_report.py` (baris GL), `receivable_report.py`
-  (AR per voucher/termin, future payments, group by party), `financial_reports.py` (Trial Balance dan bagian
-  BS/P&L). Yang dibandingkan adalah bagian perhitungan murni; pembacaan database, daftar periode, saldo pembuka
-  dari Account Closing Balance, dan AP dicek lewat tes skenario saja.
+  (AR dan AP per voucher/termin, future payments, group by party), `financial_reports.py` (Trial Balance dan bagian
+  BS/P&L), `report_data.py` dengan `fake_qb.py` (daftar periode, saldo pembuka Trial Balance dari Account Closing
+  Balance dan GL, Balance Sheet utuh termasuk provisional P/L).
 - Golden test menemukan dua beda yang sudah diperbaiki: baris kelebihan bayar per termin berumur dari tanggal
   posting, dan induk dari akun bernilai tetap tampil walau saldonya nol (baris kosong Trial Balance hanya muncul
   bila `show_zero_values`).
