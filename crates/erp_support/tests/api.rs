@@ -1,7 +1,9 @@
 //! Fungsi whitelist Support lewat `method::execute`, dan `make_task`. Berjalan di memori dan PostgreSQL.
 
 use frappe_core::meta::serde_json::{Value, json};
-use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, builtin, method, resource, test_store, users};
+use frappe_core::{
+    CORE_DOCTYPE_JSON, Ctx, Registry, Result, builtin, method, resource, store, test_store, users,
+};
 
 /// DocType Task tiruan: erp_projects ada di lapisan atas Support.
 const TASK: &str = r#"{"name": "Task", "module": "Projects", "fields": [
