@@ -5,6 +5,7 @@
 //! `controllers/budget_controller.py` dan `validate_expense_against_budget`), `revise_budget`, dan laporan Budget
 //! Variance.
 
+use erp_accounts_core::general_ledger::dimension_fields;
 use erp_accounts_core::{Account, GlEntry};
 use frappe_core::document::{self, Controller};
 use frappe_core::float::rounded;
@@ -15,9 +16,9 @@ use frappe_core::meta::serde_json::Value;
 use frappe_core::num::{cint, flt};
 use frappe_core::query::{self, Filter, ListQuery};
 use frappe_core::store::Row;
-use frappe_core::{Ctx, Result};
+use frappe_core::{Ctx, Result, permissions};
 
-use crate::common::{decimal, float, row_of, s, set, text, throw};
+use crate::common::{Money, decimal, float, row_of, s, set, text, throw};
 use crate::{Budget, BudgetDistribution, CostCenterAllocation};
 
 fn date_of(row: &Row, key: &str) -> Option<NaiveDate> {
@@ -68,6 +69,20 @@ fn py_float(value: f64) -> String {
     }
 }
 
+/// DocType sebuah field dimensi (`frappe.unscrub`).
+fn dimension_doctype(field: &str) -> String {
+    field
+        .split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// `get_actual_expense`: debit - kredit GL akun untuk dimensi anggaran (pohon termasuk turunannya).
 pub fn get_actual_expense(
     ctx: &mut Ctx<'_>,
@@ -77,20 +92,7 @@ pub fn get_actual_expense(
     value: &str,
     period: (Option<NaiveDate>, Option<NaiveDate>),
 ) -> Result<f64> {
-    let doctype = match field {
-        "cost_center" => "Cost Center".to_string(),
-        "project" => "Project".to_string(),
-        other => other
-            .split('_')
-            .map(|w| {
-                let mut c = w.chars();
-                c.next()
-                    .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<_>>()
-            .join(" "),
-    };
+    let doctype = dimension_doctype(field);
     let tree = ctx.registry.has(&doctype) && ctx.doctype(&doctype)?.is_tree;
     let members: Vec<String> = if tree {
         let node = row_of(ctx, &doctype, value)?;
@@ -610,4 +612,166 @@ impl Controller for CostCenterAllocation {
         }
         Ok(())
     }
+}
+
+/// `validate_expense_against_budget` untuk baris GL voucher yang baru diposting: baris debit akun Expense
+/// diperiksa terhadap anggaran tersubmit tiap dimensinya (project, cost center, Accounting Dimension).
+///
+/// Belum: hitungan Purchase Order dan Material Request (`BudgetValidation`), rincian pengeluaran pada pesan, dan
+/// peringatan untuk aksi Warn (framework belum punya `msgprint`).
+pub(crate) fn validate_posted_expenses(
+    ctx: &mut Ctx<'_>,
+    voucher_type: &str,
+    voucher_no: &str,
+) -> Result<()> {
+    if !ctx.registry.has("Budget") {
+        return Ok(());
+    }
+    let submitted = [("docstatus", Value::from(1))];
+    if ctx.store.find("Budget", &submitted)?.is_empty() {
+        return Ok(());
+    }
+    let filters = [
+        ("voucher_type", Value::from(voucher_type)),
+        ("voucher_no", Value::from(voucher_no)),
+        ("is_cancelled", Value::from(0)),
+    ];
+    let mut dimensions = vec!["project".to_string(), "cost_center".to_string()];
+    dimensions.extend(dimension_fields(ctx)?);
+    for entry in ctx.store.find(GlEntry::DOCTYPE, &filters)? {
+        let number = |key: &str| entry.get(key).map_or(0.0, |v| float(flt(v)));
+        if number("credit") > number("debit") {
+            continue;
+        }
+        let account = text(&entry, "account").to_string();
+        if text(&row_of(ctx, "Account", &account)?, "root_type") != "Expense" {
+            continue;
+        }
+        let company = text(&entry, "company").to_string();
+        let Some(posting) = date_of(&entry, "posting_date") else {
+            continue;
+        };
+        for field in &dimensions {
+            let value = text(&entry, field).to_string();
+            if !value.is_empty() {
+                validate_dimension(ctx, &company, &account, posting, field, &value)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_dimension(
+    ctx: &mut Ctx<'_>,
+    company: &str,
+    account: &str,
+    posting: NaiveDate,
+    field: &str,
+    value: &str,
+) -> Result<()> {
+    let filters = [
+        ("company", Value::from(company)),
+        ("docstatus", Value::from(1)),
+        ("account", Value::from(account)),
+    ];
+    // kunci baris Budget: dua voucher bersamaan tidak melewati batas yang sama
+    let budgets = ctx.store.find_for_update("Budget", &filters)?;
+    for budget in budgets {
+        let (Some(from), Some(to)) = (
+            date_of(&budget, "budget_start_date"),
+            date_of(&budget, "budget_end_date"),
+        ) else {
+            continue;
+        };
+        let node = text(&budget, field).to_string();
+        if posting < from || posting > to || node.is_empty() || !covers(ctx, field, &node, value)? {
+            continue;
+        }
+        let amount = budget.get("budget_amount").map_or(0.0, |v| float(flt(v)));
+        if amount == 0.0 {
+            continue;
+        }
+        let yearly = text(&budget, "action_if_annual_budget_exceeded").to_string();
+        if matches!(yearly.as_str(), "Stop" | "Warn") {
+            let spent = get_actual_expense(ctx, company, account, field, value, (Some(from), Some(to)))?;
+            compare(
+                ctx,
+                company,
+                ("Annual", &yearly),
+                account,
+                field,
+                &node,
+                (spent, amount),
+            )?;
+        }
+        let monthly = text(&budget, "action_if_accumulated_monthly_budget_exceeded").to_string();
+        if matches!(monthly.as_str(), "Stop" | "Warn") {
+            // `get_accumulated_monthly_budget`
+            let parent = [("parent", Value::from(text(&budget, "name")))];
+            let accumulated: f64 = ctx
+                .store
+                .find("Budget Distribution", &parent)?
+                .iter()
+                .filter(|r| date_of(r, "start_date").is_some_and(|d| d <= posting))
+                .map(|r| r.get("amount").map_or(0.0, |v| float(flt(v))))
+                .sum();
+            let end = last_day(posting).min(to);
+            let spent = get_actual_expense(ctx, company, account, field, value, (Some(from), Some(end)))?;
+            compare(
+                ctx,
+                company,
+                ("Accumulated Monthly", &monthly),
+                account,
+                field,
+                &node,
+                (spent, accumulated),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Apakah anggaran pada `node` mencakup `value`: sama, atau leluhurnya pada dimensi berbentuk pohon.
+fn covers(ctx: &mut Ctx<'_>, field: &str, node: &str, value: &str) -> Result<bool> {
+    if node == value {
+        return Ok(true);
+    }
+    let doctype = dimension_doctype(field);
+    if !ctx.registry.has(&doctype) || !ctx.doctype(&doctype)?.is_tree {
+        return Ok(false);
+    }
+    let bound = |r: &Row, k: &str| cint(r.get(k).unwrap_or(&Value::Null), 0);
+    let (outer, inner) = (row_of(ctx, &doctype, node)?, row_of(ctx, &doctype, value)?);
+    Ok(bound(&outer, "lft") <= bound(&inner, "lft") && bound(&outer, "rgt") >= bound(&inner, "rgt"))
+}
+
+/// `compare_expense_with_budget`: tolak (Stop) bila pengeluaran melewati anggaran, kecuali pengguna punya role
+/// pengecualian anggaran Company.
+fn compare(
+    ctx: &mut Ctx<'_>,
+    company: &str,
+    (period, action): (&str, &str),
+    account: &str,
+    field: &str,
+    node: &str,
+    (spent, budget): (f64, f64),
+) -> Result<()> {
+    if Money::of(ctx).flt(spent - budget) <= 0.0 || action != "Stop" {
+        return Ok(());
+    }
+    let role = text(
+        &row_of(ctx, "Company", company)?,
+        "exception_budget_approver_role",
+    )
+    .to_string();
+    let user = ctx.user.clone();
+    if !role.is_empty() && permissions::roles(ctx, &user)?.contains(&role) {
+        return Ok(());
+    }
+    throw(format!(
+        "{period} Budget for Account <strong>{account}</strong> against {} <strong>{node}</strong> is <strong>{}</strong>. It is already exceeded by <strong>{}</strong>.",
+        dimension_doctype(field),
+        money(budget),
+        money(spent - budget)
+    ))
 }

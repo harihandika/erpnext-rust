@@ -30,6 +30,7 @@ use frappe_core::{Ctx, Result, single, store};
 
 use crate::SalesInvoice;
 use crate::bank::remove_from_bank_transaction;
+use crate::budget::validate_posted_expenses;
 use crate::common::{
     Money, Side, Voucher, clear_unset_prices, decimal, flag, float, json, row_of, s, set, text, through_json,
     throw,
@@ -582,6 +583,7 @@ impl Controller for SalesInvoice {
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
+        validate_posted_expenses(ctx, "Sales Invoice", &self.base.name)?;
         refresh_status(ctx, "Sales Invoice", &self.base.name)?;
         self.apply_links(ctx, true)
     }

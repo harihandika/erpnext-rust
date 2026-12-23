@@ -28,6 +28,7 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
 use crate::bank::remove_from_bank_transaction;
+use crate::budget::validate_posted_expenses;
 use crate::common::{exchange_rate, set_advance_paid};
 use crate::dunning::{outstanding_snapshot, refresh_changed};
 use crate::sales_invoice::refresh_status;
@@ -738,6 +739,7 @@ impl Controller for JournalEntry {
         let gl_map = self.gl_map(ctx)?;
         let before = outstanding_snapshot(ctx, &self.referenced("Sales Invoice"))?;
         make_gl_entries(ctx, gl_map, options)?;
+        validate_posted_expenses(ctx, "Journal Entry", &self.base.name)?;
         refresh_changed(ctx, &before)?;
         self.update_references(ctx)
     }

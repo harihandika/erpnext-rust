@@ -25,6 +25,7 @@ use frappe_core::{Ctx, Result};
 
 use crate::PaymentEntry;
 use crate::bank::remove_from_bank_transaction;
+use crate::budget::validate_posted_expenses;
 use crate::common::{
     Money, Side, Voucher, decimal, float, json, row_of, s, set, set_advance_paid, text, through_json, throw,
 };
@@ -697,6 +698,7 @@ impl Controller for PaymentEntry {
         let before = outstanding_snapshot(ctx, &self.sales_invoices())?;
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
+        validate_posted_expenses(ctx, "Payment Entry", &self.base.name)?;
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
         self.update_order_advances(ctx)?;
