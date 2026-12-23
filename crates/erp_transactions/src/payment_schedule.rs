@@ -613,10 +613,7 @@ pub fn validate_due_date(ctx: &mut Ctx<'_>, doctype: &str, doc: &Value) -> Resul
         let controller = setting(ctx, "Accounts Settings", "credit_controller")?;
         let role = controller.as_str().unwrap_or("").to_string();
         let user = ctx.user.clone();
-        let allowed = !role.is_empty()
-            && frappe_core::permissions::roles(ctx, &user)?
-                .iter()
-                .any(|r| *r == role);
+        let allowed = !role.is_empty() && frappe_core::permissions::roles(ctx, &user)?.contains(&role);
         if !allowed {
             return throw(format!("Due Date cannot be after {}", formatdate(default_due)));
         }
