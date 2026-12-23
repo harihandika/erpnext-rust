@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::make_sl_entries;
+use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::order_links::{DN_SO, PR_PO, apply, to_rows, validate};
 use erp_transactions::set_missing::set_missing_values;
 use erp_transactions::stock_gl::{self, GlOptions};
@@ -313,6 +314,7 @@ impl Controller for PurchaseReceipt {
         }
         let header = (s(&self.company), s(&self.currency), s(&self.supplier));
         validate(ctx, header, &to_rows(&self.items)?, &[PR_PO])?;
+        validate_putaway_capacity(ctx, "Purchase Receipt", &to_rows(&self.items)?)?;
         self.status = status_of(self.base.docstatus);
         Ok(())
     }

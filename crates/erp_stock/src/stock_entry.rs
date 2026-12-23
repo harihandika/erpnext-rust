@@ -13,7 +13,9 @@ use std::collections::HashMap;
 use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{fallback_rate, make_sl_entries, outgoing_rate, posting_datetime};
+use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::accounts_controller;
+use erp_transactions::order_links::to_rows;
 use erp_transactions::stock_gl::{self, GlOptions};
 use erp_transactions::uom::conversion_factor;
 use frappe_core::document::Controller;
@@ -391,7 +393,8 @@ impl Controller for StockEntry {
         }
         let mut doc = serde_json::to_value(&*self)?;
         accounts_controller::validate_date_with_fiscal_year(ctx, "Stock Entry", &mut doc)?;
-        inspection::validate(ctx, "Stock Entry", &doc)
+        inspection::validate(ctx, "Stock Entry", &doc)?;
+        validate_putaway_capacity(ctx, "Stock Entry", &to_rows(&self.items)?)
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {

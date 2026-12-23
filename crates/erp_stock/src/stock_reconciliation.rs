@@ -9,6 +9,8 @@
 use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{balance_at, fallback_rate, make_sl_entries, posting_datetime};
+use erp_stock_core::putaway::validate_putaway_capacity;
+use erp_transactions::order_links::to_rows;
 use erp_transactions::stock_gl::{self, GlOptions};
 use erp_transactions::value::put;
 use frappe_core::document::Controller;
@@ -207,7 +209,8 @@ impl Controller for StockReconciliation {
         self.prepare(ctx)?;
         // Saat submit, baris dibandingkan lagi dengan saldo terbaru.
         self.set_current(ctx)?;
-        self.validate_expense_account(ctx)
+        self.validate_expense_account(ctx)?;
+        validate_putaway_capacity(ctx, "Stock Reconciliation", &to_rows(&self.items)?)
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
