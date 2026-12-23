@@ -6,7 +6,7 @@
 //! membalikkannya.
 //!
 //! Belum: manufaktur/repack/subkontrak/disassemble, serial/batch, biaya tambahan dan landed cost, work order,
-//! pick list, reservasi stok, putaway, dan transit.
+//! reservasi stok, putaway, dan transit.
 
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
@@ -25,6 +25,7 @@ use crate::common::{
     Line, Precision, Voucher, decimal, flag, float, number, row_of, s, set, stock_gl_map, text, throw,
 };
 use crate::material_request::update_from_stock_entry;
+use crate::pick_list::{self, TransferLine, check_stock_entry};
 use crate::repost::repost;
 
 impl StockEntry {
@@ -51,6 +52,28 @@ impl StockEntry {
             }
         }
         Ok(())
+    }
+
+    /// `validate_against_pick_list`.
+    fn check_pick_list(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let lines: Vec<TransferLine<'_>> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| {
+                Some(TransferLine {
+                    idx: i + 1,
+                    pick_item: set(&row.pick_list_item)?,
+                    item_code: s(&row.item_code),
+                    source: s(&row.s_warehouse),
+                    qty: float(row.transfer_qty),
+                })
+            })
+            .collect();
+        if lines.is_empty() {
+            return Ok(());
+        }
+        check_stock_entry(ctx, &lines)
     }
 
     fn set_warehouses(&mut self) -> Result<()> {
@@ -374,6 +397,7 @@ impl Controller for StockEntry {
         self.set_warehouses()?;
         self.set_item_details(ctx)?;
         self.check_material_requests(ctx)?;
+        self.check_pick_list(ctx)?;
         self.set_rates(ctx)
     }
 
@@ -383,7 +407,8 @@ impl Controller for StockEntry {
             let gl_map = self.gl_map(ctx)?;
             make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         }
-        update_from_stock_entry(ctx, &self.base.name, true)
+        update_from_stock_entry(ctx, &self.base.name, true)?;
+        pick_list::update_from_stock_entry(ctx, &self.base.name, true)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -393,6 +418,7 @@ impl Controller for StockEntry {
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         reverse_gl_entries(ctx, "Stock Entry", &self.base.name, PostingOptions::default())?;
-        update_from_stock_entry(ctx, &self.base.name, false)
+        update_from_stock_entry(ctx, &self.base.name, false)?;
+        pick_list::update_from_stock_entry(ctx, &self.base.name, false)
     }
 }

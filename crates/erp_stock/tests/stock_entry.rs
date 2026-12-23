@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use erp_stock::{MaterialRequest, StockEntry};
+use erp_stock::{MaterialRequest, PickList, StockEntry};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -16,6 +16,8 @@ fn registry() -> Result<Registry> {
     erp_accounts_core::register(&mut reg)?;
     erp_stock_core::register(&mut reg)?;
     erp_stock::register(&mut reg)?;
+    reg.load_json(include_str!("../../erp_selling/doctypes/sales_order.json"))?;
+    reg.load_json(include_str!("../../erp_selling/doctypes/sales_order_item.json"))?;
     Ok(reg)
 }
 
@@ -656,5 +658,136 @@ fn stock_balance_report() -> Result<()> {
             .is_empty()
     );
     assert!(report::run(&mut ctx, "Stock Balance", &Row::new()).is_err());
+    Ok(())
+}
+
+fn pick_list(purpose: &str, location: Value) -> Result<PickList> {
+    Ok(serde_json::from_value(
+        json!({"company": "_C", "purpose": purpose, "naming_series": "STO-PICK-.YYYY.-",
+        "locations": [location]}),
+    )?)
+}
+
+/// (gudang, stock_qty) tiap baris.
+fn allocation(doc: &PickList) -> Vec<(String, Decimal)> {
+    doc.locations
+        .iter()
+        .map(|r| (r.warehouse.clone().unwrap_or_default(), r.stock_qty.normalize()))
+        .collect()
+}
+
+fn pick_status(ctx: &mut Ctx<'_>, name: &str) -> Result<String> {
+    let doc: PickList = document::get(ctx, name)?;
+    Ok(doc.status.unwrap_or_default())
+}
+
+#[test]
+fn pick_list_allocation_and_transfer() -> Result<()> {
+    setup!(ctx);
+    for (qty, warehouse) in [(10, "Gudang - C"), (5, "Cabang - C")] {
+        submit(
+            &mut ctx,
+            "Material Receipt",
+            json!({"item_code": "A", "qty": qty, "basic_rate": 10, "t_warehouse": warehouse}),
+        )?;
+    }
+    let mut first = pick_list("Material Transfer", json!({"item_code": "A", "qty": 12}))?;
+    document::insert(&mut ctx, &mut first)?;
+    assert_eq!(first.status.as_deref(), Some("Draft"));
+    assert_eq!(
+        allocation(&first),
+        [("Gudang - C".into(), dec(10)), ("Cabang - C".into(), dec(2))]
+    );
+    document::submit(&mut ctx, &mut first)?;
+    assert_eq!(first.locations[0].picked_qty, dec(10));
+    let name = first.base.name.clone();
+    assert_eq!(pick_status(&mut ctx, &name)?, "Open");
+
+    // sisa stok yang tidak dipegang daftar lain hanya 3 di cabang
+    let mut second = pick_list("Material Transfer", json!({"item_code": "A", "qty": 4}))?;
+    document::insert(&mut ctx, &mut second)?;
+    assert_eq!(allocation(&second), [("Cabang - C".into(), dec(3))]);
+
+    let mut manual = pick_list(
+        "Material Transfer",
+        json!({"item_code": "A", "qty": 5, "picked_qty": 5, "warehouse": "Cabang - C"}),
+    )?;
+    manual.pick_manually = true;
+    let error = document::insert(&mut ctx, &mut manual).expect_err("stok dipegang");
+    assert!(
+        error.to_string().contains("greater than available stock"),
+        "{error}"
+    );
+
+    let transfer = |ctx: &mut Ctx<'_>, at: usize, qty: i64, from: &str, to: &str| -> Result<StockEntry> {
+        let mut doc = entry(
+            "Material Transfer",
+            json!({"item_code": "A", "qty": qty, "s_warehouse": from, "t_warehouse": to,
+                "pick_list_item": first.locations[at].base.name}),
+        )?;
+        doc.pick_list = Some(name.clone());
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    transfer(&mut ctx, 0, 10, "Gudang - C", "Cabang - C")?;
+    assert_eq!(pick_status(&mut ctx, &name)?, "Partially Transferred");
+    let error = transfer(&mut ctx, 0, 1, "Gudang - C", "Cabang - C").expect_err("melebihi picked");
+    assert!(error.to_string().contains("transferred more than"), "{error}");
+
+    let mut rest = transfer(&mut ctx, 1, 2, "Cabang - C", "Gudang - C")?;
+    assert_eq!(pick_status(&mut ctx, &name)?, "Completed");
+    document::cancel(&mut ctx, &mut rest)?;
+    assert_eq!(pick_status(&mut ctx, &name)?, "Partially Transferred");
+    Ok(())
+}
+
+#[test]
+fn pick_list_updates_sales_order() -> Result<()> {
+    setup!(ctx);
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 10, "basic_rate": 10, "t_warehouse": "Gudang - C"}),
+    )?;
+    ctx.store.insert(
+        "Sales Order",
+        row(json!({"name": "SO-1", "company": "_C", "status": "To Deliver and Bill", "docstatus": 1}))?,
+    )?;
+    ctx.store.insert(
+        "Sales Order Item",
+        row(
+            json!({"name": "SOI-1", "parent": "SO-1", "parenttype": "Sales Order", "parentfield": "items",
+            "idx": 1, "item_code": "A", "qty": 4, "stock_qty": 4, "uom": "Nos", "conversion_factor": 1,
+            "docstatus": 1}),
+        )?,
+    )?;
+    let line =
+        |qty: i64| json!({"item_code": "A", "qty": qty, "sales_order": "SO-1", "sales_order_item": "SOI-1"});
+    let picked = |ctx: &mut Ctx<'_>| -> Result<(Decimal, Decimal)> {
+        let item = ctx
+            .store
+            .find("Sales Order Item", &[("name", Value::from("SOI-1"))])?;
+        let order = ctx.store.find("Sales Order", &[("name", Value::from("SO-1"))])?;
+        Ok((number(&item[0], "picked_qty"), number(&order[0], "per_picked")))
+    };
+
+    let mut doc = pick_list("Delivery", line(4))?;
+    document::insert(&mut ctx, &mut doc)?;
+    document::submit(&mut ctx, &mut doc)?;
+    assert_eq!(picked(&mut ctx)?, (dec(4), dec(100)));
+    assert_eq!(pick_status(&mut ctx, &doc.base.name)?, "Open");
+    document::cancel(&mut ctx, &mut doc)?;
+    assert_eq!(picked(&mut ctx)?, (dec(0), dec(0)));
+    assert_eq!(pick_status(&mut ctx, &doc.base.name)?, "Cancelled");
+
+    let mut over = pick_list("Delivery", line(5))?;
+    document::insert(&mut ctx, &mut over)?;
+    let error = document::submit(&mut ctx, &mut over).expect_err("melebihi pesanan");
+    assert!(
+        error.to_string().contains("more than required quantity"),
+        "{error}"
+    );
+    assert_eq!(picked(&mut ctx)?, (dec(0), dec(0)));
     Ok(())
 }

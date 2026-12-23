@@ -11,6 +11,7 @@ pub mod doctypes {
 
 mod common;
 pub mod material_request;
+pub mod pick_list;
 pub mod quality_inspection;
 pub mod quick_stock_balance;
 pub mod reports;
@@ -34,6 +35,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<DeliverySettings>()
         .controller::<ItemVariantSettings>()
         .controller::<MaterialRequest>()
+        .controller::<PickList>()
         .controller::<QualityInspection>()
         .controller::<QuickStockBalance>()
         .controller::<StockRepostingSettings>()
