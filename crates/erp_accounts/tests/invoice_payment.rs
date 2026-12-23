@@ -904,6 +904,10 @@ fn sales_register_lists_accounts_and_taxes() -> Result<()> {
     let out = frappe_core::report::run(&mut ctx, "Consolidated Accounts Receivable Summary", &scoped)?;
     assert_eq!(out.result.len(), 2); // satu baris pihak dan totalnya
     assert_eq!(number(&out.result[1], "outstanding"), dec("111000"));
+    let out = frappe_core::report::run(&mut ctx, "Sales Payment Summary", &filters)?;
+    assert_eq!(out.result.len(), 1);
+    assert_eq!(number(&out.result[0], "sales_and_returns"), dec("100000"));
+    assert_eq!(number(&out.result[0], "taxes"), dec("11000"));
     let none = frappe_core::report::run(&mut ctx, "Item-wise Purchase Register", &filters)?;
     assert!(none.result.is_empty());
     Ok(())

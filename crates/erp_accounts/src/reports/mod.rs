@@ -24,6 +24,7 @@ pub mod integrity;
 pub mod itemwise;
 pub mod ledger;
 pub mod party_ledger_summary;
+pub mod payment_summary;
 pub mod pos_payment;
 pub mod profitability;
 pub mod receivable;
@@ -349,6 +350,13 @@ pub fn register(reg: &mut Registry) {
             roles: ACCOUNTS_ROLES,
             add_total_row: false,
             execute: consolidated::consolidated_payable_summary,
+        },
+        Report {
+            name: "Sales Payment Summary",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: payment_summary::execute,
         },
     ] {
         reg.report(report);
