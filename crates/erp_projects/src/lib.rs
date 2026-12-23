@@ -11,12 +11,21 @@ pub mod doctypes {
 
 mod plain;
 
+pub mod project;
+
+pub mod task;
+
+pub mod timesheet;
+
+mod util;
+
 mod masters;
 
 mod settings;
 
 pub use doctypes::*;
 
+use frappe_core::scheduler::Frequency;
 use frappe_core::{Registry, Result};
 
 /// Mendaftarkan DocType modul ini dan controller yang sudah ada.
@@ -27,11 +36,19 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<ActivityCost>()
         .controller::<ProjectTemplate>()
         .controller::<ActivityType>()
-        .controller::<TaskType>();
+        .controller::<TaskType>()
+        .controller::<Project>()
+        .controller::<ProjectUpdate>()
+        .controller::<Task>()
+        .controller::<Timesheet>()
+        .scheduler_event(
+            Frequency::DailyMaintenance,
+            task::OVERDUE_JOB,
+            task::set_tasks_as_overdue,
+        );
     Ok(reg)
 }
 
 // Dipakai controller yang menyusul.
 extern crate erp_accounts_core as _;
 extern crate erp_party as _;
-extern crate erp_setup as _;

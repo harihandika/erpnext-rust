@@ -9,12 +9,22 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod issue;
+
 mod plain;
 
 mod settings;
 
+pub mod sla;
+
+mod util;
+
+mod warranty;
+
 pub use doctypes::*;
 
+use frappe_core::document::DocEvent;
+use frappe_core::scheduler::Frequency;
 use frappe_core::{Registry, Result};
 
 /// Mendaftarkan DocType modul ini dan controller yang sudah ada.
@@ -22,7 +32,26 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<SupportSettings>()
         .controller::<IssuePriority>()
-        .controller::<IssueType>();
+        .controller::<IssueType>()
+        .controller::<Issue>()
+        .controller::<ServiceLevelAgreement>()
+        .controller::<WarrantyClaim>()
+        .doc_event("Contact", DocEvent::OnTrash, issue::update_issue)
+        .scheduler_event(
+            Frequency::Hourly,
+            sla::FAIL_OVERDUE_JOB,
+            sla::fail_overdue_agreements,
+        )
+        .scheduler_event(
+            Frequency::DailyMaintenance,
+            sla::CHECK_STATUS_JOB,
+            sla::check_agreement_status,
+        )
+        .scheduler_event(
+            Frequency::DailyMaintenance,
+            issue::AUTO_CLOSE_JOB,
+            issue::auto_close_tickets,
+        );
     Ok(reg)
 }
 

@@ -11,7 +11,20 @@ pub mod doctypes {
 
 pub use doctypes::*;
 
-// Dipakai controller yang menyusul.
+pub mod schedule;
+mod util;
+pub mod visit;
+
+use frappe_core::{Registry, Result};
+
+/// Mendaftarkan DocType dan controller Maintenance.
+pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
+    reg.load_json(DOCTYPE_JSON)?
+        .controller::<MaintenanceSchedule>()
+        .controller::<MaintenanceVisit>();
+    Ok(reg)
+}
+
+// Dipakai lewat DocType-nya (Serial No, Serial and Batch Bundle, Stock Ledger Entry).
 extern crate erp_setup as _;
 extern crate erp_stock_core as _;
-extern crate frappe_core as _;
