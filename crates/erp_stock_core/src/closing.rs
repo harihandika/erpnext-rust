@@ -108,10 +108,7 @@ pub fn validate_period_open(ctx: &mut Ctx<'_>, company: &str, to: NaiveDate, nam
 /// Hapus Stock Closing Balance milik sebuah entry.
 pub fn remove_balances(ctx: &mut Ctx<'_>, entry: &str) -> Result<()> {
     let filters = [("stock_closing_entry", Value::from(entry))];
-    for row in ctx.store.find(StockClosingBalance::DOCTYPE, &filters)? {
-        ctx.store
-            .delete(StockClosingBalance::DOCTYPE, text(&row, "name"))?;
-    }
+    ctx.store.delete(StockClosingBalance::DOCTYPE, &filters)?;
     Ok(())
 }
 
