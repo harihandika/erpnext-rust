@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): `c3ec7af` (run 51358217351).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): `b32ec3d` (run 51369607724).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -37,6 +37,10 @@ ambil versi barunya.
 | `cc5dc8d` | ACC-07-036/035 Item-wise Sales/Purchase Register (rincian pajak per item dihitung ulang; `Item Wise Tax Detail` tidak disimpan controller) | dikerjakan |
 | `1b6ee3f`, `eb83591` | ACC-07-026/044 Delivered/Received Items To Be Billed, ACC-07-011 Billed Items To Be Received, ACC-07-033 Inactive Sales Items | dikerjakan |
 | `c3ec7af` | ACC-07-016 sampai 019 Consolidated AR/AP dan Summary | dikerjakan |
+| `14e4f2f`, `0f843ad` | ACC-07-047 Sales Payment Summary, ACC-07-045/042 Sales/Purchase Invoice Trends | dikerjakan |
+| `24d4af9` | ACC-05-011 (GL, status Sanctioned/Disbursed/Settled dari Journal Entry, akun piutang diskonto) dan ACC-09-028 endpoint; Payment Ledger tidak mengubah sisa faktur untuk akun tanpa baris faktur itu sendiri, seperti Python | selesai |
+| `faf6ee9` | ACC-03-008 Opening Invoice Creation Tool (satu transaksi, sinkron; dimensi tambahan belum) | dikerjakan |
+| `7d97702`, `b32ec3d` | ACC-05-019 tipe Payment Request, ACC-06-005 `make_payment_order`, `make_payment_records` (tanpa pemecahan per termin, satu mata uang) | dikerjakan |
 
 Laporan-laporan ini belum punya golden test terhadap Python.
 
@@ -47,7 +51,6 @@ Catatan untuk tugas di atas:
 
 - `run_ledger_health_checks` (ACC-08-005) belum bisa: Ledger Health memakai penamaan `autoincrement` yang belum
   didukung `frappe_core`.
-- Payment Order tipe Payment Request masih ditolak.
 - Payment Request belum punya: payment gateway, email, portal, permintaan per baris jadwal pembayaran, loyalty.
   `get_payment_entry` belum untuk mata uang berbeda, diskon termin, Dunning, dan retur.
 - Loyalty berbeda dari Python pada satu hal: poin yang sudah ditukar mengurangi sisa lot (di Python
