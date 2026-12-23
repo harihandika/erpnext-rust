@@ -19,6 +19,7 @@ pub mod exchange_rate_revaluation;
 pub mod jobs;
 pub mod journal_entry;
 pub mod loyalty;
+pub mod master_api;
 pub mod minor;
 pub mod payment_entry;
 pub mod payment_mapper;
@@ -77,6 +78,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     subscription::register(reg);
     pos_session::register(reg);
     journal_entry::register(reg);
+    master_api::register(reg);
     bank::register(reg);
     bank_reconciliation::register(reg);
     dunning::register(reg);

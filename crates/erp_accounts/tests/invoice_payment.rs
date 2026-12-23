@@ -924,3 +924,34 @@ fn journal_entry_against_invoice_endpoint() -> Result<()> {
     assert!(paid.outstanding_amount.is_zero());
     Ok(())
 }
+
+/// Endpoint master Accounts: tahun buku, default company, party link, dan anak pohon.
+#[test]
+fn master_endpoints() -> Result<()> {
+    setup!(ctx);
+    let call = |ctx: &mut Ctx<'_>, path: &str, args: Value| -> Result<Value> {
+        let path = format!("erpnext.accounts.{path}");
+        frappe_core::method::execute(ctx, &path, "POST", row(args)?)
+    };
+    let year = call(&mut ctx, "utils.get_fiscal_year", json!({"date": "2026-05-05"}))?;
+    assert_eq!(year, json!(["2026", "2026-01-01", "2026-12-31"]));
+    let currency = call(
+        &mut ctx,
+        "utils.get_company_default",
+        json!({"company": "_C", "fieldname": "default_currency"}),
+    )?;
+    assert_eq!(currency, json!("IDR"));
+    let link = json!({"primary_role": "Customer", "primary_party": "Budi", "secondary_party": "PT Sumber"});
+    let path = "doctype.party_link.party_link.create_party_link";
+    let created = call(&mut ctx, path, link.clone())?;
+    assert_eq!(created["secondary_role"], json!("Supplier"));
+    let again = message(call(&mut ctx, path, link));
+    assert!(again.contains("already linked"), "{again}");
+    let roots = call(
+        &mut ctx,
+        "utils.get_children",
+        json!({"doctype": "Account", "parent": "", "company": "_C", "is_root": 1}),
+    )?;
+    assert_eq!(roots.as_array().map(Vec::len), Some(9));
+    Ok(())
+}

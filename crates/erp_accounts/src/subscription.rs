@@ -647,6 +647,34 @@ fn save_invoice<T: Controller>(ctx: &mut Ctx<'_>, invoice: Value, submit: bool) 
     Ok(doc.base().name.clone())
 }
 
+/// Endpoint `subscription_plan.get_plan_rate` (ACC-09-060).
+pub(crate) fn plan_rate_endpoint(ctx: &mut Ctx<'_>, args: &Row) -> Result<Value> {
+    let arg = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let name = arg("plan");
+    crate::common::require(ctx, "Subscription Plan", Perm::Read, &name)?;
+    let plan = crate::common::row_of(ctx, "Subscription Plan", &name)?;
+    let day = |key: &str| {
+        let value = arg(key);
+        NaiveDate::parse_from_str(value.get(..10).unwrap_or(&value), "%Y-%m-%d").ok()
+    };
+    let today = ctx.now().date();
+    let period = (
+        day("start_date").unwrap_or(today),
+        day("end_date").unwrap_or(today),
+    );
+    let factor = match args.get("prorate_factor") {
+        Some(_) => num(args, "prorate_factor"),
+        None => 1.0,
+    };
+    let party = match arg("party") {
+        p if p.is_empty() => arg("customer"),
+        p => p,
+    };
+    Ok(crate::common::json(plan_rate(
+        ctx, &plan, &party, period, factor,
+    )?))
+}
+
 /// `get_plan_rate`.
 fn plan_rate(
     ctx: &mut Ctx<'_>,
