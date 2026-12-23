@@ -781,3 +781,85 @@ fn pos_invoice_with_change_and_write_off() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("0"));
     Ok(())
 }
+
+/// Sesi kasir: buka, jual, tutup; invoice yang sudah ditutup hanya batal lewat closing-nya.
+#[test]
+fn pos_session_open_sell_close() -> Result<()> {
+    setup!(ctx);
+    if ctx
+        .store
+        .find("User", &[("name", Value::from("Administrator"))])?
+        .is_empty()
+    {
+        let user = json!({"name": "Administrator", "enabled": 1, "docstatus": 0});
+        ctx.store.insert("User", row(user)?)?;
+    } else {
+        ctx.store
+            .update("User", row(json!({"name": "Administrator", "enabled": 1}))?)?;
+    }
+    for (doctype, value) in [
+        (
+            "Mode of Payment",
+            json!({"name": "Tunai", "mode_of_payment": "Tunai", "type": "Cash", "enabled": 1}),
+        ),
+        (
+            "Mode of Payment Account",
+            json!({"name": "M1", "parent": "Tunai", "parenttype": "Mode of Payment", "parentfield": "accounts",
+                "idx": 1, "company": "_C", "default_account": "Kas - C"}),
+        ),
+        (
+            "POS Profile",
+            json!({"name": "Kasir", "company": "_C", "disabled": 0}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+    let mut opening: erp_accounts::PosOpeningEntry = serde_json::from_value(json!({
+        "company": "_C", "pos_profile": "Kasir", "user": "Administrator",
+        "period_start_date": "2026-12-22 08:00:00", "posting_date": "2026-12-22",
+        "balance_details": [{"mode_of_payment": "Tunai", "opening_amount": 50_000}],
+    }))?;
+    document::insert(&mut ctx, &mut opening)?;
+    document::submit(&mut ctx, &mut opening)?;
+    assert_eq!(opening.status.as_deref(), Some("Open"));
+
+    let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000}]))?;
+    si.is_pos = true;
+    si.is_created_using_pos = true;
+    si.pos_profile = Some("Kasir".into());
+    si.account_for_change_amount = Some("Kas - C".into());
+    si.payments = serde_json::from_value(json!([{"mode_of_payment": "Tunai", "amount": 120_000}]))?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    let blocked = message(document::cancel(&mut ctx, &mut opening.clone()));
+    assert!(blocked.contains("unconsolidated Invoices"), "{blocked}");
+
+    let mut closing =
+        erp_accounts::pos_session::make_closing_entry_from_opening(&mut ctx, &opening.base.name)?;
+    assert_eq!(closing.grand_total.normalize(), dec("111000"));
+    assert_eq!(
+        closing.payment_reconciliation[0].expected_amount.normalize(),
+        dec("161000")
+    );
+    document::insert(&mut ctx, &mut closing)?;
+    document::submit(&mut ctx, &mut closing)?;
+    let opened: erp_accounts::PosOpeningEntry = document::get(&mut ctx, &opening.base.name)?;
+    assert_eq!(opened.status.as_deref(), Some("Closed"));
+    let mut sold: SalesInvoice = document::get(&mut ctx, &si.base.name)?;
+    assert_eq!(
+        sold.pos_closing_entry.as_deref(),
+        Some(closing.base.name.as_str())
+    );
+    let blocked = message(document::cancel(&mut ctx, &mut sold));
+    assert!(blocked.contains("POS Closing Entry"), "{blocked}");
+
+    let mut closed: erp_accounts::PosClosingEntry = document::get(&mut ctx, &closing.base.name)?;
+    document::cancel(&mut ctx, &mut closed)?;
+    let reopened: erp_accounts::PosOpeningEntry = document::get(&mut ctx, &opening.base.name)?;
+    assert_eq!(reopened.status.as_deref(), Some("Open"));
+    let released: SalesInvoice = document::get(&mut ctx, &si.base.name)?;
+    assert!(released.pos_closing_entry.unwrap_or_default().is_empty());
+    Ok(())
+}

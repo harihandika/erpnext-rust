@@ -27,6 +27,7 @@ pub mod payment_reconciliation;
 pub mod payment_request;
 pub mod period_closing;
 pub mod pos;
+pub mod pos_session;
 pub mod purchase_invoice;
 pub mod reports;
 pub mod sales_invoice;
@@ -62,6 +63,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<Billing>()
         .controller::<ProcessSubscription>()
         .controller::<PeriodClosingVoucher>()
+        .controller::<PosOpeningEntry>()
+        .controller::<PosClosingEntry>()
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
     reports::register(reg);
@@ -72,6 +75,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     payment_request::register(reg);
     loyalty::register(reg);
     subscription::register(reg);
+    pos_session::register(reg);
     journal_entry::register(reg);
     bank::register(reg);
     bank_reconciliation::register(reg);
