@@ -162,3 +162,71 @@ fn opening_adjustment_and_cancel() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(0));
     Ok(())
 }
+
+#[test]
+fn stock_ledger_report() -> Result<()> {
+    use frappe_core::report;
+
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.clock = clock;
+    fixtures(&mut ctx)?;
+    ctx.flags.ignore_links = true;
+    let mut opening = reco("Opening Stock", Some("Modal Awal - C"), 10, 100)?;
+    document::insert(&mut ctx, &mut opening)?;
+    document::submit(&mut ctx, &mut opening)?;
+    let mut adjust = reco("Stock Reconciliation", None, 4, 0)?;
+    document::insert(&mut ctx, &mut adjust)?;
+    document::submit(&mut ctx, &mut adjust)?;
+
+    let filters = row(json!({"company": "_C", "from_date": "2026-01-01", "to_date": "2026-12-31"}))?;
+    let out = report::run(&mut ctx, "Stock Ledger", &filters)?;
+    assert!(!out.add_total_row);
+    assert_eq!(out.result.len(), 2, "{:?}", out.result);
+    let (first, second) = (&out.result[0], &out.result[1]);
+    assert_eq!(first["voucher_no"], Value::from(opening.base.name.as_str()));
+    assert_eq!(
+        (number(first, "in_qty"), number(first, "out_qty")),
+        (dec(10), dec(0))
+    );
+    assert_eq!(number(first, "qty_after_transaction"), dec(10));
+    assert_eq!(
+        (number(second, "in_qty"), number(second, "out_qty")),
+        (dec(0), dec(-6))
+    );
+    assert_eq!(number(second, "stock_value"), dec(400));
+
+    // saldo awal: Opening Stock pada tanggal awal masuk baris 'Opening'
+    let filters = row(
+        json!({"from_date": "2026-12-22", "to_date": "2026-12-22", "item_code": ["A"],
+        "warehouse": "Gudang - C", "include_uom": "Box"}),
+    )?;
+    let out = report::run(&mut ctx, "Stock Ledger", &filters)?;
+    assert_eq!(out.result.len(), 2, "{:?}", out.result);
+    let opening_row = &out.result[0];
+    assert_eq!(opening_row["item_code"], "'Opening'");
+    assert_eq!(
+        (
+            number(opening_row, "qty_after_transaction"),
+            number(opening_row, "stock_value")
+        ),
+        (dec(10), dec(1000))
+    );
+    assert_eq!(number(opening_row, "valuation_rate"), dec(100));
+    assert_eq!(
+        out.result[1]["voucher_no"],
+        Value::from(adjust.base.name.as_str())
+    );
+    // tanpa UOM Conversion Detail untuk Box: kolom konversi kosong
+    assert_eq!(out.result[1]["out_qty_box"], Value::Null);
+    assert!(out.columns.iter().any(|c| c.fieldname == "out_qty_box"));
+
+    let filters = row(json!({"from_date": "2026-12-23", "to_date": "2026-12-22"}))?;
+    let error = report::run(&mut ctx, "Stock Ledger", &filters).expect_err("rentang terbalik");
+    assert_eq!(error.to_string(), "From Date must be before To Date");
+    let filters = row(json!({"warehouse": "Tidak Ada"}))?;
+    let error = report::run(&mut ctx, "Stock Ledger", &filters).expect_err("gudang tidak dikenal");
+    assert_eq!(error.to_string(), "Invalid warehouse filter");
+    Ok(())
+}

@@ -1,4 +1,4 @@
-//! Laporan stok (Script Report, STK-07): Stock Projected Qty.
+//! Laporan stok (Script Report, STK-07): Stock Projected Qty dan Stock Ledger.
 //!
 //! Tiap laporan mengisi [`Report`] dan didaftarkan lewat [`register`]; filter dibaca dari [`Row`] seperti
 //! `frappe._dict(filters)`.
@@ -6,14 +6,15 @@
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
-use frappe_core::report::{Column, Report};
+use frappe_core::report::Column;
 use frappe_core::{Ctx, Registry, Result, Row, permissions};
 
 pub mod projected_qty;
+pub mod stock_ledger;
 
 /// Mendaftarkan semua laporan stok.
 pub fn register(reg: &mut Registry) -> &mut Registry {
-    reg.report(projected_qty::REPORT)
+    reg.report(projected_qty::REPORT).report(stock_ledger::REPORT)
 }
 
 /// Nilai teks sebuah kolom (`None`/`null` jadi kosong).
