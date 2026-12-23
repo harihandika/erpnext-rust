@@ -31,6 +31,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(CHILD_DOCTYPE_JSON)?
         .load_json(DOCTYPE_JSON)?
         .controller::<Account>()
+        .controller::<AccountClosingBalance>()
         .controller::<AccountsSettings>()
         .controller::<AccountCategory>()
         .controller::<AccountingPeriod>()
@@ -67,6 +68,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<ProcessPaymentReconciliationLog>()
         .controller::<TaxWithholdingCategory>()
         .controller::<TaxWithholdingGroup>();
+    controllers::register_methods(reg);
     Ok(reg)
 }
 

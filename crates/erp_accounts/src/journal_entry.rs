@@ -9,12 +9,14 @@
 
 use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
+use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
 use frappe_core::document::Controller;
 use frappe_core::float::rounded;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
+use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use frappe_core::meta::serde_json::Value;
@@ -22,6 +24,8 @@ use frappe_core::num::cint;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
+use crate::bank::remove_from_bank_transaction;
+use crate::common::exchange_rate;
 use crate::{JournalEntry, JournalEntryAccount};
 
 fn set(value: &Option<String>) -> Option<&str> {
@@ -461,33 +465,6 @@ impl JournalEntry {
     }
 }
 
-/// Kurs terbaru dari Currency Exchange pada atau sebelum `date`.
-fn exchange_rate(
-    ctx: &mut Ctx<'_>,
-    from: &str,
-    to: &str,
-    date: Option<frappe_core::meta::chrono::NaiveDate>,
-) -> Result<Option<Decimal>> {
-    if !ctx.registry.has("Currency Exchange") {
-        return Ok(None);
-    }
-    let date = date
-        .unwrap_or_else(|| ctx.now().date())
-        .format("%Y-%m-%d")
-        .to_string();
-    let filters = [
-        ("from_currency", Value::from(from)),
-        ("to_currency", Value::from(to)),
-    ];
-    Ok(ctx
-        .store
-        .find("Currency Exchange", &filters)?
-        .into_iter()
-        .filter(|r| text(r, "date") <= date.as_str())
-        .max_by(|a, b| text(a, "date").cmp(text(b, "date")))
-        .and_then(|r| r.get("exchange_rate").map(frappe_core::num::flt)))
-}
-
 impl Controller for JournalEntry {
     fn ignore_linked_doctypes(&self) -> &[&str] {
         &[
@@ -499,6 +476,7 @@ impl Controller for JournalEntry {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         if s(&self.voucher_type) == "Opening Entry" {
             self.is_opening = Some("Yes".into());
         }
@@ -518,11 +496,12 @@ impl Controller for JournalEntry {
         self.validate_party(ctx)?;
         self.validate_advance()?;
         // Referensi invoice/order mengubah outstanding lewat Payment Ledger tanpa validasinya: belum diport.
-        if let Some(row) = self
-            .accounts
-            .iter()
-            .find(|d| !matches!(s(&d.reference_type), "" | "Journal Entry"))
-        {
+        if let Some(row) = self.accounts.iter().find(|d| {
+            !matches!(
+                s(&d.reference_type),
+                "" | "Journal Entry" | "Exchange Rate Revaluation"
+            )
+        }) {
             return throw(format!(
                 "Reference Type {} is not supported yet for Journal Entry",
                 s(&row.reference_type)
@@ -592,6 +571,7 @@ impl Controller for JournalEntry {
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        remove_from_bank_transaction(ctx, "Journal Entry", &self.base.name)?;
         let options = Self::posting_options(ctx)?;
         reverse_gl_entries(ctx, "Journal Entry", &self.base.name, options)
     }

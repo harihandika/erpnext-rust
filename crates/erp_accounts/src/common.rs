@@ -9,7 +9,7 @@ use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use frappe_core::meta::serde_json::{Number, Value};
 use frappe_core::num::{Rounding, cint};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result};
+use frappe_core::{Ctx, Error, Perm, Result, permissions};
 
 /// Field item yang dibaca dan ditulis mesin perhitungan.
 macro_rules! item_fields {
@@ -184,5 +184,73 @@ impl Voucher<'_> {
             credit_in_transaction_currency: credit_transaction,
             ..GlEntry::default()
         })
+    }
+}
+
+/// Kurs terbaru dari Currency Exchange pada atau sebelum `date`.
+pub(crate) fn exchange_rate(
+    ctx: &mut Ctx<'_>,
+    from: &str,
+    to: &str,
+    date: Option<NaiveDate>,
+) -> Result<Option<Decimal>> {
+    if !ctx.registry.has("Currency Exchange") {
+        return Ok(None);
+    }
+    let date = date
+        .unwrap_or_else(|| ctx.now().date())
+        .format("%Y-%m-%d")
+        .to_string();
+    let filters = [
+        ("from_currency", Value::from(from)),
+        ("to_currency", Value::from(to)),
+    ];
+    Ok(ctx
+        .store
+        .find("Currency Exchange", &filters)?
+        .into_iter()
+        .filter(|r| text(r, "date") <= date.as_str())
+        .max_by(|a, b| text(a, "date").cmp(text(b, "date")))
+        .and_then(|r| r.get("exchange_rate").map(frappe_core::num::flt)))
+}
+
+/// `frappe.has_permission(doctype, ptype, doc=name, throw=True)`; tanpa `name` di tingkat DocType. Dipakai
+/// endpoint yang membaca atau menulis lewat store langsung.
+pub(crate) fn require(ctx: &mut Ctx<'_>, doctype: &str, ptype: Perm, name: &str) -> Result<()> {
+    if ctx.flags.ignore_permissions {
+        return Ok(());
+    }
+    if name.is_empty() {
+        return permissions::check(ctx, doctype, ptype, None);
+    }
+    let row = row_of(ctx, doctype, name)?;
+    permissions::check(ctx, doctype, ptype, Some(&row))
+}
+
+/// Seperti [`require`] tetapi mengembalikan `false` bila tidak boleh (penyaringan daftar).
+pub(crate) fn permitted(ctx: &mut Ctx<'_>, doctype: &str, ptype: Perm, name: &str) -> Result<bool> {
+    match require(ctx, doctype, ptype, name) {
+        Ok(()) => Ok(true),
+        Err(Error::PermissionDenied(_)) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Argumen dokumen atau dict: objek JSON atau teks JSON.
+pub(crate) fn object_arg(args: &Row, key: &str) -> Result<Row> {
+    Ok(match args.get(key) {
+        Some(Value::Object(map)) => map.clone().into_iter().collect(),
+        Some(Value::String(s)) if !s.is_empty() => frappe_core::meta::serde_json::from_str(s)?,
+        _ => Row::new(),
+    })
+}
+
+/// Dokumen yang dikirim ke metode dokumen (`docs` seperti `run_doc_method`, atau `doc`).
+pub(crate) fn doc_arg(args: &Row) -> Result<Row> {
+    let docs = object_arg(args, "docs")?;
+    if docs.is_empty() {
+        object_arg(args, "doc")
+    } else {
+        Ok(docs)
     }
 }
