@@ -11,6 +11,7 @@ pub mod doctypes {
 
 pub use doctypes::*;
 
+pub mod api;
 pub mod reports;
 pub mod schedule;
 mod util;
@@ -23,6 +24,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<MaintenanceSchedule>()
         .controller::<MaintenanceVisit>();
+    api::register(reg);
     reports::register(reg);
     Ok(reg)
 }

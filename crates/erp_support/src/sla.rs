@@ -55,7 +55,7 @@ fn whole(value: Decimal) -> i64 {
     value.trunc().to_i64().unwrap_or(0)
 }
 
-fn tracking(ctx: &mut Ctx<'_>) -> Result<bool> {
+pub(crate) fn tracking(ctx: &mut Ctx<'_>) -> Result<bool> {
     let value = single::get_value(ctx, "Support Settings", "track_service_level_agreement")?;
     Ok(frappe_core::num::cint(&value, 0) != 0)
 }
@@ -364,7 +364,7 @@ fn is_valid_today(sla: &ServiceLevelAgreement, today: NaiveDate) -> bool {
 }
 
 /// Pelanggan, grup pelanggan, dan wilayah beserta leluhurnya (`get_sla_entities`).
-fn sla_entities(ctx: &mut Ctx<'_>, customer: &str) -> Result<Vec<String>> {
+pub(crate) fn sla_entities(ctx: &mut Ctx<'_>, customer: &str) -> Result<Vec<String>> {
     let Some(row) = get_row(ctx, "Customer", customer)? else {
         return Ok(if customer.is_empty() {
             Vec::new()

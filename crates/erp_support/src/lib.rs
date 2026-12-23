@@ -13,6 +13,8 @@ pub mod issue;
 
 mod plain;
 
+pub mod api;
+
 pub mod reports;
 
 mod settings;
@@ -54,6 +56,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
             issue::AUTO_CLOSE_JOB,
             issue::auto_close_tickets,
         );
+    api::register(reg);
     Ok(reports::register(reg))
 }
 

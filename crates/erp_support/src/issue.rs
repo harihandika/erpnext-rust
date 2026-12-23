@@ -4,8 +4,8 @@
 //! `Contact.on_trash` (SUP-08-008).
 //!
 //! Belum: Communication dari portal pelanggan, pemulihan field staf untuk pengguna website, `split_issue`,
-//! `make_issue_from_communication`, daftar portal, event Communication (SUP-08-006/007), dan `make_task`
-//! (SUP-06-001: Task ada di erp_projects, lapisan di atas Support).
+//! `make_issue_from_communication`, daftar portal, dan event Communication (SUP-08-006/007). `make_task`
+//! (SUP-06-001) ada di [`crate::api`].
 
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
