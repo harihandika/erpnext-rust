@@ -114,7 +114,9 @@ fn d(v: i64) -> Decimal {
 }
 
 /// (account, debit, credit, cost_center) GL Entry voucher, urut account lalu cost center.
-fn gl(ctx: &mut Ctx<'_>, voucher: &str, cancelled: bool) -> Result<Vec<(String, Decimal, Decimal, String)>> {
+type GlRow = (String, Decimal, Decimal, String);
+
+fn gl(ctx: &mut Ctx<'_>, voucher: &str, cancelled: bool) -> Result<Vec<GlRow>> {
     let mut rows: Vec<_> = ctx
         .store
         .find("GL Entry", &[("voucher_no", Value::from(voucher))])?
@@ -133,8 +135,11 @@ fn gl(ctx: &mut Ctx<'_>, voucher: &str, cancelled: bool) -> Result<Vec<(String, 
     Ok(rows)
 }
 
-/// (account, is_pcv_entry, debit, credit, cost_center) Account Closing Balance satu PCV.
-fn closing(ctx: &mut Ctx<'_>, voucher: &str) -> Result<Vec<(String, i64, Decimal, Decimal, String)>> {
+/// (account, is_pcv_entry, debit, credit, cost_center).
+type ClosingRow = (String, i64, Decimal, Decimal, String);
+
+/// Account Closing Balance satu PCV.
+fn closing(ctx: &mut Ctx<'_>, voucher: &str) -> Result<Vec<ClosingRow>> {
     let mut rows: Vec<_> = ctx
         .store
         .find(
