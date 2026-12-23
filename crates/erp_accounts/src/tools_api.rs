@@ -6,7 +6,8 @@
 
 use erp_accounts_core::{Account, LedgerMerge};
 use erp_transactions::{party, set_missing};
-use frappe_core::document::{self, Controller};
+use frappe_core::document;
+use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::{self, Map, Value, json};
 use frappe_core::method::Method;
@@ -103,12 +104,14 @@ fn start_merge(ctx: &mut Ctx<'_>, name: &str) -> Result<Value> {
     require(ctx, LedgerMerge::DOCTYPE, Perm::Write, name)?;
     let merge = row_of(ctx, LedgerMerge::DOCTYPE, name)?;
     let target = text(&merge, "account").to_string();
-    let doc: LedgerMerge = document::get(ctx, name)?;
-    let total = doc.merge_accounts.len();
+    let mut rows = ctx
+        .store
+        .find("Ledger Merge Accounts", &[("parent", Value::from(name))])?;
+    rows.sort_by_key(|r| num(r, "idx") as i64);
+    let total = rows.len();
     let mut successful = 0;
-    for row in &doc.merge_accounts {
-        let row_name = row.base.name.clone();
-        let stored = row_of(ctx, "Ledger Merge Accounts", &row_name)?;
+    for stored in rows {
+        let row_name = text(&stored, "name").to_string();
         if flag(&stored, "merged") {
             successful += 1;
             continue;
