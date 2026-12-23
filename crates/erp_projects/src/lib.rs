@@ -12,6 +12,7 @@ pub mod doctypes {
 mod plain;
 
 pub mod project;
+pub mod reports;
 
 pub mod task;
 
@@ -46,7 +47,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
             task::OVERDUE_JOB,
             task::set_tasks_as_overdue,
         );
-    Ok(reg)
+    Ok(reports::register(reg))
 }
 
 // Dipakai controller yang menyusul.
