@@ -19,7 +19,6 @@ pub mod exchange_rate_revaluation;
 pub mod journal_entry;
 pub mod payment_entry;
 pub mod payment_reconciliation;
-mod payment_schedule;
 pub mod period_closing;
 pub mod purchase_invoice;
 pub mod reports;
@@ -54,6 +53,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     dunning::register(reg);
     exchange_rate_revaluation::register(reg);
     payment_reconciliation::register(reg);
+    // job `update_invoice_status` dan endpoint controller transaksi (`get_item_details` dan lain-lain)
+    erp_transactions::register(reg);
     Ok(reg)
 }
 

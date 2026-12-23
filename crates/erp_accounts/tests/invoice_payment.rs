@@ -15,7 +15,8 @@ fn registry() -> Result<Registry> {
     erp_accounts::register(&mut reg)?;
     // child table invoice yang berada di crate lain
     reg.load_json(erp_party::DOCTYPE_JSON)?
-        .load_json(erp_stock::DOCTYPE_JSON)?;
+        .load_json(erp_stock::DOCTYPE_JSON)?
+        .load_json(erp_stock_core::DOCTYPE_JSON)?;
     Ok(reg)
 }
 
@@ -60,6 +61,23 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     ctx.store.insert(
         "Cost Center",
         row(json!({"name": "Utama - C", "company": "_C", "is_group": 0, "docstatus": 0}))?,
+    )?;
+    for (name, side) in [("Standard Selling", "selling"), ("Standard Buying", "buying")] {
+        ctx.store.insert(
+            "Price List",
+            row(
+                json!({"name": name, "price_list_name": name, "enabled": 1, side: 1, "currency": "IDR",
+                "docstatus": 0}),
+            )?,
+        )?;
+    }
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    ctx.store.insert(
+        "Supplier",
+        row(json!({"name": "PT Sumber", "supplier_name": "PT Sumber", "docstatus": 0}))?,
     )?;
     Ok(())
 }
@@ -317,5 +335,89 @@ fn purchase_invoice_then_payment() -> Result<()> {
     for account in ["Hutang - C", "Beban - C", "PPN Masukan - C", "PPh - C", "Kas - C"] {
         assert_eq!(balance(&mut ctx, account)?, Decimal::ZERO, "{account}");
     }
+    Ok(())
+}
+
+/// Harga dari Item Price, diskon dari Pricing Rule, dan jadwal pembayaran dari termin Customer lewat
+/// `set_missing_values` dan `AccountsController.validate`.
+#[test]
+fn invoice_uses_shared_transaction_controller() -> Result<()> {
+    setup!(ctx);
+    for (doctype, value) in [
+        (
+            "Item",
+            json!({"name": "SVC", "item_code": "SVC", "item_name": "Jasa Servis", "is_stock_item": 0,
+                "is_sales_item": 1, "stock_uom": "Nos"}),
+        ),
+        (
+            "Item Price",
+            json!({"name": "IP-SVC", "item_code": "SVC", "price_list": "Standard Selling",
+                "price_list_rate": 50_000, "selling": 1, "currency": "IDR"}),
+        ),
+        (
+            "Pricing Rule",
+            json!({"name": "PR-10", "title": "PR-10", "apply_on": "Item Code", "selling": 1, "buying": 0,
+                "disable": 0, "price_or_product_discount": "Price", "rate_or_discount": "Discount Percentage",
+                "discount_percentage": 10, "currency": "IDR", "company": "_C"}),
+        ),
+        (
+            "Pricing Rule Item Code",
+            json!({"name": "PR-10-1", "parent": "PR-10", "parenttype": "Pricing Rule", "parentfield": "items",
+                "idx": 1, "item_code": "SVC"}),
+        ),
+        (
+            "Payment Terms Template",
+            json!({"name": "30-70", "template_name": "30-70"}),
+        ),
+        (
+            "Payment Terms Template Detail",
+            json!({"name": "T1", "parent": "30-70", "parenttype": "Payment Terms Template",
+                "parentfield": "terms", "idx": 1, "invoice_portion": 30,
+                "due_date_based_on": "Day(s) after invoice date", "credit_days": 0}),
+        ),
+        (
+            "Payment Terms Template Detail",
+            json!({"name": "T2", "parent": "30-70", "parenttype": "Payment Terms Template",
+                "parentfield": "terms", "idx": 2, "invoice_portion": 70,
+                "due_date_based_on": "Day(s) after invoice date", "credit_days": 30}),
+        ),
+        (
+            "Customer",
+            json!({"name": "Tempo", "customer_name": "PT Tempo", "payment_terms": "30-70"}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+    let mut si: SalesInvoice = serde_json::from_value(json!({"company": "_C", "customer": "Tempo",
+        "naming_series": "ACC-SINV-.YYYY.-", "selling_price_list": "Standard Selling",
+        "items": [{"item_code": "SVC", "qty": 10}]}))?;
+    document::insert(&mut ctx, &mut si)?;
+    assert_eq!(si.customer_name.as_deref(), Some("PT Tempo"));
+    assert_eq!(si.debit_to.as_deref(), Some("Piutang - C"));
+    let item = &si.items[0];
+    assert_eq!(
+        (
+            item.price_list_rate.normalize(),
+            item.discount_percentage.normalize(),
+            item.rate.normalize(),
+        ),
+        (Decimal::from(50_000), Decimal::from(10), Decimal::from(45_000))
+    );
+    assert_eq!(si.grand_total.normalize(), Decimal::from(450_000));
+    let schedule: Vec<(Option<NaiveDate>, Decimal)> = si
+        .payment_schedule
+        .iter()
+        .map(|r| (r.due_date, r.payment_amount.normalize()))
+        .collect();
+    assert_eq!(
+        schedule,
+        vec![
+            (NaiveDate::from_ymd_opt(2026, 12, 22), Decimal::from(135_000)),
+            (NaiveDate::from_ymd_opt(2027, 1, 21), Decimal::from(315_000)),
+        ]
+    );
+    assert_eq!(si.due_date, NaiveDate::from_ymd_opt(2027, 1, 21));
     Ok(())
 }

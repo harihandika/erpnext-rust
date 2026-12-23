@@ -20,7 +20,8 @@ fn registry() -> Result<Registry> {
     erp_accounts_core::register(&mut reg)?;
     erp_accounts::register(&mut reg)?;
     reg.load_json(erp_party::DOCTYPE_JSON)?
-        .load_json(erp_stock::DOCTYPE_JSON)?;
+        .load_json(erp_stock::DOCTYPE_JSON)?
+        .load_json(erp_stock_core::DOCTYPE_JSON)?;
     Ok(reg)
 }
 
@@ -76,6 +77,15 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
             "cost_center": "Utama - C", "docstatus": 0}),
         )?,
     )?;
+    for (name, side) in [("Standard Selling", "selling"), ("Standard Buying", "buying")] {
+        ctx.store.insert(
+            "Price List",
+            row(
+                json!({"name": name, "price_list_name": name, "enabled": 1, side: 1, "currency": "IDR",
+                "docstatus": 0}),
+            )?,
+        )?;
+    }
     Ok(())
 }
 
@@ -276,6 +286,16 @@ fn clearance_and_statement() -> Result<()> {
 }
 
 fn invoice(ctx: &mut Ctx<'_>, posting: &str, due: &str, template: Option<&str>) -> Result<SalesInvoice> {
+    if ctx
+        .store
+        .find("Customer", &[("name", Value::from("Budi"))])?
+        .is_empty()
+    {
+        ctx.store.insert(
+            "Customer",
+            row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+        )?;
+    }
     let mut si: SalesInvoice = serde_json::from_value(
         json!({"company": "_C", "customer": "Budi", "naming_series": "ACC-SINV-.YYYY.-",
         "set_posting_time": 1, "posting_date": posting, "due_date": due, "payment_terms_template": template,
@@ -307,6 +327,10 @@ fn dunning_status(ctx: &mut Ctx<'_>, name: &str) -> Result<String> {
 #[test]
 fn payment_schedule_from_template() -> Result<()> {
     setup!(ctx);
+    ctx.store.insert(
+        "Payment Terms Template",
+        row(json!({"name": "30-70", "template_name": "30-70", "docstatus": 0}))?,
+    )?;
     for (idx, portion, days) in [(1, 30, 0), (2, 70, 30)] {
         ctx.store.insert(
             "Payment Terms Template Detail",

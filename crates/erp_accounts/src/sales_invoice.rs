@@ -5,16 +5,20 @@
 //! Submit memposting piutang (debit), pendapatan dan pajak (kredit), dan selisih pembulatan; Payment Ledger
 //! menghitung `outstanding_amount`.
 //!
+//! Default pihak, nilai baris, Pricing Rule, dan jadwal pembayaran (termasuk dari Order) lewat
+//! `erp_transactions::set_missing` dan `accounts_controller`.
+//!
 //! Belum (ditolak atau tidak dikerjakan): `update_stock`, POS, retur, debit note, uang muka, loyalty, write off,
-//! deferred revenue, aset tetap, transfer internal, discount accounting, Pricing Rule, price list otomatis,
-//! payment schedule, Sales Order/Delivery Note, batas kredit, pemotongan pajak.
+//! deferred revenue, aset tetap, transfer internal, discount accounting, batas kredit, pemotongan pajak.
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
+use erp_transactions::accounts_controller;
 use erp_transactions::order_links::{
     SI_DN, SI_SO, apply, refresh, require_fulfilment_link, to_rows, validate,
 };
+use erp_transactions::set_missing::set_missing_values;
 use erp_transactions::taxes_and_totals::{Document, Settings, calculate};
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
@@ -26,8 +30,10 @@ use frappe_core::{Ctx, Result, single, store};
 
 use crate::SalesInvoice;
 use crate::bank::remove_from_bank_transaction;
-use crate::common::{Money, Side, Voucher, decimal, flag, float, json, row_of, s, set, text, throw};
-use crate::payment_schedule;
+use crate::common::{
+    Money, Side, Voucher, clear_unset_prices, decimal, flag, float, json, row_of, s, set, text, through_json,
+    throw,
+};
 
 const TAX_FIELDS: &[&str] = &[
     "tax_amount",
@@ -49,28 +55,13 @@ fn value_float(v: &Value, key: &str) -> f64 {
 }
 
 impl SalesInvoice {
-    /// Termin pembayaran mengikuti total invoice; due date mengikuti termin terakhir.
-    fn apply_payment_schedule(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        if s(&self.is_opening) == "Yes" {
-            self.payment_terms_template = None;
-            self.payment_schedule.clear();
-            return Ok(());
+    /// `validate_auto_set_posting_time`.
+    fn set_posting_date(&mut self, ctx: &Ctx<'_>) {
+        if !self.set_posting_time || self.posting_date.is_none() {
+            let now = ctx.now();
+            self.posting_date = Some(now.date());
+            self.posting_time = Some(now.time());
         }
-        let Some(posting_date) = self.posting_date else {
-            return Ok(());
-        };
-        let pick = |rounded: f64, total: f64| if rounded != 0.0 { rounded } else { total };
-        let totals = payment_schedule::Totals {
-            grand_total: pick(float(self.rounded_total), float(self.grand_total)),
-            base_grand_total: pick(float(self.base_rounded_total), float(self.base_grand_total)),
-            conversion_rate: float(self.conversion_rate),
-            posting_date,
-            due_date: self.due_date.unwrap_or(posting_date),
-        };
-        let template = self.payment_terms_template.clone();
-        let due = payment_schedule::apply(ctx, &mut self.payment_schedule, template.as_deref(), &totals)?;
-        self.due_date = Some(due);
-        Ok(())
     }
 
     fn reject_unsupported(&self) -> Result<()> {
@@ -133,12 +124,6 @@ impl SalesInvoice {
         }
         if self.plc_conversion_rate.is_zero() {
             self.plc_conversion_rate = 1.into();
-        }
-        // `validate_auto_set_posting_time`
-        if !self.set_posting_time || self.posting_date.is_none() {
-            let now = ctx.now();
-            self.posting_date = Some(now.date());
-            self.posting_time = Some(now.time());
         }
         if self.due_date.is_none() {
             self.due_date = self.posting_date;
@@ -559,9 +544,18 @@ impl Controller for SalesInvoice {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         self.reject_unsupported()?;
+        // `AccountsController.validate`: `set_missing_values`, hitung, lalu validasi bersama (price list, tahun
+        // buku, pajak, jadwal pembayaran termasuk dari Order, pihak, letter head, Pricing Rule transaksi)
+        self.set_posting_date(ctx);
+        through_json(self, |doc| {
+            clear_unset_prices(doc);
+            set_missing_values(ctx, Self::DOCTYPE, doc, true)
+        })?;
         let company_currency = self.set_defaults(ctx)?;
         self.calculate(ctx, &company_currency)?;
-        self.apply_payment_schedule(ctx)?;
+        through_json(self, |doc| {
+            accounts_controller::validate(ctx, Self::DOCTYPE, doc, &company_currency)
+        })?;
         let lines = to_rows(&self.items)?;
         let header = (s(&self.company), s(&self.currency), s(&self.customer));
         validate(ctx, header, &lines, &[SI_SO, SI_DN])?;

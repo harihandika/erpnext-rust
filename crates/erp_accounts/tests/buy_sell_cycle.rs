@@ -90,6 +90,23 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
             "stock_uom": "Nos", "valuation_method": "Moving Average", "docstatus": 0}),
         )?,
     )?;
+    for (name, side) in [("Standard Selling", "selling"), ("Standard Buying", "buying")] {
+        ctx.store.insert(
+            "Price List",
+            row(
+                json!({"name": name, "price_list_name": name, "enabled": 1, side: 1, "currency": "IDR",
+                "docstatus": 0}),
+            )?,
+        )?;
+    }
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    ctx.store.insert(
+        "Supplier",
+        row(json!({"name": "PT Sumber", "supplier_name": "PT Sumber", "docstatus": 0}))?,
+    )?;
     Ok(())
 }
 
