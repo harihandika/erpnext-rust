@@ -24,13 +24,18 @@ use crate::value::{date, flag, float, int, put, record, rows, set, setting_flag,
 /// Method Python yang digantikan [`update_invoice_status`] (kunci `Scheduled Job Type`).
 pub const UPDATE_INVOICE_STATUS_JOB: &str = "erpnext.controllers.accounts_controller.update_invoice_status";
 
-/// Mendaftarkan job terjadwal mesin transaksi (`scheduler_events` di `hooks.py`).
+/// Mendaftarkan job terjadwal mesin transaksi (`scheduler_events` di `hooks.py`). Panggil setelah DocType invoice
+/// didaftarkan: job Rust menggantikan job Python (tidak diteruskan lagi ke bench), jadi baru didaftarkan bila
+/// Sales Invoice dan Purchase Invoice keduanya dilayani Rust.
 pub fn register(reg: &mut Registry) -> &mut Registry {
-    reg.scheduler_event(
-        Frequency::DailyMaintenance,
-        UPDATE_INVOICE_STATUS_JOB,
-        update_invoice_status,
-    )
+    if reg.has("Sales Invoice") && reg.has("Purchase Invoice") {
+        reg.scheduler_event(
+            Frequency::DailyMaintenance,
+            UPDATE_INVOICE_STATUS_JOB,
+            update_invoice_status,
+        );
+    }
+    reg
 }
 
 /// `company_currency`: mata uang bawaan Company.

@@ -17,6 +17,17 @@ use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, single, store, test_store};
 
 const DOCTYPES: &[&str] = &[
+    r#"{"name": "Purchase Invoice", "module": "Test", "autoname": "Prompt", "is_submittable": 1, "fields": [
+        {"fieldname": "company", "fieldtype": "Link", "options": "Company"},
+        {"fieldname": "supplier", "fieldtype": "Data"}, {"fieldname": "posting_date", "fieldtype": "Date"},
+        {"fieldname": "due_date", "fieldtype": "Date"}, {"fieldname": "status", "fieldtype": "Data"},
+        {"fieldname": "currency", "fieldtype": "Data"}, {"fieldname": "party_account_currency", "fieldtype": "Data"},
+        {"fieldname": "disable_rounded_total", "fieldtype": "Check"},
+        {"fieldname": "grand_total", "fieldtype": "Currency"}, {"fieldname": "rounded_total", "fieldtype": "Currency"},
+        {"fieldname": "base_grand_total", "fieldtype": "Currency"},
+        {"fieldname": "base_rounded_total", "fieldtype": "Currency"},
+        {"fieldname": "outstanding_amount", "fieldtype": "Currency"},
+        {"fieldname": "credit_to", "fieldtype": "Data"}]}"#,
     r#"{"name": "Sales Invoice", "module": "Test", "autoname": "Prompt", "is_submittable": 1, "fields": [
         {"fieldname": "company", "fieldtype": "Link", "options": "Company"},
         {"fieldname": "customer", "fieldtype": "Data"}, {"fieldname": "posting_date", "fieldtype": "Date"},
@@ -514,6 +525,11 @@ fn update_invoice_status_marks_overdue() -> Result<()> {
     assert_eq!(status(&mut ctx, "SI-C")?, "Overdue and Discounted");
     assert_eq!(status(&mut ctx, "SI-F")?, "Unpaid");
     assert!(reg_has_job(&registry()?), "job update_invoice_status terdaftar");
+    // tanpa DocType invoice job tidak diambil alih dari Python
+    let mut bare = Registry::default();
+    bare.load_json(CORE_DOCTYPE_JSON)?;
+    erp_transactions::register(&mut bare);
+    assert!(!reg_has_job(&bare));
     Ok(())
 }
 
