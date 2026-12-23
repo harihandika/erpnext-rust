@@ -296,18 +296,24 @@ fn trial_balance_and_balance_sheet_after_closing() -> Result<()> {
     let out = report::run(&mut ctx, "Trial Balance", &f)?;
     assert_eq!(values(&out, "Kas - C", &TB), vec![300, 0, 1000, 400, 1300, 400]);
     assert!(find(&out, "Surplus - C").is_none());
+    // saldo Laba Rugi di Account Closing Balance ikut dibawa (hanya GL yang dibatasi awal tahun)
+    assert_eq!(values(&out, "Penjualan - C", &TB), vec![0, 300, 0, 1000, 0, 1300]);
     let f = filters(json!({"company": "_C", "fiscal_year": "2026",
         "with_period_closing_entry_for_opening": 1}))?;
     let out = report::run(&mut ctx, "Trial Balance", &f)?;
     assert_eq!(values(&out, "Surplus - C", &TB), vec![0, 300, 0, 0, 0, 300]);
     assert_eq!(
+        values(&out, "Penjualan - C", &TB),
+        vec![300, 300, 0, 1000, 300, 1300]
+    );
+    assert_eq!(
         values(&out, "'Total'", &TB),
-        vec![300, 300, 1400, 1400, 1700, 1700]
+        vec![600, 600, 1400, 1400, 2000, 2000]
     );
 
     let f = filters(
         json!({"company": "_C", "from_fiscal_year": "2026", "to_fiscal_year": "2026",
-        "periodicity": "Yearly"}),
+        "periodicity": "Yearly", "accumulated_values": 1}),
     )?;
     let out = report::run(&mut ctx, "Balance Sheet", &f)?;
     assert_eq!(
@@ -358,13 +364,14 @@ fn balance_sheet_and_profit_and_loss() -> Result<()> {
         ]
     );
     let key = ["dec_2026"];
+    // tanpa accumulated_values hanya mutasi periode; saldo sebelum periode di opening_balance
     assert_eq!(
         values(&out, "Aset - C", &["dec_2026", "opening_balance"]),
-        vec![900, 300]
+        vec![600, 300]
     );
     assert_eq!(
         values(&out, "'Provisional Profit / Loss (Credit)'", &key),
-        vec![900]
+        vec![600]
     );
     assert_eq!(
         out.message.as_deref(),
@@ -377,6 +384,31 @@ fn balance_sheet_and_profit_and_loss() -> Result<()> {
             .collect::<Vec<_>>(),
         vec!["account", "acc_name", "acc_number", "currency", "dec_2026"]
     );
+    let mut accumulated = f.clone();
+    accumulated.insert("accumulated_values".into(), json!(1));
+    let out = report::run(&mut ctx, "Balance Sheet", &accumulated)?;
+    assert_eq!(
+        accounts(&out),
+        vec![
+            "Aset - C",
+            "Kas - C",
+            "'Total Asset (Debit)'",
+            "",
+            "'Unclosed Fiscal Years Profit / Loss (Credit)'",
+            "'Provisional Profit / Loss (Credit)'",
+            "'Total (Credit)'",
+        ]
+    );
+    assert_eq!(values(&out, "Kas - C", &key), vec![900]);
+    assert_eq!(
+        values(&out, "'Unclosed Fiscal Years Profit / Loss (Credit)'", &key),
+        vec![300]
+    );
+    assert_eq!(
+        values(&out, "'Provisional Profit / Loss (Credit)'", &key),
+        vec![600]
+    );
+    assert_eq!(values(&out, "'Total (Credit)'", &key), vec![900]);
 
     let out = report::run(&mut ctx, "Profit and Loss Statement", &f)?;
     assert_eq!(

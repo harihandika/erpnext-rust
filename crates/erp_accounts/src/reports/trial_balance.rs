@@ -246,12 +246,11 @@ fn opening_balances(
     let mut out = Balances::new();
     for report_type in ["Balance Sheet", "Profit and Loss"] {
         let of_type = |r: &Row| report_types.get(get(r, "account")).map(String::as_str) == Some(report_type);
+        // Hanya baris GL: saldo Laba Rugi di Account Closing Balance tetap dibawa (seperti Python).
         let pl_limit = |r: &Row| {
             on(filters, "show_unclosed_fy_pl_balances")
                 || report_type != "Profit and Loss"
-                || date(r, "posting_date")
-                    .or_else(|| date(r, "closing_date"))
-                    .is_some_and(|d| d >= year_start)
+                || date(r, "posting_date").is_some_and(|d| d >= year_start)
         };
         let mut rows: Vec<&Row> = Vec::new();
         if let Some(pcv) = &last_pcv {
