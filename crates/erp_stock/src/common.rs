@@ -66,6 +66,14 @@ impl Precision {
         }
     }
 
+    pub(crate) fn currency_precision(self) -> u32 {
+        self.currency
+    }
+
+    pub(crate) fn float_precision(self) -> u32 {
+        self.float
+    }
+
     pub(crate) fn money(self, value: f64) -> f64 {
         rounded(value, self.currency, self.rounding)
     }

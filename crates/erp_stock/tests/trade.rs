@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use erp_stock::{DeliveryNote, PurchaseReceipt};
+use erp_stock::{DeliveryNote, LandedCostVoucher, PurchaseReceipt};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -228,6 +228,48 @@ fn receipt_requires_accepted_quality_inspection() -> Result<()> {
     assert_eq!(
         balances(&mut ctx)?,
         [("Persediaan", 10_000), ("Belum Ditagih", -10_000)]
+    );
+    Ok(())
+}
+
+#[test]
+fn landed_cost_revalues_receipt_and_later_delivery() -> Result<()> {
+    setup!(ctx);
+    let mut pr = receipt("A", json!([]))?;
+    document::insert(&mut ctx, &mut pr)?;
+    document::submit(&mut ctx, &mut pr)?;
+    let mut dn: DeliveryNote = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
+        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C", "selling_price_list": "Standard Selling",
+        "items": [{"item_code": "A", "qty": 4, "rate": 1500}]}))?;
+    document::insert(&mut ctx, &mut dn)?;
+    document::submit(&mut ctx, &mut dn)?;
+
+    let mut voucher: LandedCostVoucher = serde_json::from_value(json!({"company": "_C",
+        "naming_series": "MAT-LCV-.YYYY.-", "posting_date": "2026-12-22", "distribute_charges_based_on": "Amount",
+        "purchase_receipts": [{"receipt_document_type": "Purchase Receipt", "receipt_document": pr.base.name}],
+        "taxes": [{"expense_account": "Ongkos - C", "description": "Ongkos kirim", "amount": 500}]}))?;
+    document::insert(&mut ctx, &mut voucher)?;
+    assert_eq!(
+        voucher.items[0].applicable_charges.normalize(),
+        Decimal::from(500)
+    );
+    document::submit(&mut ctx, &mut voucher)?;
+    let pr: PurchaseReceipt = document::get(&mut ctx, &pr.base.name)?;
+    assert_eq!(pr.items[0].valuation_rate.normalize(), Decimal::from(1050));
+    assert_eq!(
+        balances(&mut ctx)?,
+        [
+            ("Persediaan", 6300),
+            ("Belum Ditagih", -10_000),
+            ("Ongkos", -500),
+            ("HPP", 4200)
+        ]
+    );
+
+    document::cancel(&mut ctx, &mut voucher)?;
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 6000), ("Belum Ditagih", -10_000), ("HPP", 4000)]
     );
     Ok(())
 }

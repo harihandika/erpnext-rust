@@ -2,7 +2,9 @@
 //! (`PurchaseReceiptGLComposer`): persediaan lawan Stock Received But Not Billed, pajak valuasi yang
 //! dikapitalisasi, selisih pembulatan, dan beban pembelian (`book_stock_expense_gl_entries`).
 //!
-//! Belum: aset tetap, transfer internal, barang ditolak, subkontrak, akuntansi provisional, landed cost, selisih
+//! Biaya Landed Cost Voucher dikreditkan ke akun bebannya.
+//!
+//! Belum: aset tetap, transfer internal, barang ditolak, subkontrak, akuntansi provisional, selisih
 //! kurs terhadap Purchase Invoice, dan pajak valuasi yang dibagi menurut rincian per item (ditolak saat validasi).
 
 use erp_accounts_core::GlEntry;
@@ -18,6 +20,7 @@ use frappe_core::num::flt;
 use frappe_core::{Ctx, Error, Result};
 
 use crate::common::{decimal, throw};
+use crate::landed_cost;
 
 const DOCTYPE: &str = "Purchase Receipt";
 
@@ -259,6 +262,7 @@ pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
                 .is_some_and(|i| erp_transactions::value::flag(&i, "is_stock_item")),
         );
     }
+    let landed = landed_cost::account_wise_charges(ctx, &name)?;
     for (row, is_stock) in rows(doc, "items").iter().zip(&stock) {
         let detail = text(row, "name");
         let difference = if *is_stock {
@@ -306,6 +310,35 @@ pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
         if credit_amount != 0.0 {
             let mut entry = line(rbnb, inventory.account.as_str(), -outgoing);
             entry.in_account = Some((-outgoing, 0.0));
+            b.add(ctx, &entry)?;
+        }
+
+        let charges = landed
+            .get(detail)
+            .filter(|_| float(row, "landed_cost_voucher_amount") != 0.0);
+        for charge in charges.into_iter().flatten() {
+            if charge.amount == 0.0 && charge.base_amount == 0.0 {
+                continue;
+            }
+            if charge.account.is_empty() {
+                return throw("Please set Landed Cost Account");
+            }
+            let currency = record(ctx, "Account", &charge.account)?
+                .map_or_else(String::new, |a| text(&a, "account_currency").to_string());
+            let credit = if charge.base_amount != 0.0 || currency != b.company_currency {
+                charge.base_amount
+            } else {
+                charge.amount
+            };
+            let mut entry = line(charge.account.as_str(), inventory.account.as_str(), 0.0);
+            entry.credit = credit;
+            entry.in_account = Some((0.0, charge.amount));
+            if !charge.cost_center.is_empty() {
+                entry.cost_center = Some(charge.cost_center.as_str());
+            }
+            if !charge.project.is_empty() {
+                entry.project = Some(charge.project.as_str());
+            }
             b.add(ctx, &entry)?;
         }
 

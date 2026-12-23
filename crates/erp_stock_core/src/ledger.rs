@@ -12,6 +12,8 @@
 //! Belum: ledger lama `batch_no`/`serial_no` tanpa bundle, Stock Reconciliation serial/batch, Standard Cost, inventory dimension, stok cadangan, rate barang jadi yang bergantung pada
 //! bahan baku (Manufacture/Repack), Repost Item Valuation, GL perpetual inventory, dan entri penyesuaian.
 
+use std::collections::HashMap;
+
 use frappe_core::document;
 use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use frappe_core::meta::rust_decimal::Decimal;
@@ -616,29 +618,7 @@ pub fn make_sl_entries(
                 at,
             );
         }
-        let mut revalued = Vec::new();
-        // transfer bolak-balik pada waktu yang sama bisa berulang sampai rate-nya stabil; dibatasi
-        let mut rounds = 0_u32;
-        while !pending.is_empty() {
-            let ((item_code, warehouse, company), from) = pending.remove(0);
-            rounds += 1;
-            if rounds > 10_000 {
-                return Err(Error::validation(format!(
-                    "Reposting of Item {item_code} does not converge"
-                )));
-            }
-            let outwards = recompute(
-                ctx,
-                &item_code,
-                &warehouse,
-                &company,
-                &from,
-                allow_negative_stock,
-                (&voucher_type, &voucher_no),
-                &mut revalued,
-            )?;
-            update_dependants(ctx, &item_code, &warehouse, &outwards, &mut pending)?;
-        }
+        let revalued = settle(ctx, pending, allow_negative_stock, (&voucher_type, &voucher_no))?;
         // pembatalan dibalik dari entri terakhir: nomor seri yang ditransfer kembali ke gudang asal
         if cancelled {
             tracked.sort_by_key(|r| text(r, "creation").to_string());
@@ -662,6 +642,83 @@ pub fn make_sl_entries(
             )?;
         }
         Ok(revalued)
+    })
+}
+
+/// Hitung ulang semua (item, gudang) yang tersentuh sampai stabil. Mengembalikan voucher selain `current`
+/// yang nilai stoknya berubah.
+fn settle(
+    ctx: &mut Ctx<'_>,
+    mut pending: Pending,
+    allow_negative_stock: bool,
+    current: (&str, &str),
+) -> Result<Vec<(String, String)>> {
+    let mut revalued = Vec::new();
+    // transfer bolak-balik pada waktu yang sama bisa berulang sampai rate-nya stabil; dibatasi
+    let mut rounds = 0_u32;
+    while !pending.is_empty() {
+        let ((item_code, warehouse, company), from) = pending.remove(0);
+        rounds += 1;
+        if rounds > 10_000 {
+            return Err(Error::validation(format!(
+                "Reposting of Item {item_code} does not converge"
+            )));
+        }
+        let outwards = recompute(
+            ctx,
+            &item_code,
+            &warehouse,
+            &company,
+            &from,
+            allow_negative_stock,
+            current,
+            &mut revalued,
+        )?;
+        update_dependants(ctx, &item_code, &warehouse, &outwards, &mut pending)?;
+    }
+    Ok(revalued)
+}
+
+/// Landed Cost: ganti rate masuk entri aktif satu voucher (kunci `voucher_detail_no`), lalu nilai ulang stok
+/// sejak waktu entri itu. Mengembalikan voucher lain yang nilai stoknya berubah.
+pub fn revalue_inwards(
+    ctx: &mut Ctx<'_>,
+    voucher_type: &str,
+    voucher_no: &str,
+    rates: &HashMap<String, f64>,
+) -> Result<Vec<(String, String)>> {
+    let filters = [
+        ("voucher_type", Value::from(voucher_type)),
+        ("voucher_no", Value::from(voucher_no)),
+        ("is_cancelled", Value::from(0)),
+    ];
+    ctx.transaction(|ctx| {
+        let mut pending: Pending = Vec::new();
+        for row in ctx.store.find_for_update(StockLedgerEntry::DOCTYPE, &filters)? {
+            let Some(rate) = rates.get(text(&row, "voucher_detail_no")) else {
+                continue;
+            };
+            if number(&row, "actual_qty") <= 0.0 {
+                continue;
+            }
+            store::set_value(
+                ctx.store,
+                StockLedgerEntry::DOCTYPE,
+                text(&row, "name"),
+                &[("incoming_rate", json(*rate))],
+            )?;
+            touch(
+                &mut pending,
+                (
+                    text(&row, "item_code").into(),
+                    text(&row, "warehouse").into(),
+                    text(&row, "company").into(),
+                ),
+                text(&row, "posting_datetime").into(),
+            );
+        }
+        // penilaian ulang boleh melewati saldo negatif sementara, seperti `allow_negative_stock=True` Python
+        settle(ctx, pending, true, (voucher_type, voucher_no))
     })
 }
 

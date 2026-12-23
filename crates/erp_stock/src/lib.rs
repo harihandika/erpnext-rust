@@ -12,6 +12,7 @@ pub mod doctypes {
 pub mod bin_qty;
 mod common;
 mod inspection;
+pub mod landed_cost;
 pub mod material_request;
 pub mod packing_slip;
 pub mod pick_list;
@@ -37,6 +38,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<DeliverySettings>()
         .controller::<ItemVariantSettings>()
+        .controller::<LandedCostVoucher>()
         .controller::<MaterialRequest>()
         .controller::<PackingSlip>()
         .controller::<PickList>()
