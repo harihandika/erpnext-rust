@@ -16,8 +16,10 @@ fn registry() -> Result<Registry> {
     erp_accounts_core::register(&mut reg)?;
     erp_stock_core::register(&mut reg)?;
     erp_stock::register(&mut reg)?;
-    reg.load_json(include_str!("../../erp_selling/doctypes/sales_order.json"))?;
-    reg.load_json(include_str!("../../erp_selling/doctypes/sales_order_item.json"))?;
+    reg.load_json(&[
+        include_str!("../../erp_selling/doctypes/sales_order.json"),
+        include_str!("../../erp_selling/doctypes/sales_order_item.json"),
+    ])?;
     Ok(reg)
 }
 
