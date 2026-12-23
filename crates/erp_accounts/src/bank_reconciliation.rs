@@ -10,7 +10,7 @@ use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::method::Method;
-use frappe_core::store::{self, Row};
+use frappe_core::store::Row;
 use frappe_core::{Ctx, Perm, Registry, Result};
 
 use crate::bank::{
