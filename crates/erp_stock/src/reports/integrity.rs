@@ -683,7 +683,7 @@ fn value_comparison(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
         ],
         out,
     );
-    report.add_total_row = Some(true);
+    report.add_total_row = true;
     Ok(report)
 }
 
