@@ -4,7 +4,7 @@
 //! `Contact.on_trash` (SUP-08-008).
 //!
 //! Belum: Communication dari portal pelanggan, pemulihan field staf untuk pengguna website, `split_issue`,
-//! `make_issue_from_communication`, daftar portal, dan event Communication (SUP-08-006/007). `make_task`
+//! `make_issue_from_communication`, daftar portal, dan event Communication SLA/buka kembali (SUP-08-005/007). `make_task`
 //! (SUP-06-001) ada di [`crate::api`].
 
 use frappe_core::document::{self, Controller};
@@ -262,6 +262,38 @@ pub fn auto_close_tickets(ctx: &mut Ctx<'_>) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// `Communication.on_update` (SUP-08-006): waktu respons pertama dihitung saat balasan pertama terkirim.
+/// Communication belum ada di inti: event ini baru berjalan setelah DocType itu terdaftar.
+pub fn set_first_response_time(ctx: &mut Ctx<'_>, _doctype: &str, communication: &mut Row) -> Result<()> {
+    if text(communication, "reference_doctype") != Issue::DOCTYPE {
+        return Ok(());
+    }
+    let name = text(communication, "reference_name").to_string();
+    let Some(row) = get_row(ctx, Issue::DOCTYPE, &name)? else {
+        return Ok(());
+    };
+    let sent = find(
+        ctx,
+        "Communication",
+        &[
+            ("reference_name", Value::from(name.as_str())),
+            ("sent_or_received", Value::from("Sent")),
+        ],
+    )?;
+    if sent.len() != 1 || text(&row, "service_level_agreement").is_empty() {
+        return Ok(());
+    }
+    let issue: Issue = document::get(ctx, &name)?;
+    let responded = issue.first_responded_on.unwrap_or_else(|| ctx.now());
+    let time = calculate_first_response_time(ctx, &issue, responded)?;
+    store::set_value(
+        ctx.store,
+        Issue::DOCTYPE,
+        &name,
+        &[("first_response_time", Value::from(time.to_string()))],
+    )
 }
 
 /// `update_issue` (`Contact.on_trash`): Issue yang merujuk kontak yang dihapus dilepas dari kontak itu.

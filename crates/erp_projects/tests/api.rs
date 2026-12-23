@@ -90,6 +90,20 @@ fn project_endpoints() -> Result<()> {
             "docstatus": 1, "base_net_amount": 500}),
     )?;
 
+    // Pengguna proyek mendapat DocShare baca, dan kehilangannya saat dikeluarkan.
+    let shared = create(
+        &mut ctx,
+        "Project",
+        json!({"project_name": "Uji Bagi", "company": "_Test Company",
+            "users": [{"user": "Administrator"}]}),
+    )?;
+    let list = ListQuery::filtered(vec![Filter::eq("share_name", shared.as_str())]);
+    assert_eq!(query::get_all(&mut ctx, "DocShare", &list)?.len(), 1);
+    let mut change = frappe_core::Row::new();
+    change.insert("users".into(), json!([]));
+    resource::update_doc(&mut ctx, "Project", &shared, change)?;
+    assert_eq!(query::get_all(&mut ctx, "DocShare", &list)?.len(), 0);
+
     let path = "erpnext.projects.doctype.project.project.get_project_tasks";
     let tasks = call(
         &mut ctx,

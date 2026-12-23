@@ -3,9 +3,11 @@
 //! dan salinan tugas dari Project Template (offset `start`/`duration`, lompat hari libur, induk dan
 //! dependensi).
 //!
-//! Belum: email undangan pengguna (`send_welcome_email`), DocShare pengguna proyek, `onload` ringkasan
+//! Pengguna proyek diberi DocShare baca. Belum: email undangan pengguna (`send_welcome_email`), `onload` ringkasan
 //! aktivitas, portal, dan email progres harian. Biaya pembelian, penjualan, tagihan, dan material dihitung
 //! `crate::costing`.
+
+use std::collections::BTreeSet;
 
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
@@ -13,7 +15,7 @@ use frappe_core::meta::chrono::{Datelike, Duration, NaiveDate, NaiveTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result, single};
+use frappe_core::{Ctx, Error, Perm, Result, permissions, single, users};
 
 use crate::costing::{ProjectCostQueries, total};
 use crate::util::{bold, find, get_row, int, parse, s, text, throw};
@@ -39,6 +41,9 @@ const COMPUTED: &[&str] = &[
 
 impl Controller for Project {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if let Some(previous) = document::previous(ctx, self)? {
+            self.control_access_for_project_users(ctx, Some(&previous))?;
+        }
         // validate_project_template
         if self.project_template.is_some() && document::has_value_changed(ctx, self, "project_template")? {
             let disabled = get_row(ctx, ProjectTemplate::DOCTYPE, s(&self.project_template))?
@@ -69,7 +74,8 @@ impl Controller for Project {
 
     fn after_insert(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         self.copy_from_template(ctx)?;
-        self.link_with_sales_order(ctx)
+        self.link_with_sales_order(ctx)?;
+        self.control_access_for_project_users(ctx, None)
     }
 
     fn on_trash(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -226,6 +232,40 @@ impl Project {
         } else {
             self.gross_margin / self.total_billed_amount * Decimal::from(100)
         };
+    }
+
+    /// `control_access_for_project_users`: pengguna baru diberi akses baca (DocShare), yang dikeluarkan dicabut.
+    fn control_access_for_project_users(&self, ctx: &mut Ctx<'_>, previous: Option<&Project>) -> Result<()> {
+        let users_of = |project: &Project| -> BTreeSet<String> {
+            project
+                .users
+                .iter()
+                .filter_map(|u| u.user.clone())
+                .filter(|u| !u.is_empty())
+                .collect()
+        };
+        let current = users_of(self);
+        let before = previous.map(users_of).unwrap_or_default();
+        let name = self.base.name.as_str();
+        for user in before.difference(&current) {
+            let filters = [
+                ("share_doctype", Value::from(Self::DOCTYPE)),
+                ("share_name", Value::from(name)),
+                ("user", Value::from(user.as_str())),
+            ];
+            if ctx.store.find("DocShare", &filters)?.is_empty() {
+                continue;
+            }
+            if !ctx.flags.ignore_permissions {
+                let row = ctx.store.find(Self::DOCTYPE, &[("name", Value::from(name))])?;
+                permissions::check(ctx, Self::DOCTYPE, Perm::Share, row.first())?;
+            }
+            ctx.store.delete("DocShare", &filters)?;
+        }
+        for user in current.difference(&before) {
+            users::add_share(ctx, Self::DOCTYPE, name, Some(user), &[], false)?;
+        }
+        Ok(())
     }
 
     fn link_with_sales_order(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {

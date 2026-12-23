@@ -9,10 +9,14 @@ use frappe_core::meta::serde_json::Value;
 use frappe_core::{Ctx, Result};
 
 use crate::WarrantyClaim;
+use crate::customer::set_customer_details;
 use crate::util::{find, get_row, int, s, text, throw};
+
+crate::has_customer!(WarrantyClaim);
 
 impl Controller for WarrantyClaim {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        set_customer_details(ctx, self)?;
         // validate_serial_no
         if let (Some(serial_no), Some(item_code)) = (&self.serial_no, &self.item_code) {
             if let Some(serial) = get_row(ctx, "Serial No", serial_no)? {

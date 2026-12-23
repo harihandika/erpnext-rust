@@ -427,3 +427,27 @@ fn warranty_claim_rules() -> Result<()> {
     assert_eq!(doc.resolved_by, None);
     Ok(())
 }
+
+/// `set_customer_details`: kontak utama pelanggan mengisi field kontak klaim garansi.
+#[test]
+fn warranty_claim_takes_customer_contact() -> Result<()> {
+    let reg = registry()?;
+    let _db = lock_db();
+    let mut boxed = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *boxed, &reg, "Administrator");
+    setup(&mut ctx)?;
+    let contact: Contact = insert(
+        &mut ctx,
+        json!({"first_name": "Ani", "is_primary_contact": 1,
+            "email_ids": [{"email_id": "ani@example.com", "is_primary": 1}],
+            "links": [{"link_doctype": "Customer", "link_name": "PT Uji"}]}),
+    )?;
+    let claim: WarrantyClaim = insert(
+        &mut ctx,
+        json!({"customer": "PT Uji", "status": "Open", "complaint_date": "2026-01-05",
+            "complaint": "Mati", "company": "_Test Company"}),
+    )?;
+    assert_eq!(claim.contact_person, Some(contact.base.name));
+    assert_eq!(claim.contact_email.as_deref(), Some("ani@example.com"));
+    Ok(())
+}
