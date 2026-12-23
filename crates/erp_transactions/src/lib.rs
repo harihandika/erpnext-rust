@@ -14,6 +14,7 @@ pub mod order_links;
 pub mod party;
 pub mod payment_schedule;
 pub mod status_updater;
+pub mod stock_controller;
 pub mod taxes_and_totals;
 pub mod uom;
 pub mod value;

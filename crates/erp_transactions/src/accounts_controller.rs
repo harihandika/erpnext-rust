@@ -52,7 +52,7 @@ fn label(ctx: &Ctx<'_>, doctype: &str, field: &str) -> String {
 }
 
 /// `is_stock_receipt`: dokumen penerimaan barang (baris ditolak boleh qty nol).
-fn is_stock_receipt(doctype: &str, doc: &Value) -> bool {
+pub fn is_stock_receipt(doctype: &str, doc: &Value) -> bool {
     doctype == "Purchase Receipt" || (doctype == "Purchase Invoice" && flag(doc, "update_stock"))
 }
 

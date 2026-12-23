@@ -821,7 +821,7 @@ pub fn get_applicable_item_taxes(ctx: &mut Ctx<'_>, args: &Value, taxes: &[Value
 pub fn get_latest_item_taxes(taxes: &[Value]) -> Vec<Value> {
     let mut sorted = taxes.to_vec();
     // stabil dan menurun, seperti `sorted(..., reverse=True)`
-    sorted.sort_by(|a, b| tax_priority(b).cmp(&tax_priority(a)));
+    sorted.sort_by_key(|t| std::cmp::Reverse(tax_priority(t)));
     let mut latest: HashMap<(String, String, String), (NaiveDate, bool)> = HashMap::new();
     sorted
         .into_iter()
