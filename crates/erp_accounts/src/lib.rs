@@ -20,6 +20,7 @@ pub mod invoice_discounting;
 pub mod jobs;
 pub mod journal_entry;
 pub mod loyalty;
+pub mod mappers;
 pub mod master_api;
 pub mod minor;
 pub mod opening_invoices;
@@ -89,6 +90,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     journal_entry::register(reg);
     invoice_discounting::register(reg);
     opening_invoices::register(reg);
+    mappers::register(reg);
     master_api::register(reg);
     tools_api::register(reg);
     repost::register(reg);

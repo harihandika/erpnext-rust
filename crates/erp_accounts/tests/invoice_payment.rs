@@ -1174,3 +1174,37 @@ fn payment_order_pays_its_requests() -> Result<()> {
     assert_eq!(status(&mut ctx, &order.base.name)?, "Pending");
     Ok(())
 }
+
+/// Draft Delivery Note dan Purchase Receipt dari invoice, serta dokumen antar company.
+#[test]
+fn invoice_mappers_build_drafts() -> Result<()> {
+    setup!(ctx);
+    let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 2, "rate": 50_000}]))?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    let note = erp_accounts::mappers::make_delivery_note(&mut ctx, &si.base.name)?;
+    assert_eq!(note["doctype"], json!("Delivery Note"));
+    assert_eq!(note["customer"], json!("Budi"));
+    assert_eq!(note["items"][0]["si_detail"], json!(si.items[0].base.name));
+    assert_eq!(note["items"][0]["against_sales_invoice"], json!(si.base.name));
+    assert_eq!(number(&row(note["items"][0].clone())?, "qty"), dec("2"));
+    assert_eq!(note["taxes"][0]["account_head"], json!("PPN Keluaran - C"));
+
+    let mut pi: PurchaseInvoice = serde_json::from_value(json!({"company": "_C", "supplier": "PT Sumber",
+        "naming_series": "ACC-PINV-.YYYY.-", "buying_price_list": "Standard Buying", "bill_no": "F-2",
+        "items": [{"item_name": "Jasa", "uom": "Nos", "qty": 3, "rate": 10_000}]}))?;
+    document::insert(&mut ctx, &mut pi)?;
+    document::submit(&mut ctx, &mut pi)?;
+    let receipt = erp_accounts::mappers::make_purchase_receipt(&mut ctx, &pi.base.name)?;
+    assert_eq!(receipt["items"][0]["purchase_invoice"], json!(pi.base.name));
+    assert_eq!(
+        number(&row(receipt["items"][0].clone())?, "received_qty"),
+        dec("3")
+    );
+
+    // antar company butuh pihak internal
+    let missing =
+        erp_accounts::mappers::make_inter_company_transaction(&mut ctx, "Sales Invoice", &si.base.name);
+    assert!(message(missing).contains("No Supplier found"));
+    Ok(())
+}
