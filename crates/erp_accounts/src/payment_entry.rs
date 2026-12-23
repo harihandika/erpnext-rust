@@ -5,10 +5,12 @@
 //! Belum: Employee, valuta asing dan selisih kurs, pajak/potongan, deduction, uang muka di akun
 //! terpisah, referensi Sales/Purchase Order dan Journal Entry, payment term, rekonsiliasi.
 
+use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
+use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::num::{cint, flt};
@@ -345,6 +347,7 @@ impl Controller for PaymentEntry {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         self.validate_header(ctx)?;
         self.validate_references(ctx)?;
         self.status = Some(

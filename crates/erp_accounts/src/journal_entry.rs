@@ -9,12 +9,14 @@
 
 use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
+use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
 use frappe_core::document::Controller;
 use frappe_core::float::rounded;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
+use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use frappe_core::meta::serde_json::Value;
@@ -474,6 +476,7 @@ impl Controller for JournalEntry {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         if s(&self.voucher_type) == "Opening Entry" {
             self.is_opening = Some("Yes".into());
         }

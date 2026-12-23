@@ -10,6 +10,7 @@
 //! sinkron. Belum: validasi saldo stok terhadap Stock Closing Entry (PCV untuk company dengan perpetual inventory
 //! yang punya Stock Ledger Entry ditolak "not supported yet"), dan Process Period Closing Voucher.
 
+use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use std::collections::HashMap;
 
 use erp_accounts_core::AccountClosingBalance;
@@ -666,6 +667,7 @@ impl Controller for PeriodClosingVoucher {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.period_end_date)?;
         self.validate_dates(ctx)?;
         self.check_previous_closed(ctx)?;
         self.block_future(ctx)?;

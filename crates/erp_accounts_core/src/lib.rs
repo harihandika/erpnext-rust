@@ -68,6 +68,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<ProcessPaymentReconciliationLog>()
         .controller::<TaxWithholdingCategory>()
         .controller::<TaxWithholdingGroup>();
+    controllers::register_methods(reg);
     Ok(reg)
 }
 

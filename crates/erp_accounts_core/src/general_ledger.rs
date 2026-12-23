@@ -527,18 +527,13 @@ fn has_role(ctx: &mut Ctx<'_>, role: &str) -> Result<bool> {
     Ok(permissions::roles(ctx, &user)?.iter().any(|r| r == role))
 }
 
-fn validate_accounting_period(ctx: &mut Ctx<'_>, entry: &GlEntry) -> Result<()> {
-    let date = entry
-        .posting_date
-        .map(|d| d.format("%Y-%m-%d").to_string())
-        .unwrap_or_default();
-    let periods = ctx.store.find(
-        AccountingPeriod::DOCTYPE,
-        &[("company", Value::from(s(&entry.company)))],
-    )?;
+/// Nama Accounting Period yang menutup `doctype` pada `date`; `None` bila tidak ada atau pemakai dikecualikan.
+fn closed_period(ctx: &mut Ctx<'_>, company: &str, date: &str, doctype: &str) -> Result<Option<String>> {
+    let periods = ctx
+        .store
+        .find(AccountingPeriod::DOCTYPE, &[("company", Value::from(company))])?;
     for period in periods {
-        let inside =
-            text(&period, "start_date") <= date.as_str() && text(&period, "end_date") >= date.as_str();
+        let inside = text(&period, "start_date") <= date && text(&period, "end_date") >= date;
         if flag(&period, "disabled") || !inside {
             continue;
         }
@@ -547,22 +542,53 @@ fn validate_accounting_period(ctx: &mut Ctx<'_>, entry: &GlEntry) -> Result<()> 
             .store
             .find(ClosedDocument::DOCTYPE, &[("parent", Value::from(name.as_str()))])?
             .iter()
-            .any(|d| flag(d, "closed") && text(d, "document_type") == s(&entry.voucher_type));
+            .any(|d| flag(d, "closed") && text(d, "document_type") == doctype);
         if !closed {
             continue;
         }
         let exempt = text(&period, "exempted_role");
         if !exempt.is_empty() && has_role(ctx, exempt)? {
-            return Ok(());
+            return Ok(None);
         }
-        return Err(Error::validation_kind(
-            "ClosedAccountingPeriod",
-            format!(
-                "You cannot create or cancel any accounting entries within the closed Accounting Period {name}"
-            ),
-        ));
+        return Ok(Some(name));
     }
-    Ok(())
+    Ok(None)
+}
+
+fn closed_error(message: String) -> Error {
+    Error::validation_kind("ClosedAccountingPeriod", message)
+}
+
+fn validate_accounting_period(ctx: &mut Ctx<'_>, entry: &GlEntry) -> Result<()> {
+    let date = entry
+        .posting_date
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_default();
+    match closed_period(ctx, s(&entry.company), &date, s(&entry.voucher_type))? {
+        Some(name) => Err(closed_error(format!(
+            "You cannot create or cancel any accounting entries within the closed Accounting Period {name}"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// `validate_accounting_period_on_doc_save` (event validate `period_closing_doctypes`): dokumen tidak boleh
+/// disimpan pada periode yang menutup DocType-nya.
+pub fn validate_accounting_period_on_doc_save(
+    ctx: &mut Ctx<'_>,
+    doctype: &str,
+    company: &str,
+    date: Option<NaiveDate>,
+) -> Result<()> {
+    let Some(date) = date else {
+        return Ok(());
+    };
+    match closed_period(ctx, company, &date.format("%Y-%m-%d").to_string(), doctype)? {
+        Some(name) => Err(closed_error(format!(
+            "You cannot create a {doctype} within the closed Accounting Period {name}"
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// `check_freezing_date`: tanggal sebelum `accounts_frozen_till_date` Company ditolak, kecuali role yang diizinkan.

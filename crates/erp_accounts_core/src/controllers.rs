@@ -8,11 +8,12 @@ use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::{Months, NaiveDate};
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{Value, json};
+use frappe_core::method::Method;
 use frappe_core::nestedset;
 use frappe_core::num::{Rounding, cint, rounded};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result, permissions};
+use frappe_core::{Ctx, Error, Perm, Registry, Result, permissions};
 
 use crate::*;
 
@@ -460,7 +461,63 @@ pub fn get_fiscal_year(
     }
 }
 
+/// `period_closing_doctypes` di hooks.py.
+pub const PERIOD_CLOSING_DOCTYPES: [&str; 18] = [
+    "Sales Invoice",
+    "Purchase Invoice",
+    "Journal Entry",
+    "Bank Clearance",
+    "Stock Entry",
+    "Dunning",
+    "Invoice Discounting",
+    "Payment Entry",
+    "Period Closing Voucher",
+    "Process Deferred Accounting",
+    "Asset",
+    "Asset Capitalization",
+    "Asset Repair",
+    "Delivery Note",
+    "Landed Cost Voucher",
+    "Purchase Receipt",
+    "Stock Reconciliation",
+    "Subcontracting Receipt",
+];
+
+/// `get_doctypes_for_closing`: baris `closed_documents` untuk DocType yang terdaftar.
+pub fn doctypes_for_closing(ctx: &Ctx<'_>) -> Vec<ClosedDocument> {
+    PERIOD_CLOSING_DOCTYPES
+        .iter()
+        .filter(|doctype| ctx.registry.has(doctype))
+        .map(|doctype| ClosedDocument {
+            document_type: Some((*doctype).to_string()),
+            closed: true,
+            ..ClosedDocument::default()
+        })
+        .collect()
+}
+
+/// Endpoint Accounting Period (ACC-09-008).
+pub fn register_methods(reg: &mut Registry) {
+    reg.whitelist(
+        "erpnext.accounts.doctype.accounting_period.accounting_period.get_doctypes_for_closing",
+        Method::new(|ctx: &mut Ctx<'_>, _: Row| {
+            permissions::check(ctx, AccountingPeriod::DOCTYPE, Perm::Read, None)?;
+            Ok(doctypes_for_closing(ctx)
+                .into_iter()
+                .map(|d| json!({"document_type": d.document_type, "closed": i64::from(d.closed)}))
+                .collect::<Vec<_>>())
+        }),
+    );
+}
+
 impl Controller for AccountingPeriod {
+    fn before_insert(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.closed_documents.is_empty() {
+            self.closed_documents = doctypes_for_closing(ctx);
+        }
+        Ok(())
+    }
+
     fn autoname(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let company = company_row(ctx, set(&self.company).unwrap_or(""))?;
         self.base.name = format!(

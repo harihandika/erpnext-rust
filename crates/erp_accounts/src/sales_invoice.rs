@@ -9,6 +9,7 @@
 //! deferred revenue, aset tetap, transfer internal, discount accounting, Pricing Rule, price list otomatis,
 //! payment schedule, Sales Order/Delivery Note, batas kredit, pemotongan pajak.
 
+use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
 use erp_transactions::order_links::{
@@ -18,6 +19,7 @@ use erp_transactions::taxes_and_totals::{Document, Settings, calculate};
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
+use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::serde_json::{self, Map, Value, json as object};
 use frappe_core::num::flt;
 use frappe_core::{Ctx, Result, single, store};
@@ -555,6 +557,7 @@ impl Controller for SalesInvoice {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         self.reject_unsupported()?;
         let company_currency = self.set_defaults(ctx)?;
         self.calculate(ctx, &company_currency)?;

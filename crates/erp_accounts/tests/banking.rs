@@ -748,3 +748,29 @@ fn dunning_letter_text_endpoint() -> Result<()> {
     assert!(doc.get("closing_text").is_none_or(Value::is_null));
     Ok(())
 }
+
+#[test]
+fn closed_accounting_period_blocks_documents() -> Result<()> {
+    setup!(ctx);
+    let mut period: erp_accounts_core::AccountingPeriod = serde_json::from_value(json!({
+        "period_name": "Desember", "company": "_C", "start_date": "2026-12-01", "end_date": "2026-12-22"}))?;
+    document::insert(&mut ctx, &mut period)?;
+    assert!(
+        period
+            .closed_documents
+            .iter()
+            .any(|d| d.document_type.as_deref() == Some("Journal Entry") && d.closed)
+    );
+    let offered = call(
+        &mut ctx,
+        "erpnext.accounts.doctype.accounting_period.accounting_period.get_doctypes_for_closing",
+        "POST",
+        json!({}),
+    )?;
+    assert_eq!(offered[0]["document_type"], json!("Sales Invoice"));
+    assert!(
+        message(receipt(&mut ctx, "TUTUP", 100))
+            .contains("You cannot create a Journal Entry within the closed Accounting Period Desember - C")
+    );
+    Ok(())
+}

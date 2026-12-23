@@ -5,6 +5,7 @@
 //! dibiarkan kosong), pembaruan `superseded` terjadwal (hanya fungsi [`update_superseded_dunnings`]), dan
 //! perubahan outstanding Sales Invoice di luar Payment Entry/Journal Entry.
 
+use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use std::collections::{HashMap, HashSet};
 
 use frappe_core::document::{self, Controller};
@@ -833,6 +834,7 @@ impl Controller for Dunning {
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         self.validate_currency(ctx)?;
         self.set_dunning_fee(ctx)?;
         self.validate_overdue_payment_references(ctx)?;
