@@ -136,7 +136,8 @@ fn run(ctx: &mut Ctx<'_>, args: &QueryArgs, query: Query) -> Result<Rows> {
             ));
         }
     }
-    if !args.doctype.is_empty() && !ctx.registry.has(&args.doctype) {
+    // "DocType" sendiri bukan entri registry; hanya dipakai `get_doctypes_for_closing`
+    if !args.doctype.is_empty() && args.doctype != "DocType" && !ctx.registry.has(&args.doctype) {
         return Ok(Vec::new());
     }
     let count = |v: &Option<Value>| {
