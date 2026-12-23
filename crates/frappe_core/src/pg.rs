@@ -955,11 +955,16 @@ impl Store for PgStore {
             set.push("name = name".into()); // tetap memeriksa bahwa baris ada
         }
         params.push(Some(name.clone()));
+        // Kolom `name` bisa bigint (`autoincrement`), jadi parameternya di-cast ke tipe kolom.
+        let name_type = cols
+            .iter()
+            .find(|(c, _)| c == "name")
+            .map_or("varchar", |(_, udt)| udt.as_str());
         let sql = format!(
-            "update {} set {} where name = ${}::text",
+            "update {} set {} where name = {}",
             table(doctype),
             set.join(", "),
-            params.len()
+            param(params.len(), name_type)
         );
         match self.run(&sql, &params).map_err(db)? {
             0 => Err(Error::not_found(doctype, name)),
