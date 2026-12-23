@@ -151,11 +151,17 @@ fn free_item_and_validate() -> Result<()> {
         json!({"name": "2026", "year": "2026", "disabled": 0, "year_start_date": "2026-01-01",
             "year_end_date": "2026-12-31"}),
     )?;
+    insert(
+        &mut ctx,
+        "Item Group",
+        json!({"name": "G", "item_group_name": "G", "is_group": 0, "lft": 1, "rgt": 2}),
+    )?;
     for name in ["I1", "F1"] {
         insert(
             &mut ctx,
             "Item",
-            json!({"name": name, "item_code": name, "item_name": name, "stock_uom": "Nos", "disabled": 0}),
+            json!({"name": name, "item_code": name, "item_name": name, "item_group": "G",
+                "stock_uom": "Nos", "disabled": 0}),
         )?;
     }
     insert(

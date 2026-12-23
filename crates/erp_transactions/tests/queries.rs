@@ -654,7 +654,7 @@ fn search_queries() -> Result<()> {
     let path = format!("{PREFIX}party_query");
     assert!(method::execute(&mut ctx, &path, "GET", args).is_err());
 
-    // tanpa role: get_list menolak
+    // tanpa role: get_list menolak. Item tetap bisa dipilih karena Desk User punya izin `select`.
     insert(
         &mut ctx,
         "User",
@@ -662,15 +662,12 @@ fn search_queries() -> Result<()> {
             "user_type": "System User"}),
     )?;
     ctx.user = "tamu@x.com".to_string();
-    for (query, doctype) in [
-        ("party_query", "Customer"),
-        ("item_query", "Item"),
-        ("bom", "BOM"),
-    ] {
+    for (query, doctype) in [("party_query", "Customer"), ("bom", "BOM")] {
         assert!(
             call(&mut ctx, query, doctype, "", Value::Null).is_err(),
             "{query}"
         );
     }
+    assert!(call(&mut ctx, "item_query", "Item", "", Value::Null).is_ok());
     Ok(())
 }
