@@ -10,6 +10,14 @@ use frappe_core::{
     test_store, users,
 };
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -80,6 +88,7 @@ fn setup(ctx: &mut Ctx<'_>) -> Result<()> {
 #[test]
 fn task_dependencies_reschedule_and_recursion() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -164,6 +173,7 @@ fn task_dependencies_reschedule_and_recursion() -> Result<()> {
 #[test]
 fn task_tree_and_overdue() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -273,6 +283,7 @@ fn task_tree_and_overdue() -> Result<()> {
 #[test]
 fn project_percent_complete() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -401,6 +412,7 @@ fn project_percent_complete() -> Result<()> {
 #[test]
 fn project_from_template() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -506,6 +518,7 @@ fn time_log(from: &str, to: &str, extra: Value) -> Value {
 #[test]
 fn timesheet_costs_overlap_and_task_update() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -606,6 +619,7 @@ fn timesheet_costs_overlap_and_task_update() -> Result<()> {
 #[test]
 fn timesheet_validations_and_exchange_rate() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;

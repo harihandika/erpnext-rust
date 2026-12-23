@@ -21,6 +21,14 @@ fn clock() -> NaiveDateTime {
         .unwrap_or_default()
 }
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -64,6 +72,7 @@ fn run(ctx: &mut Ctx<'_>, name: &str, filters: Value) -> Result<ReportResult> {
 
 fn with_store(test: fn(&mut Ctx<'_>) -> Result<()>) -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store: Box<dyn Store> = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.clock = clock;

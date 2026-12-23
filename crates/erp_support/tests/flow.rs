@@ -36,6 +36,14 @@ fn time(day: i64, hour: i64, minute: i64) -> NaiveDateTime {
     base() + Duration::seconds(day * 86400 + hour * 3600 + minute * 60)
 }
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -104,6 +112,7 @@ fn set_status(ctx: &mut Ctx<'_>, name: &str, status: &str) -> Result<Issue> {
 #[test]
 fn sla_validations() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -191,6 +200,7 @@ fn sla_validations() -> Result<()> {
 #[test]
 fn working_time_calendar() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -247,6 +257,7 @@ fn working_time_calendar() -> Result<()> {
 #[test]
 fn issue_sla_lifecycle() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -315,6 +326,7 @@ fn issue_sla_lifecycle() -> Result<()> {
 #[test]
 fn issue_without_sla_contacts_and_auto_close() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -375,6 +387,7 @@ fn issue_without_sla_contacts_and_auto_close() -> Result<()> {
 #[test]
 fn warranty_claim_rules() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;

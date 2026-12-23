@@ -4,6 +4,14 @@ use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::report::{self, ReportResult};
 use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, test_store};
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -86,6 +94,7 @@ fn issues(ctx: &mut Ctx<'_>) -> Result<()> {
 #[test]
 fn response_time_and_hour_distribution() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     issues(&mut ctx)?;
@@ -109,6 +118,7 @@ fn response_time_and_hour_distribution() -> Result<()> {
 #[test]
 fn analytics_and_summary() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     issues(&mut ctx)?;

@@ -23,6 +23,14 @@ fn clock() -> NaiveDateTime {
         + Duration::days(DAYS.with(Cell::get))
 }
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -60,6 +68,7 @@ fn field(ctx: &mut Ctx<'_>, doctype: &str, name: &str, key: &str) -> Result<Stri
 #[test]
 fn email_campaign_dates_and_status() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -128,6 +137,7 @@ fn email_campaign_dates_and_status() -> Result<()> {
 #[test]
 fn events_join_prospect_and_contacts_update_lead_phone() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;

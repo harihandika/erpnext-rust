@@ -12,6 +12,14 @@ use frappe_core::{
     test_store, users,
 };
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -72,6 +80,7 @@ fn opportunity(ctx: &mut Ctx<'_>, lead: &str) -> Result<Opportunity> {
 #[test]
 fn lead_names_status_and_email() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -123,6 +132,7 @@ fn lead_names_status_and_email() -> Result<()> {
 #[test]
 fn lead_contacts_addresses_and_prospect() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -203,6 +213,7 @@ fn lead_contacts_addresses_and_prospect() -> Result<()> {
 #[test]
 fn opportunity_from_lead_and_status() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -272,6 +283,7 @@ fn opportunity_from_lead_and_status() -> Result<()> {
 #[test]
 fn opportunity_totals_new_lead_and_auto_close() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -340,6 +352,7 @@ fn opportunity_totals_new_lead_and_auto_close() -> Result<()> {
 #[test]
 fn prospect_opportunity_sync() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -385,6 +398,7 @@ fn date(ymd: &str) -> Option<NaiveDate> {
 #[test]
 fn contract_statuses_and_template() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -531,6 +545,7 @@ fn contract_statuses_and_template() -> Result<()> {
 #[test]
 fn campaign_and_crm_settings() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -575,6 +590,7 @@ fn campaign_and_crm_settings() -> Result<()> {
 #[test]
 fn todays_event_reopens_only_pre_sales_leads() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
