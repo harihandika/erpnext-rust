@@ -354,6 +354,7 @@ fn expand_bom(
         Filter::eq("docstatus", 1),
         Filter::eq("sourced_by_supplier", 0),
     ])
+    .fields(&["*"])
     .order_by("idx asc");
     let quantity = float(bom, "quantity");
     let quantity = if quantity == 0.0 { 1.0 } else { quantity };
@@ -546,8 +547,9 @@ fn transferred_materials(
             continue;
         }
         let order = text(&entry, data.order_field).to_string();
-        let details =
-            ListQuery::filtered(vec![Filter::eq("parent", text(&entry, "name"))]).order_by("idx asc");
+        let details = ListQuery::filtered(vec![Filter::eq("parent", text(&entry, "name"))])
+            .fields(&["*"])
+            .order_by("idx asc");
         for row in all(ctx, "Stock Entry Detail", &details)? {
             let qty = float(&row, "transfer_qty") * if returned { -1.0 } else { 1.0 };
             let key = (
@@ -613,6 +615,7 @@ fn consumption(ctx: &mut Ctx<'_>, orders: &[String], materials: &mut [Material])
         Filter::eq("parenttype", "Subcontracting Receipt"),
         Filter::new("reference_name", "in", strings(&names)),
     ])
+    .fields(&["*"])
     .order_by("creation asc, idx asc");
     for row in all(ctx, "Subcontracting Receipt Supplied Item", &query)? {
         let order = received

@@ -207,7 +207,8 @@ fn work_order_items(ctx: &mut Ctx<'_>, work_order: &str) -> Result<BTreeMap<Stri
         Filter::eq("parent", work_order),
         Filter::eq("docstatus", 1),
         Filter::eq("is_customer_provided_item", 1),
-    ]);
+    ])
+    .fields(&["*"]);
     Ok(get_all(ctx, "Work Order Item", &query)?
         .into_iter()
         .map(Value::Object)
@@ -280,7 +281,8 @@ fn validate_manufacture(ctx: &mut Ctx<'_>, doc: &Value) -> Result<()> {
                 "reference_name",
                 text(&work_order, "subcontracting_inward_order_item"),
             ),
-        ]);
+        ])
+        .fields(&["*"]);
         for row in get_all(ctx, RECEIVED_ITEM, &query)? {
             let row = Value::Object(row);
             lookup.insert(
