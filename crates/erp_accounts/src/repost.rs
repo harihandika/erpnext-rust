@@ -236,8 +236,8 @@ fn repost_accounting(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
         } else {
             match repost_voucher(
                 ctx,
-                &row.voucher_type,
-                &row.voucher_no,
+                s(&row.voucher_type),
+                s(&row.voucher_no),
                 doc.delete_cancelled_entries,
             ) {
                 Ok(()) => ("Reposted", String::new()),
