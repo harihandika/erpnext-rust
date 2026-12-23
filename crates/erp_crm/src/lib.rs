@@ -72,6 +72,26 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     Ok(reports::register(reg)
         .doc_event("Event", DocEvent::AfterInsert, events::link_events_with_prospect)
         .doc_event("Contact", DocEvent::Validate, events::update_lead_phone_numbers)
+        .doc_event(
+            "Communication",
+            DocEvent::AfterInsert,
+            events::link_communications_with_prospect,
+        )
+        .doc_event(
+            "Communication",
+            DocEvent::AfterInsert,
+            events::update_modified_timestamp,
+        )
+        .doc_event(
+            "Contact Us Settings",
+            DocEvent::OnUpdate,
+            events::disable_opportunity_creation,
+        )
+        .doc_event(
+            "Email Unsubscribe",
+            DocEvent::AfterInsert,
+            events::unsubscribe_recipient,
+        )
         .scheduler_event(
             Frequency::DailyMaintenance,
             email_campaign::STATUS_JOB,

@@ -157,6 +157,65 @@ pub fn matching_phone_numbers(
     Ok(out)
 }
 
+/// `get_last_issue_from_customer`: Issue terbaru pelanggan (`name`, `subject`, `customer`).
+pub fn get_last_issue_from_customer(ctx: &mut Ctx<'_>, customer: &str) -> Result<Option<Row>> {
+    let mut issues = find(ctx, "Issue", &[("customer", Value::from(customer))])?;
+    issues.sort_by(|a, b| text(b, "creation").cmp(text(a, "creation")));
+    Ok(issues.into_iter().next().map(|mut issue| {
+        issue.retain(|key, _| matches!(key.as_str(), "name" | "subject" | "customer"));
+        issue
+    }))
+}
+
+/// `get_scheduled_employees_for_popup`: user karyawan aktif yang berjaga sekarang pada Communication Medium.
+pub fn get_scheduled_employees_for_popup(ctx: &mut Ctx<'_>, medium: &str) -> Result<Vec<String>> {
+    let Some(row) = get_row(ctx, "Communication Medium", medium)? else {
+        return Ok(Vec::new());
+    };
+    if int(&row, "disabled") == 1 {
+        return Ok(Vec::new());
+    }
+    let now = ctx.now();
+    let time = now.format("%H:%M:%S").to_string();
+    let weekday = now.format("%A").to_string();
+    // Time disimpan sebagai "H:MM:SS" atau "HH:MM:SS".
+    let padded = |value: &str| format!("{value:0>8}");
+    let mut groups: Vec<String> = find(
+        ctx,
+        "Communication Medium Timeslot",
+        &[
+            ("parent", Value::from(medium)),
+            ("day_of_week", Value::from(weekday.as_str())),
+        ],
+    )?
+    .iter()
+    .filter(|slot| padded(text(slot, "from_time")) <= time && padded(text(slot, "to_time")) >= time)
+    .map(|slot| text(slot, "employee_group").to_string())
+    .collect();
+    let catch_all = text(&row, "catch_all");
+    if groups.is_empty() && !catch_all.is_empty() {
+        groups.push(catch_all.to_string());
+    }
+    let mut users = std::collections::BTreeSet::new();
+    for group in groups {
+        let members = find(
+            ctx,
+            "Employee Group Table",
+            &[("parent", Value::from(group.as_str()))],
+        )?;
+        for member in members {
+            let Some(employee) = get_row(ctx, "Employee", text(&member, "employee"))? else {
+                continue;
+            };
+            let user = text(&employee, "user_id");
+            if text(&employee, "status") == "Active" && !user.is_empty() {
+                users.insert(user.to_string());
+            }
+        }
+    }
+    Ok(users.into_iter().collect())
+}
+
 /// `CRMNote.set_note_authors`: catatan lama mempertahankan penulisnya; catatan baru diberi pengguna dan waktu
 /// sekarang, kecuali salinan catatan Lead sumber (`source_leads`) yang penulisnya sudah terisi.
 pub(crate) fn set_note_authors(
