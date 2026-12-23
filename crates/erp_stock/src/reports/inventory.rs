@@ -14,7 +14,7 @@ use frappe_core::{Ctx, Error, Result, permissions};
 
 use super::{column, filter, flag, in_subtrees, json_number, list, number, text};
 
-fn result(columns: Vec<frappe_core::report::Column>, rows: Vec<Row>) -> ReportResult {
+pub(super) fn result(columns: Vec<frappe_core::report::Column>, rows: Vec<Row>) -> ReportResult {
     ReportResult {
         columns,
         result: rows,
@@ -22,12 +22,12 @@ fn result(columns: Vec<frappe_core::report::Column>, rows: Vec<Row>) -> ReportRe
     }
 }
 
-fn row(pairs: Vec<(&str, Value)>) -> Row {
+pub(super) fn row(pairs: Vec<(&str, Value)>) -> Row {
     pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
 /// Dokumen `doctype` yang diizinkan User Permission (`None` = bebas).
-fn permitted(ctx: &mut Ctx<'_>, doctype: &str) -> Result<Option<Vec<String>>> {
+pub(super) fn permitted(ctx: &mut Ctx<'_>, doctype: &str) -> Result<Option<Vec<String>>> {
     let rules = permissions::user_permissions(ctx)?;
     Ok(rules
         .get(doctype)
@@ -51,11 +51,11 @@ fn warehouse_set(ctx: &mut Ctx<'_>, filters: &Row, all: &[Row]) -> Result<Option
     Ok(set)
 }
 
-fn inside(set: Option<&[String]>, warehouse: &str) -> bool {
+pub(super) fn inside(set: Option<&[String]>, warehouse: &str) -> bool {
     set.is_none_or(|s| s.iter().any(|w| w == warehouse))
 }
 
-fn date(value: &str) -> Option<NaiveDate> {
+pub(super) fn date(value: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(value.get(..10)?, "%Y-%m-%d").ok()
 }
 

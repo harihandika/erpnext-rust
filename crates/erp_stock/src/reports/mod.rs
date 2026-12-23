@@ -12,7 +12,10 @@ use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 pub mod integrity;
 pub mod inventory;
 pub mod lists;
+pub mod movement;
+pub mod pricing;
 pub mod projected_qty;
+pub mod replenishment;
 pub mod stock_balance;
 pub mod stock_ledger;
 
@@ -30,8 +33,14 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
     for report in integrity::REPORTS {
         reg.report(report);
     }
-    for report in inventory::REPORTS {
-        reg.report(report);
+    let groups = [
+        &inventory::REPORTS[..],
+        &movement::REPORTS[..],
+        &pricing::REPORTS[..],
+        &replenishment::REPORTS[..],
+    ];
+    for report in groups.into_iter().flatten() {
+        reg.report(*report);
     }
     reg
 }
@@ -202,4 +211,28 @@ pub(crate) fn include_uom(
             row.insert(format!("{field}_{suffix}"), converted);
         }
     }
+}
+
+/// `get_allowed_companies`: Company yang diizinkan User Permission untuk `doctype` (`None` = bebas).
+pub(crate) fn allowed_companies(ctx: &mut Ctx<'_>, doctype: &str) -> Result<Option<Vec<String>>> {
+    let rules = permissions::user_permissions(ctx)?;
+    let companies: Vec<String> = rules
+        .get("Company")
+        .into_iter()
+        .flatten()
+        .filter(|r| r.applicable_for.is_empty() || r.applicable_for == doctype)
+        .map(|r| r.doc.clone())
+        .collect();
+    Ok((!companies.is_empty()).then_some(companies))
+}
+
+/// `validate_date_range`.
+pub(crate) fn date_range(filters: &Row) -> Result<(&str, &str)> {
+    let (Some(from), Some(to)) = (filter(filters, "from_date"), filter(filters, "to_date")) else {
+        return Err(Error::validation("From Date and To Date are mandatory"));
+    };
+    if from > to {
+        return Err(Error::validation("To Date cannot be before From Date."));
+    }
+    Ok((from, to))
 }
