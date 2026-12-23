@@ -7,7 +7,9 @@ use erp_stock::{PickList, StockEntry};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
-use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, single, test_store};
+use frappe_core::{
+    CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, report, single, test_store,
+};
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -265,5 +267,30 @@ fn pick_list_splits_locations_by_batch_and_serial() -> Result<()> {
         serials.locations[0].serial_no.as_deref(),
         Some("SN-0001\nSN-0002")
     );
+    Ok(())
+}
+
+#[test]
+fn serial_and_batch_reports() -> Result<()> {
+    setup!(ctx);
+    let receipt = |item: &str, qty: i64| json!({"item_code": item, "qty": qty, "basic_rate": 10, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt("B", 10))?;
+    submit(&mut ctx, "Material Receipt", receipt("S", 2))?;
+
+    let filters: Row = serde_json::from_value(
+        json!({"from_date": "2026-01-01", "to_date": "2026-12-31", "item_code": "B"}),
+    )?;
+    let balance = report::run(&mut ctx, "Batch-Wise Balance History", &filters)?;
+    assert_eq!(balance.result[0]["bal_qty"], Value::from(10));
+    assert_eq!(balance.result[0]["bal_value"], Value::from(100));
+
+    let ledger = report::run(&mut ctx, "Serial No Ledger", &Row::new())?;
+    assert_eq!(ledger.result.len(), 2);
+    assert_eq!(ledger.result[0]["status"], Value::from("Active"));
+
+    let status = report::run(&mut ctx, "Serial No Status", &Row::new())?;
+    assert_eq!(status.result.len(), 2);
+    let difference = report::run(&mut ctx, "Stock Qty vs Batch Qty", &Row::new())?;
+    assert!(difference.result.is_empty());
     Ok(())
 }
