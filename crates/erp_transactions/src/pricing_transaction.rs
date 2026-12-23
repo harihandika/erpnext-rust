@@ -2,7 +2,7 @@
 //! `erpnext/accounts/doctype/pricing_rule/utils.py`, termasuk pemakaian kupon.
 //!
 //! Berbeda dari Python: peringatan (`msgprint`) dikembalikan ke pemanggil, dan nama Pricing Rule di dalamnya
-//! tidak berupa tautan. Aturan ber-`condition` ditolak seperti di [`crate::pricing_rule`].
+//! tidak berupa tautan. Aturan ber-`condition` disaring seperti di [`crate::pricing_rule`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -109,7 +109,7 @@ pub fn get_transaction_pricing_rules(
         candidates,
         None,
     )?;
-    for rule in filter_by_condition(candidates, Some(&previous))? {
+    for rule in filter_by_condition(ctx, candidates, Some(&previous))? {
         let percentage = float(&rule, "discount_percentage");
         let (field, discount) = if percentage != 0.0 {
             ("additional_discount_percentage", percentage)
@@ -298,7 +298,7 @@ pub fn apply_pricing_rule_on_transaction(
     let applied_before = get_transaction_pricing_rules(ctx, doctype, doc, previous)?;
     let has_rule_discount = !applied_before.is_empty() && !is_transaction_discount_changed(doc, previous);
     let rules = filter_for_qty_amount(ctx, float(doc, "total_qty"), float(doc, "total"), rules, None)?;
-    let rules = filter_by_condition(rules, Some(&args))?;
+    let rules = filter_by_condition(ctx, rules, Some(&args))?;
     let matched: BTreeSet<String> = rules.iter().map(|r| text(r, "name").to_string()).collect();
     remove_free_item(ctx, doc, &matched)?;
 

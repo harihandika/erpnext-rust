@@ -1416,10 +1416,21 @@ pub fn doc_value(ctx: &Ctx<'_>, doctype: &str, row: &Row) -> Result<Value> {
     let meta = ctx.doctype(doctype)?;
     let mut out = row.clone();
     out.insert("doctype".into(), Value::from(doctype));
+    // `as_dict` memuat semua field: yang kosong `None`, Check 0, tabel kosong.
+    for field in meta.value_fields() {
+        out.entry(field.fieldname.as_str()).or_insert(Value::Null);
+    }
+    for (field, _) in meta.table_fields() {
+        out.entry(field.fieldname.as_str())
+            .or_insert_with(|| Value::Array(Vec::new()));
+    }
     for field in &meta.fields {
         let Some(value) = out.get_mut(&field.fieldname) else {
             continue;
         };
+        if value.is_null() && field.fieldtype != FieldType::Check {
+            continue;
+        }
         match field.fieldtype {
             FieldType::Int | FieldType::LongInt | FieldType::Check => {
                 *value = Value::from(num::cint(value, 0));

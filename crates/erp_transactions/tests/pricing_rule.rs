@@ -301,21 +301,33 @@ fn cumulative_condition_removed_rate_and_amount_suggestion() -> Result<()> {
     let (out, _) = details(&mut ctx, &line(json!({})), None)?;
     assert_eq!(out["discount_amount"].as_f64(), Some(10.0));
 
-    // condition: tanpa dokumen diterapkan, dengan dokumen ditolak sampai safe_eval tersedia
+    // condition: tanpa dokumen diterapkan; dengan dokumen hanya bila syaratnya benar
     clear_rules(&mut ctx)?;
     insert_rule(
         &mut ctx,
-        &rule("PR-COND", json!({"condition": "grand_total > 0"})),
+        &rule("PR-COND", json!({"condition": "grand_total > 50"})),
     )?;
-    assert!(details(&mut ctx, &line(json!({})), None).is_ok());
-    let doc = json!({"doctype": "Sales Order", "items": []});
-    let error = details(&mut ctx, &line(json!({})), Some(&doc))
-        .map(|_| String::new())
-        .unwrap_or_else(|e| e.to_string());
-    assert!(
-        error.starts_with("Pricing Rule PR-COND has a condition"),
-        "{error}"
-    );
+    let (out, _) = details(&mut ctx, &line(json!({})), None)?;
+    assert_eq!(out["discount_percentage"].as_f64(), Some(10.0));
+    for (doc, applied) in [
+        (
+            json!({"doctype": "Sales Order", "grand_total": 100, "items": []}),
+            true,
+        ),
+        (
+            json!({"doctype": "Sales Order", "grand_total": 10, "items": []}),
+            false,
+        ),
+        // Syarat yang gagal dievaluasi dilewati.
+        (json!({"doctype": "Sales Order", "items": []}), false),
+    ] {
+        let (out, _) = details(&mut ctx, &line(json!({})), Some(&doc))?;
+        assert_eq!(
+            out["discount_percentage"].as_f64() == Some(10.0),
+            applied,
+            "{doc} {out}"
+        );
+    }
 
     // aturan Rate yang tidak lagi berlaku: harga Price List diambil lagi
     clear_rules(&mut ctx)?;

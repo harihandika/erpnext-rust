@@ -5,8 +5,8 @@
 //! Pricing Rule ditambah kolom baris anaknya (`item_code`/`item_group`/`brand` dan `uom`).
 //!
 //! Berbeda dari Python:
-//! - `condition` adalah ekspresi Python (`safe_eval`), yang belum ada di `frappe_core`. Aturan berkondisi ditolak
-//!   dengan error bila dokumen diberikan, alih-alih dilewati atau diterapkan diam-diam.
+//! - `condition` dievaluasi dengan [`frappe_core::safe_eval`] (sebagian bahasa Python). Aturan yang syaratnya
+//!   gagal dievaluasi dilewati, seperti Python, tanpa Error Log.
 //! - Daftar `apply_rule_on_other_items` dan `applied_on_items` urut sesuai baris aturan (Python memakai `set`,
 //!   urutannya acak).
 //!
@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use frappe_core::format::fmt_money;
 use frappe_core::meta::serde_json::{self, Map, Value};
 use frappe_core::num::flt;
-use frappe_core::{Ctx, Error, Result, nestedset};
+use frappe_core::{Ctx, Error, Result, nestedset, safe_eval};
 
 use crate::get_item_details::{
     get_conversion_factor, get_price_list_rate, py_json_str, set_transaction_type,
@@ -352,17 +352,35 @@ fn query_rules(ctx: &mut Ctx<'_>, apply_on: &str, args: &mut Value) -> Result<Ve
     Ok(found)
 }
 
-/// `filter_pricing_rule_based_on_condition`.
-pub(crate) fn filter_by_condition(rules: Vec<Value>, doc: Option<&Value>) -> Result<Vec<Value>> {
-    if doc.is_some() {
-        if let Some(rule) = rules.iter().find(|r| set(r, "condition").is_some()) {
-            return Err(Error::validation(format!(
-                "Pricing Rule {} has a condition; evaluating Python expressions is not supported yet",
-                text(rule, "name")
-            )));
-        }
+/// `filter_pricing_rule_based_on_condition`: aturan ber-`condition` hanya dipakai bila syaratnya benar untuk
+/// dokumen.
+pub(crate) fn filter_by_condition(
+    ctx: &mut Ctx<'_>,
+    rules: Vec<Value>,
+    doc: Option<&Value>,
+) -> Result<Vec<Value>> {
+    let Some(Value::Object(row)) = doc else {
+        return Ok(rules);
+    };
+    if rules.iter().all(|r| set(r, "condition").is_none()) {
+        return Ok(rules);
     }
-    Ok(rules)
+    let doctype = row.get("doctype").and_then(Value::as_str).unwrap_or_default();
+    let locals = if ctx.registry.has(doctype) {
+        match safe_eval::doc_value(ctx, doctype, row)? {
+            Value::Object(typed) => typed,
+            _ => row.clone(),
+        }
+    } else {
+        row.clone()
+    };
+    Ok(rules
+        .into_iter()
+        .filter(|rule| {
+            set(rule, "condition")
+                .is_none_or(|condition| safe_eval::matches(ctx, condition, &locals).unwrap_or(false))
+        })
+        .collect())
 }
 
 fn apply_multiple(rules: &[Value]) -> bool {
@@ -391,7 +409,7 @@ pub fn get_pricing_rules(
             .into_iter()
             .filter(|r| !flag(r, "coupon_code_based") || coupon.as_deref() == Some(text(r, "name")))
             .collect();
-        found.extend(filter_by_condition(candidates, doc)?);
+        found.extend(filter_by_condition(ctx, candidates, doc)?);
         if found.first().is_some_and(|r| flag(r, "has_priority")) {
             continue;
         }
