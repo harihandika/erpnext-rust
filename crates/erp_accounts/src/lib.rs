@@ -16,6 +16,7 @@ pub mod bank_reconciliation;
 pub mod budget;
 pub mod dunning;
 pub mod exchange_rate_revaluation;
+pub mod invoice_discounting;
 pub mod jobs;
 pub mod journal_entry;
 pub mod loyalty;
@@ -50,6 +51,7 @@ use subscription::Billing;
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<BankGuarantee>()
+        .controller::<InvoiceDiscounting>()
         .controller::<CashierClosing>()
         .controller::<ShareTransfer>()
         .controller::<RepostAccountingLedger>()
@@ -84,6 +86,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     subscription::register(reg);
     pos_session::register(reg);
     journal_entry::register(reg);
+    invoice_discounting::register(reg);
     master_api::register(reg);
     tools_api::register(reg);
     repost::register(reg);

@@ -945,9 +945,16 @@ fn update_outstanding(ctx: &mut Ctx<'_>, entries: &[GlEntry], options: PostingOp
             ("account", Value::from(s(&entry.account))),
             ("party", Value::from(s(&entry.party))),
         ];
-        let outstanding: Decimal = ctx
-            .store
-            .find(PaymentLedgerEntry::DOCTYPE, &filters)?
+        let rows = ctx.store.find(PaymentLedgerEntry::DOCTYPE, &filters)?;
+        // Seperti `get_voucher_outstandings`: tanpa baris voucher itu sendiri di akun ini (mis. akun
+        // diskonto faktur), sisa tagihan tidak diubah.
+        if !rows
+            .iter()
+            .any(|r| text(r, "voucher_type") == against.0 && text(r, "voucher_no") == against.1)
+        {
+            continue;
+        }
+        let outstanding: Decimal = rows
             .iter()
             .filter(|r| !flag(r, "delinked"))
             .map(|r| flt(r.get("amount_in_account_currency").unwrap_or(&Value::Null)))

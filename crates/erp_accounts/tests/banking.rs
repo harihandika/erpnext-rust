@@ -4,8 +4,8 @@ use erp_accounts::bank::{get_payment_entries, unreconcile_transaction, update_cl
 use erp_accounts::bank_reconciliation::{MatchFilter, get_linked_payments, reconcile_vouchers};
 use erp_accounts::dunning::create_dunning;
 use erp_accounts::{
-    BankClearance, BankTransaction, Dunning, JournalEntry, PaymentEntry, RepostAccountingLedger,
-    RepostPaymentLedger, SalesInvoice,
+    BankClearance, BankTransaction, Dunning, InvoiceDiscounting, JournalEntry, PaymentEntry,
+    RepostAccountingLedger, RepostPaymentLedger, SalesInvoice,
 };
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
@@ -1142,5 +1142,82 @@ fn payment_reconciliation_from_journal_entry() -> Result<()> {
     document::cancel(&mut ctx, &mut entry)?;
     assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
     assert_eq!(outstanding(&mut ctx, &second.base.name)?, 100_000);
+    Ok(())
+}
+
+#[test]
+fn invoice_discounting_follows_loan() -> Result<()> {
+    setup!(ctx);
+    for (name, kind) in [
+        ("Diskonto Kredit", "Receivable"),
+        ("Diskonto", "Receivable"),
+        ("Diskonto Macet", "Receivable"),
+        ("Pinjaman", ""),
+        ("Biaya Bank", "Expense Account"),
+    ] {
+        ctx.store.insert(
+            "Account",
+            row(
+                json!({"name": format!("{name} - C"), "account_name": name, "company": "_C", "is_group": 0,
+                "report_type": "Balance Sheet", "account_type": kind, "account_currency": "IDR",
+                "docstatus": 0, "lft": 0, "rgt": 0}),
+            )?,
+        )?;
+    }
+    let si = invoice(&mut ctx, "2026-12-20", "2027-01-20", None)?;
+    let mut loan: InvoiceDiscounting = serde_json::from_value(json!({
+        "company": "_C", "posting_date": "2026-12-21", "loan_start_date": "2026-12-21", "loan_period": 30,
+        "bank_account": "Bank - C", "short_term_loan": "Pinjaman - C", "bank_charges": 2000,
+        "bank_charges_account": "Biaya Bank - C", "accounts_receivable_credit": "Diskonto Kredit - C",
+        "accounts_receivable_discounted": "Diskonto - C", "accounts_receivable_unpaid": "Diskonto Macet - C",
+        "invoices": [{"sales_invoice": si.base.name, "customer": "Budi", "outstanding_amount": 100_000}]}))?;
+    document::insert(&mut ctx, &mut loan)?;
+    document::submit(&mut ctx, &mut loan)?;
+    assert_eq!(loan.total_amount, dec("100000"));
+    assert_eq!(balance(&mut ctx, "Diskonto Kredit - C")?, 100_000);
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, 0);
+
+    // pencairan: draft jurnal dari endpoint, lalu disubmit
+    const PATH: &str = "erpnext.accounts.doctype.invoice_discounting.invoice_discounting";
+    let draft = |ctx: &mut Ctx<'_>, name: &str| -> Result<JournalEntry> {
+        let value = call(
+            ctx,
+            &format!("{PATH}.{name}"),
+            "POST",
+            json!({"name": loan.base.name}),
+        )?;
+        let mut je: JournalEntry = serde_json::from_value(value)?;
+        je.naming_series = Some("ACC-JV-.YYYY.-".into());
+        je.posting_date = day(12, 22);
+        document::insert(ctx, &mut je)?;
+        document::submit(ctx, &mut je)?;
+        Ok(je)
+    };
+    draft(&mut ctx, "create_disbursement_entry")?;
+    let status = |ctx: &mut Ctx<'_>, name: &str| -> Result<String> {
+        let doc: InvoiceDiscounting = document::get(ctx, name)?;
+        Ok(doc.status.unwrap_or_default())
+    };
+    assert_eq!(status(&mut ctx, &loan.base.name)?, "Disbursed");
+    assert_eq!(balance(&mut ctx, "Bank - C")?, 98_000);
+    assert_eq!(balance(&mut ctx, "Diskonto - C")?, 100_000);
+    let current: SalesInvoice = document::get(&mut ctx, &si.base.name)?;
+    assert_eq!(current.status.as_deref(), Some("Unpaid and Discounted"));
+
+    let mut settlement = draft(&mut ctx, "close_loan")?;
+    assert_eq!(status(&mut ctx, &loan.base.name)?, "Settled");
+    assert_eq!(balance(&mut ctx, "Pinjaman - C")?, 0);
+    assert_eq!(balance(&mut ctx, "Diskonto Macet - C")?, 100_000);
+    document::cancel(&mut ctx, &mut settlement)?;
+    assert_eq!(status(&mut ctx, &loan.base.name)?, "Disbursed");
+
+    // invoice yang sudah didiskontokan tidak ditawarkan lagi
+    let open = call(
+        &mut ctx,
+        &format!("{PATH}.get_invoices"),
+        "GET",
+        json!({"filters": {"company": "_C"}}),
+    )?;
+    assert_eq!(open, json!([]));
     Ok(())
 }

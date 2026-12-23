@@ -722,6 +722,13 @@ pub(crate) fn refresh_status(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Re
         (number("grand_total"), number("rounded_total")),
         (number("base_grand_total"), number("base_rounded_total")),
     );
-    let status = invoice_status(number("outstanding_amount"), total, due, ctx.now().date());
+    let mut status = invoice_status(number("outstanding_amount"), total, due, ctx.now().date()).to_string();
+    if doctype == "Sales Invoice"
+        && status != "Paid"
+        && crate::invoice_discounting::discounted(&row)
+        && crate::invoice_discounting::is_disbursed(ctx, name)?
+    {
+        status.push_str(" and Discounted");
+    }
     store::set_value(ctx.store, doctype, name, &[("status", Value::from(status))])
 }

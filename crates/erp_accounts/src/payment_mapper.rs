@@ -175,7 +175,8 @@ pub fn get_payment_entry(
         "Purchase Invoice" => "credit_to",
         _ => "",
     };
-    let mut party_account = text(&doc, account_field).to_string();
+    let stored = text(&doc, account_field).to_string();
+    let mut party_account = crate::invoice_discounting::invoice_party_account(ctx, dt, dn, &stored)?;
     if party_account.is_empty() {
         party_account = find_party_account(ctx, party_type, &party, &company)?.unwrap_or_default();
     }

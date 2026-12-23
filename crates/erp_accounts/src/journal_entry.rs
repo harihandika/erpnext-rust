@@ -307,8 +307,14 @@ impl JournalEntry {
             let party = text(&document, party_field);
             match account_field {
                 Some(field) => {
+                    let expected = crate::invoice_discounting::invoice_party_account(
+                        ctx,
+                        &kind,
+                        &name,
+                        text(&document, field),
+                    )?;
                     if s(&self.voucher_type) != "Exchange Gain Or Loss"
-                        && (party != s(&row.party) || text(&document, field) != s(&row.account))
+                        && (party != s(&row.party) || expected != s(&row.account))
                     {
                         let (label, account_label) = if field == "debit_to" {
                             ("Customer", "Debit To")
@@ -674,6 +680,7 @@ impl Controller for JournalEntry {
                     | "Purchase Invoice"
                     | "Sales Order"
                     | "Purchase Order"
+                    | "Invoice Discounting"
             )
         }) {
             return throw(format!(
@@ -746,6 +753,7 @@ impl Controller for JournalEntry {
         make_gl_entries(ctx, gl_map, options)?;
         validate_posted_expenses(ctx, "Journal Entry", &self.base.name)?;
         refresh_changed(ctx, &before)?;
+        crate::invoice_discounting::update_from_journal(ctx, self)?;
         self.update_references(ctx)
     }
 
@@ -757,6 +765,7 @@ impl Controller for JournalEntry {
         // baris hasil rekonsiliasi tidak ditemukan lewat GL Entry, yang masih tanpa voucher lawan
         delink_payment_ledger(ctx, "Journal Entry", &self.base.name)?;
         refresh_changed(ctx, &before)?;
+        crate::invoice_discounting::update_from_journal(ctx, self)?;
         self.update_references(ctx)
     }
 }

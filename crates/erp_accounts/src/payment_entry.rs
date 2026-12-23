@@ -349,10 +349,15 @@ impl PaymentEntry {
                 } else {
                     "credit_to"
                 };
-                if text(&document, account_field) != party_account {
+                let expected = crate::invoice_discounting::invoice_party_account(
+                    ctx,
+                    doctype,
+                    &name,
+                    text(&document, account_field),
+                )?;
+                if expected != party_account {
                     return throw(format!(
-                        "Row #{idx}: {kind} {name} uses account {}, not {party_account}",
-                        text(&document, account_field)
+                        "Row #{idx}: {kind} {name} uses account {expected}, not {party_account}"
                     ));
                 }
                 money.flt(number("outstanding_amount"))
