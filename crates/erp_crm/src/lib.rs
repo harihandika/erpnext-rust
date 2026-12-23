@@ -24,6 +24,8 @@ mod booking;
 
 pub mod campaign;
 pub mod contract;
+pub mod email_campaign;
+pub mod events;
 pub mod jobs;
 pub mod lead;
 pub mod opportunity;
@@ -32,6 +34,7 @@ pub mod util;
 
 pub use doctypes::*;
 
+use frappe_core::document::DocEvent;
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::scheduler::Frequency;
 use frappe_core::{Registry, Result};
@@ -46,6 +49,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<Contract>()
         .controller::<ContractTemplate>()
         .controller::<CrmSettings>()
+        .controller::<EmailCampaign>()
         .controller::<Lead>()
         .controller::<MarketSegment>()
         .controller::<Opportunity>()
@@ -61,6 +65,13 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         reg.add(meta);
     }
     Ok(reg
+        .doc_event("Event", DocEvent::AfterInsert, events::link_events_with_prospect)
+        .doc_event("Contact", DocEvent::Validate, events::update_lead_phone_numbers)
+        .scheduler_event(
+            Frequency::DailyMaintenance,
+            email_campaign::STATUS_JOB,
+            email_campaign::set_email_campaign_status,
+        )
         .scheduler_event(
             Frequency::HourlyMaintenance,
             appointment::EXPIRE_JOB,

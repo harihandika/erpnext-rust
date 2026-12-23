@@ -508,7 +508,12 @@ fn busy_agents(ctx: &mut Ctx<'_>, scheduled: NaiveDateTime, exclude: &str) -> Re
 fn agents_by_workload(ctx: &mut Ctx<'_>, date: frappe_core::meta::chrono::NaiveDate) -> Result<Vec<String>> {
     let mut workload: Vec<(String, i64)> = Vec::new();
     for agent in settings(ctx)?.agent_list {
-        let user = s(&agent.user).to_string();
+        // Tabel anak milik inti (Assignment Rule User), jadi berupa JSON.
+        let user = agent
+            .get("user")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         match workload.iter_mut().find(|(u, _)| *u == user) {
             Some((_, n)) => *n += 1,
             None => workload.push((user, 1)),
