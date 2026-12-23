@@ -19,6 +19,7 @@ pub mod financial_statements;
 pub mod general_ledger;
 pub mod integrity;
 pub mod ledger;
+pub mod party_ledger_summary;
 pub mod receivable;
 pub mod summary;
 pub mod trial_balance;
@@ -125,6 +126,20 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
             add_total_row: true,
             execute: summary::payable_summary,
+        },
+        Report {
+            name: "Customer Ledger Summary",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: true,
+            execute: party_ledger_summary::customer,
+        },
+        Report {
+            name: "Supplier Ledger Summary",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: true,
+            execute: party_ledger_summary::supplier,
         },
         Report {
             name: "Account Balance",

@@ -14,6 +14,7 @@ fn registry() -> Result<Registry> {
     erp_setup::register(&mut reg)?;
     erp_accounts_core::register(&mut reg)?;
     erp_accounts::register(&mut reg)?;
+    erp_party::register(&mut reg)?;
     Ok(reg)
 }
 
@@ -588,5 +589,69 @@ fn accounts_receivable_ageing() -> Result<()> {
         message(report::run(&mut ctx, "Accounts Receivable", &f)),
         "Filter for_revaluation_journals is not supported yet"
     );
+    Ok(())
+}
+
+/// Ringkasan per pelanggan: saldo awal, tagihan, pembayaran, dan akun penyesuaian terpisah.
+#[test]
+fn customer_ledger_summary_with_adjustment() -> Result<()> {
+    setup!(ctx);
+    let values = [("account_type", Value::from("Expense Account"))];
+    frappe_core::store::set_value(ctx.store, "Account", "HPP - C", &values)?;
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let receivable = |side: &str, amount: f64| {
+        let mut line = json!({"account": "Piutang - C", "party_type": "Customer", "party": "Budi",
+            "cost_center": "Main - C"});
+        line[side] = Value::from(amount);
+        line
+    };
+    let line = |account: &str, side: &str, amount: f64| {
+        let mut line = json!({"account": account, "cost_center": "Main - C"});
+        line[side] = Value::from(amount);
+        line
+    };
+    let (debit, credit) = ("debit_in_account_currency", "credit_in_account_currency");
+    for (date, accounts) in [
+        (
+            "2026-09-01",
+            json!([
+                receivable(debit, 1_000_000.0),
+                line("Penjualan - C", credit, 1_000_000.0)
+            ]),
+        ),
+        (
+            "2026-11-01",
+            json!([
+                line("Kas - C", debit, 90_000.0),
+                line("HPP - C", debit, 10_000.0),
+                receivable(credit, 100_000.0)
+            ]),
+        ),
+        (
+            "2026-12-01",
+            json!([
+                receivable(debit, 500_000.0),
+                line("Penjualan - C", credit, 500_000.0)
+            ]),
+        ),
+    ] {
+        submit_journal(&mut ctx, date, accounts)?;
+    }
+    let f = filters(json!({"company": "_C", "from_date": "2026-10-01", "to_date": "2026-12-31"}))?;
+    let out = report::run(&mut ctx, "Customer Ledger Summary", &f)?;
+    let found = out.result.iter().find(|r| text(r, "party") == "Budi");
+    let keys = [
+        "opening_balance",
+        "invoiced_amount",
+        "paid_amount",
+        "adj_hpp___c",
+        "closing_balance",
+    ];
+    let got: Vec<i64> = found.map_or_else(Vec::new, |r| keys.iter().map(|k| amt(r, k)).collect());
+    assert_eq!(got, vec![1_000_000, 500_000, 90_000, 10_000, 1_400_000]);
+    assert_eq!(found.map(|r| text(r, "dr_or_cr")).as_deref(), Some("Dr"));
     Ok(())
 }
