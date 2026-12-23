@@ -6,7 +6,7 @@
 //! `recreate_stock_ledgers`, dan `recalculate_valuation_rate`.
 
 use frappe_core::document;
-use frappe_core::meta::chrono::NaiveTime;
+use frappe_core::meta::chrono::{NaiveDate, NaiveTime};
 use frappe_core::meta::serde::Deserialize;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::method::Method;
@@ -17,7 +17,7 @@ use frappe_core::{Ctx, Error, Registry, Result, single};
 
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_stock_core::RepostItemValuation;
-use erp_stock_core::ledger::repost_stock;
+use erp_stock_core::ledger::{posting_datetime, repost_stock};
 
 use crate::common::flag;
 use crate::reports::integrity::{checked_ledger, is_correct};
@@ -39,8 +39,14 @@ fn set_status(ctx: &mut Ctx<'_>, name: &str, status: &str, error: Option<&str>) 
 
 /// Entri ledger aktif yang dihitung ulang oleh sebuah antrean.
 fn targets(ctx: &mut Ctx<'_>, entry: &Row) -> Result<Vec<(String, String, String, String)>> {
-    let from = format!("{} {}", text(entry, "posting_date"), text(entry, "posting_time"));
     if text(entry, "based_on") != "Transaction" {
+        let date = NaiveDate::parse_from_str(text(entry, "posting_date"), "%Y-%m-%d")
+            .map_err(|_| Error::validation("Posting date is required"))?;
+        let time = NaiveTime::parse_from_str(text(entry, "posting_time"), "%H:%M:%S%.f").unwrap_or_default();
+        // tanpa pecahan nol, supaya entri pada waktu yang sama ikut terhitung
+        let from = posting_datetime(date, Some(time))
+            .format("%Y-%m-%d %H:%M:%S%.f")
+            .to_string();
         return Ok(vec![(
             text(entry, "item_code").to_string(),
             text(entry, "warehouse").to_string(),
