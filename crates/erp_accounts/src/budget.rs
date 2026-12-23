@@ -41,7 +41,7 @@ fn add_months(date: NaiveDate, months: u32) -> NaiveDate {
 
 /// `frappe.scrub`.
 fn scrub(text: &str) -> String {
-    text.replace(' ', "_").replace('-', "_").to_lowercase()
+    text.replace([' ', '-'], "_").to_lowercase()
 }
 
 /// `fmt_money` tanpa mata uang: pemisah ribuan `,` dan dua desimal.

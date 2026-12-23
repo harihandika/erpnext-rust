@@ -696,7 +696,7 @@ pub(crate) fn columns(periods: &[Period], periodicity: &str, accumulated_values:
     columns
 }
 
-fn last_total<'a>(rows: &'a [Row]) -> Option<&'a Row> {
+fn last_total(rows: &[Row]) -> Option<&Row> {
     // baris total diikuti baris kosong
     if rows.len() > 1 && rows.last().is_some_and(Row::is_empty) {
         rows.get(rows.len() - 2)
