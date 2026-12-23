@@ -587,3 +587,74 @@ fn material_request_lifecycle() -> Result<()> {
     assert!(error.to_string().contains("multiple times"), "{error}");
     Ok(())
 }
+
+#[test]
+fn stock_balance_report() -> Result<()> {
+    use frappe_core::{report, store};
+
+    setup!(ctx);
+    for (qty, rate, day) in [(10, 100, 1), (5, 130, 10)] {
+        let line = json!({"item_code": "A", "qty": qty, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+        let mut doc = entry("Material Receipt", line)?;
+        doc.set_posting_time = true;
+        doc.posting_date = NaiveDate::from_ymd_opt(2026, 12, day);
+        doc.posting_time = Some(Default::default());
+        document::insert(&mut ctx, &mut doc)?;
+        document::submit(&mut ctx, &mut doc)?;
+    }
+    submit(
+        &mut ctx,
+        "Material Transfer",
+        json!({"item_code": "A", "qty": 4, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"}),
+    )?;
+    for (name, lft) in [("Gudang - C", 2), ("Cabang - C", 4)] {
+        store::set_value(
+            ctx.store,
+            "Warehouse",
+            name,
+            &[("lft", Value::from(lft)), ("rgt", Value::from(lft + 1))],
+        )?;
+    }
+
+    let filters = row(json!({"company": "_C", "from_date": "2026-12-05", "to_date": "2026-12-31"}))?;
+    let out = report::run(&mut ctx, "Stock Balance", &filters)?;
+    // baris Total di akhir
+    assert_eq!(out.result.len(), 3, "{:?}", out.result);
+    let find = |warehouse: &str| {
+        out.result
+            .iter()
+            .find(|r| r.get("warehouse").and_then(Value::as_str) == Some(warehouse))
+            .expect("baris gudang")
+    };
+    let gudang = find("Gudang - C");
+    let values = |r: &Row| {
+        [
+            "opening_qty",
+            "opening_val",
+            "in_qty",
+            "in_val",
+            "out_qty",
+            "out_val",
+            "bal_qty",
+            "bal_val",
+        ]
+        .map(|f| number(r, f))
+    };
+    assert_eq!(values(gudang), [10, 1000, 5, 650, 4, 400, 11, 1250].map(dec));
+    assert_eq!(values(find("Cabang - C")), [0, 0, 4, 400, 0, 0, 4, 400].map(dec));
+
+    let filters =
+        row(json!({"from_date": "2026-12-05", "to_date": "2026-12-09", "warehouse": "Gudang - C"}))?;
+    let out = report::run(&mut ctx, "Stock Balance", &filters)?;
+    assert_eq!(out.result.len(), 2);
+    assert_eq!(values(&out.result[0]), [10, 1000, 0, 0, 0, 0, 10, 1000].map(dec));
+
+    let filters = row(json!({"from_date": "2026-12-05", "to_date": "2026-12-31", "item_code": ["Z"]}))?;
+    assert!(
+        report::run(&mut ctx, "Stock Balance", &filters)?
+            .result
+            .is_empty()
+    );
+    assert!(report::run(&mut ctx, "Stock Balance", &Row::new()).is_err());
+    Ok(())
+}

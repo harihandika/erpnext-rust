@@ -1,4 +1,4 @@
-//! Laporan stok (Script Report, STK-07): Stock Projected Qty dan Stock Ledger.
+//! Laporan stok (Script Report, STK-07): Stock Projected Qty, Stock Ledger, dan Stock Balance.
 //!
 //! Tiap laporan mengisi [`Report`] dan didaftarkan lewat [`register`]; filter dibaca dari [`Row`] seperti
 //! `frappe._dict(filters)`.
@@ -7,14 +7,19 @@ use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
 use frappe_core::report::Column;
-use frappe_core::{Ctx, Registry, Result, Row, permissions};
+use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 
 pub mod projected_qty;
+pub mod stock_balance;
 pub mod stock_ledger;
+
+pub(crate) use crate::common::flag;
 
 /// Mendaftarkan semua laporan stok.
 pub fn register(reg: &mut Registry) -> &mut Registry {
-    reg.report(projected_qty::REPORT).report(stock_ledger::REPORT)
+    reg.report(projected_qty::REPORT)
+        .report(stock_ledger::REPORT)
+        .report(stock_balance::REPORT)
 }
 
 /// Nilai teks sebuah kolom (`None`/`null` jadi kosong).
@@ -29,6 +34,46 @@ pub(crate) fn filter<'r>(filters: &'r Row, key: &str) -> Option<&'r str> {
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|v| !v.is_empty())
+}
+
+/// Filter berupa teks tunggal, daftar, atau teks JSON daftar.
+pub(crate) fn list(filters: &Row, key: &str) -> Vec<String> {
+    match filters.get(key) {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+            .collect(),
+        Some(Value::String(s)) if s.trim_start().starts_with('[') => {
+            serde_json::from_str::<Vec<String>>(s).unwrap_or_default()
+        }
+        Some(Value::String(s)) if !s.trim().is_empty() => vec![s.trim().to_string()],
+        _ => Vec::new(),
+    }
+}
+
+/// `apply_warehouse_filter`: nama gudang di subtree gudang `names`; nama yang tidak dikenal ditolak.
+pub(crate) fn in_subtrees(all: &[Row], names: &[String]) -> Result<Vec<String>> {
+    let ranges: Vec<(Decimal, Decimal)> = all
+        .iter()
+        .filter(|w| names.iter().any(|n| n == text(w, "name")))
+        .map(|w| (number(w, "lft"), number(w, "rgt")))
+        .collect();
+    let mut unique = names.to_vec();
+    unique.sort();
+    unique.dedup();
+    if ranges.len() != unique.len() {
+        return Err(Error::validation("Invalid warehouse filter"));
+    }
+    Ok(all
+        .iter()
+        .filter(|w| {
+            let (lft, rgt) = (number(w, "lft"), number(w, "rgt"));
+            ranges.iter().any(|(l, r)| lft >= *l && rgt <= *r)
+        })
+        .map(|w| text(w, "name").to_string())
+        .collect())
 }
 
 /// `flt(row.key)` sebagai Decimal.

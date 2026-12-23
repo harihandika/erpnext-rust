@@ -1,0 +1,351 @@
+//! Laporan Stock Balance (STK-07-042). Port inti `stock/report/stock_balance/stock_balance.py`.
+//!
+//! Satu baris per (item, gudang): saldo awal, masuk, keluar, dan saldo akhir (qty dan nilai) dari Stock Ledger
+//! Entry sampai `to_date`. Voucher pembukaan (Stock Entry `is_opening`, Stock Reconciliation `Opening Stock`) ikut
+//! saldo awal; Stock Reconciliation dihitung dari selisih terhadap saldo berjalan.
+//!
+//! Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry (netting), rate pool, `reserved_stock` dari
+//! Stock Reservation Entry (selalu 0), umur stok, atribut varian, dan kolom UOM alternatif.
+
+use std::collections::HashMap;
+
+use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::serde_json::Value;
+use frappe_core::report::{Column, Report, ReportResult};
+use frappe_core::store::{self, Row};
+use frappe_core::{Ctx, Error, Result, single};
+
+use super::{
+    column, filter, flag, in_subtrees, include_uom, json_number, list, number, reposting_message, text,
+};
+use crate::common::{Precision, decimal, float};
+
+/// Definisi laporan.
+pub const REPORT: Report = Report {
+    name: "Stock Balance",
+    ref_doctype: "Stock Ledger Entry",
+    roles: &["Stock User", "Accounts Manager"],
+    add_total_row: true,
+    execute,
+};
+
+/// Kolom yang ikut dikonversi `include_uom`.
+const CONVERTIBLE: &[(&str, &str)] = &[
+    ("bal_qty", "qty"),
+    ("opening_qty", "qty"),
+    ("in_qty", "qty"),
+    ("out_qty", "qty"),
+    ("val_rate", "rate"),
+    ("reserved_stock", "qty"),
+];
+
+const CURRENCY: &str = "Company:company:default_currency";
+
+fn columns(filters: &Row) -> Vec<Column> {
+    let valuation = filter(filters, "valuation_field_type").unwrap_or("Currency");
+    let valuation_options = (valuation == "Currency").then_some(CURRENCY);
+    vec![
+        column("item_code", "Item", "Link", Some("Item"), 100),
+        column("item_name", "Item Name", "Data", None, 150),
+        column("item_group", "Item Group", "Link", Some("Item Group"), 100),
+        column("warehouse", "Warehouse", "Link", Some("Warehouse"), 100),
+        column("stock_uom", "Stock UOM", "Link", Some("UOM"), 90),
+        column("bal_qty", "Balance Qty", "Float", None, 100),
+        column("bal_val", "Balance Value", "Currency", Some(CURRENCY), 100),
+        column("opening_qty", "Opening Qty", "Float", None, 100),
+        column("opening_val", "Opening Value", "Currency", Some(CURRENCY), 110),
+        column("in_qty", "In Qty", "Float", None, 80),
+        column("in_val", "In Value", "Float", None, 80),
+        column("out_qty", "Out Qty", "Float", None, 80),
+        column("out_val", "Out Value", "Float", None, 80),
+        column("val_rate", "Valuation Rate", valuation, valuation_options, 90),
+        column("reserved_stock", "Reserved Stock", "Float", None, 80),
+        column("company", "Company", "Link", Some("Company"), 100),
+    ]
+}
+
+#[derive(Debug, Default)]
+struct Balance {
+    item_code: String,
+    warehouse: String,
+    company: String,
+    item_name: String,
+    item_group: String,
+    stock_uom: String,
+    opening_qty: Decimal,
+    opening_val: Decimal,
+    in_qty: Decimal,
+    in_val: Decimal,
+    out_qty: Decimal,
+    out_val: Decimal,
+    bal_qty: Decimal,
+    bal_val: Decimal,
+    val_rate: Decimal,
+}
+
+/// Item yang lolos filter `item_code`, `item_group` (beserta turunannya), dan `brand`, diingat per kode.
+struct Items {
+    codes: Vec<String>,
+    groups: Option<Vec<String>>,
+    brand: Option<String>,
+    seen: HashMap<String, Option<Row>>,
+}
+
+impl Items {
+    fn new(ctx: &mut Ctx<'_>, filters: &Row) -> Result<Items> {
+        let groups = match filter(filters, "item_group") {
+            Some(group) => {
+                let range = store::get(ctx.store, "Item Group", group)?
+                    .map(|g| (number(&g, "lft"), number(&g, "rgt")));
+                let mut names = vec![group.to_string()];
+                if let Some((lft, rgt)) = range {
+                    names.extend(
+                        ctx.store
+                            .find("Item Group", &[])?
+                            .iter()
+                            .filter(|g| number(g, "lft") > lft && number(g, "rgt") < rgt)
+                            .map(|g| text(g, "name").to_string()),
+                    );
+                }
+                Some(names)
+            }
+            None => None,
+        };
+        Ok(Items {
+            codes: list(filters, "item_code"),
+            groups,
+            brand: filter(filters, "brand").map(str::to_string),
+            seen: HashMap::new(),
+        })
+    }
+
+    fn get(&mut self, ctx: &mut Ctx<'_>, code: &str) -> Result<Option<Row>> {
+        if let Some(found) = self.seen.get(code) {
+            return Ok(found.clone());
+        }
+        let found = store::get(ctx.store, "Item", code)?.filter(|item| {
+            (self.codes.is_empty() || self.codes.iter().any(|c| c == code))
+                && self
+                    .groups
+                    .as_ref()
+                    .is_none_or(|g| g.iter().any(|g| g == text(item, "item_group")))
+                && self.brand.as_ref().is_none_or(|b| b == text(item, "brand"))
+        });
+        self.seen.insert(code.to_string(), found.clone());
+        Ok(found)
+    }
+}
+
+/// Apakah voucher ini pembukaan stok (`get_opening_vouchers`).
+fn is_opening(
+    ctx: &mut Ctx<'_>,
+    seen: &mut HashMap<(String, String), bool>,
+    kind: &str,
+    name: &str,
+    to_date: &str,
+) -> Result<bool> {
+    let (field, expected) = match kind {
+        "Stock Entry" => ("is_opening", "Yes"),
+        "Stock Reconciliation" => ("purpose", "Opening Stock"),
+        _ => return Ok(false),
+    };
+    let key = (kind.to_string(), name.to_string());
+    if let Some(found) = seen.get(&key) {
+        return Ok(*found);
+    }
+    let found = store::get(ctx.store, kind, name)?.is_some_and(|d| {
+        text(&d, field) == expected
+            && number(&d, "docstatus") == Decimal::ONE
+            && text(&d, "posting_date") <= to_date
+    });
+    seen.insert(key, found);
+    Ok(found)
+}
+
+/// Stock Ledger Entry aktif sampai `to_date` menurut filter company dan gudang, urut posting.
+fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result<Vec<Row>> {
+    let mut rows = ctx
+        .store
+        .find("Stock Ledger Entry", &[("is_cancelled", Value::from(0))])?;
+    let company = filter(filters, "company");
+    rows.retain(|r| {
+        number(r, "docstatus") < Decimal::TWO
+            && text(r, "posting_date") <= to_date
+            && company.is_none_or(|c| text(r, "company") == c)
+    });
+    let warehouses = list(filters, "warehouse");
+    let kind = filter(filters, "warehouse_type");
+    if !warehouses.is_empty() || kind.is_some() {
+        let all = ctx.store.find("Warehouse", &[])?;
+        if !warehouses.is_empty() {
+            let allowed = in_subtrees(&all, &warehouses)?;
+            rows.retain(|r| allowed.iter().any(|w| w == text(r, "warehouse")));
+        }
+        if let Some(kind) = kind {
+            rows.retain(|r| {
+                all.iter()
+                    .any(|w| text(w, "name") == text(r, "warehouse") && text(w, "warehouse_type") == kind)
+            });
+        }
+    }
+    rows.sort_by(|a, b| {
+        (text(a, "posting_datetime"), text(a, "creation"))
+            .cmp(&(text(b, "posting_datetime"), text(b, "creation")))
+    });
+    Ok(rows)
+}
+
+fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let (Some(from_date), Some(to_date)) = (filter(filters, "from_date"), filter(filters, "to_date")) else {
+        return Err(Error::validation("From Date and To Date are required"));
+    };
+    if from_date > to_date {
+        return Err(Error::validation("From Date must be before To Date"));
+    }
+    let message = reposting_message(ctx)?;
+    let currency = match filter(filters, "company") {
+        Some(company) => store::get(ctx.store, "Company", company)?
+            .map(|c| text(&c, "default_currency").to_string())
+            .unwrap_or_default(),
+        None if ctx.registry.has("Global Defaults") => {
+            single::get_value(ctx, "Global Defaults", "default_currency")?
+                .as_str()
+                .unwrap_or("")
+                .to_string()
+        }
+        None => String::new(),
+    };
+    let precision = Precision::of(ctx);
+    let round = |value: Decimal| precision.qty(float(value));
+
+    let mut items = Items::new(ctx, filters)?;
+    let mut vouchers = HashMap::new();
+    let mut index: HashMap<(String, String), usize> = HashMap::new();
+    let mut balances: Vec<Balance> = Vec::new();
+    for entry in entries(ctx, filters, to_date)? {
+        let code = text(&entry, "item_code");
+        let Some(item) = items.get(ctx, code)? else {
+            continue;
+        };
+        let warehouse = text(&entry, "warehouse");
+        let at = *index
+            .entry((code.to_string(), warehouse.to_string()))
+            .or_insert_with(|| {
+                balances.push(Balance {
+                    item_code: code.to_string(),
+                    warehouse: warehouse.to_string(),
+                    company: text(&entry, "company").to_string(),
+                    item_name: text(&item, "item_name").to_string(),
+                    item_group: text(&item, "item_group").to_string(),
+                    stock_uom: text(&item, "stock_uom").to_string(),
+                    ..Balance::default()
+                });
+                balances.len() - 1
+            });
+        let row = &mut balances[at];
+        let voucher_type = text(&entry, "voucher_type");
+        let reconciled = voucher_type == "Stock Reconciliation"
+            && !flag(&entry, "is_adjustment_entry")
+            && text(&entry, "batch_no").is_empty();
+        let (qty, value) = if reconciled {
+            (
+                number(&entry, "qty_after_transaction") - row.bal_qty,
+                number(&entry, "stock_value") - row.bal_val,
+            )
+        } else {
+            (
+                number(&entry, "actual_qty"),
+                number(&entry, "stock_value_difference"),
+            )
+        };
+        row.val_rate = number(&entry, "valuation_rate");
+        let date = text(&entry, "posting_date");
+        if date < from_date
+            || is_opening(
+                ctx,
+                &mut vouchers,
+                voucher_type,
+                text(&entry, "voucher_no"),
+                to_date,
+            )?
+        {
+            row.opening_qty += qty;
+            row.opening_val += value;
+        } else {
+            if round(qty) >= 0.0 {
+                row.in_qty += qty;
+            } else {
+                row.out_qty += qty.abs();
+            }
+            if round(value) >= 0.0 {
+                row.in_val += value;
+            } else {
+                row.out_val += value.abs();
+            }
+        }
+        row.bal_qty += qty;
+        row.bal_val += value;
+    }
+
+    let include_zero = flag(filters, "include_zero_stock_items");
+    let uom = filter(filters, "include_uom");
+    let mut rows = Vec::new();
+    let mut factors = Vec::new();
+    for b in balances {
+        let numbers = [
+            ("opening_qty", b.opening_qty),
+            ("opening_val", b.opening_val),
+            ("in_qty", b.in_qty),
+            ("in_val", b.in_val),
+            ("out_qty", b.out_qty),
+            ("out_val", b.out_val),
+            ("bal_qty", b.bal_qty),
+            ("bal_val", b.bal_val),
+        ];
+        // `filter_items_with_no_transactions`: baris tanpa angka dibuang
+        if numbers.iter().all(|(_, v)| round(*v) == 0.0) {
+            continue;
+        }
+        if !include_zero && round(b.bal_qty) == 0.0 && round(b.bal_val) == 0.0 {
+            continue;
+        }
+        if let Some(uom) = uom {
+            let factor = ctx
+                .store
+                .find(
+                    "UOM Conversion Detail",
+                    &[("parent", Value::from(b.item_code.as_str()))],
+                )?
+                .iter()
+                .find(|d| text(d, "uom") == uom)
+                .map(|d| number(d, "conversion_factor"));
+            factors.push(factor);
+        }
+        let mut row = Row::new();
+        for (field, value) in [
+            ("item_code", &b.item_code),
+            ("warehouse", &b.warehouse),
+            ("company", &b.company),
+            ("item_name", &b.item_name),
+            ("item_group", &b.item_group),
+            ("stock_uom", &b.stock_uom),
+            ("currency", &currency),
+        ] {
+            row.insert(field.into(), Value::from(value.as_str()));
+        }
+        for (field, value) in numbers {
+            row.insert(field.into(), json_number(decimal(round(value))));
+        }
+        row.insert("val_rate".into(), json_number(b.val_rate));
+        row.insert("reserved_stock".into(), Value::from(0));
+        rows.push(row);
+    }
+    let mut columns = columns(filters);
+    include_uom(&mut columns, &mut rows, uom, CONVERTIBLE, &factors);
+    Ok(ReportResult {
+        columns,
+        result: rows,
+        message,
+        ..ReportResult::default()
+    })
+}

@@ -11,12 +11,12 @@
 use std::collections::HashMap;
 
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::{self, Value};
+use frappe_core::meta::serde_json::Value;
 use frappe_core::report::{Column, Report, ReportResult};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, permissions};
 
-use super::{column, filter, include_uom, json_number, number, reposting_message, text};
+use super::{column, filter, in_subtrees, include_uom, json_number, list, number, reposting_message, text};
 
 /// Definisi laporan.
 pub const REPORT: Report = Report {
@@ -115,23 +115,6 @@ fn columns(filters: &Row) -> Vec<Column> {
         column("project", "Project", "Link", Some("Project"), 100),
         column("company", "Company", "Link", Some("Company"), 110),
     ]
-}
-
-/// Filter berupa teks tunggal, daftar, atau teks JSON daftar.
-fn list(filters: &Row, key: &str) -> Vec<String> {
-    match filters.get(key) {
-        Some(Value::Array(items)) => items
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|v| !v.is_empty())
-            .map(str::to_string)
-            .collect(),
-        Some(Value::String(s)) if s.trim_start().starts_with('[') => {
-            serde_json::from_str::<Vec<String>>(s).unwrap_or_default()
-        }
-        Some(Value::String(s)) if !s.trim().is_empty() => vec![s.trim().to_string()],
-        _ => Vec::new(),
-    }
 }
 
 fn is_group(row: &Row) -> bool {
@@ -276,27 +259,8 @@ fn entries(
         from.as_deref().is_none_or(|f| at >= f) && to.as_deref().is_none_or(|t| at <= t)
     });
     if !warehouses.is_empty() {
-        // `apply_warehouse_filter`
-        let ranges: Vec<(Decimal, Decimal)> = all
-            .iter()
-            .filter(|w| warehouses.iter().any(|n| n == text(w, "name")))
-            .map(|w| (number(w, "lft"), number(w, "rgt")))
-            .collect();
-        let mut unique = warehouses.to_vec();
-        unique.sort();
-        unique.dedup();
-        if ranges.len() != unique.len() {
-            return Err(Error::validation("Invalid warehouse filter"));
-        }
-        let allowed: Vec<&str> = all
-            .iter()
-            .filter(|w| {
-                let (lft, rgt) = (number(w, "lft"), number(w, "rgt"));
-                ranges.iter().any(|(l, r)| lft >= *l && rgt <= *r)
-            })
-            .map(|w| text(w, "name"))
-            .collect();
-        rows.retain(|r| allowed.contains(&text(r, "warehouse")));
+        let allowed = in_subtrees(all, warehouses)?;
+        rows.retain(|r| allowed.iter().any(|w| w == text(r, "warehouse")));
     }
     sort(&mut rows);
     Ok(rows
