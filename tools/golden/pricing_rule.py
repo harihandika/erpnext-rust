@@ -58,6 +58,9 @@ NUMBER_FIELDS = ["disable", "mixed_conditions", "is_cumulative", "coupon_code_ba
                  "discount_percentage", "same_item", "free_qty", "free_item_rate", "threshold_percentage",
                  "apply_multiple_pricing_rules", "apply_discount_on_rate", "validate_applied_rule", "is_recursive",
                  "round_free_qty", "recurse_for", "apply_recursion_over", "has_priority", "dont_enforce_free_item_qty"]
+FLOAT_FIELDS = ["min_qty", "max_qty", "min_amt", "max_amt", "margin_rate_or_amount", "rate", "discount_amount",
+                "discount_percentage", "free_qty", "free_item_rate", "threshold_percentage", "recurse_for",
+                "apply_recursion_over"]
 CHILDREN = {"Item Code": ("items", "item_code"), "Item Group": ("item_groups", "item_group"),
             "Brand": ("brands", "brand")}
 
@@ -410,6 +413,9 @@ def main():
     worlds = []
     for _ in range(WORLDS):
         rules = [make_rule(rng, i + 1) for i in range(rng.randint(1, 7))]
+        for rule in rules:
+            # kolom Float di basis data: Python menerima float ("10.0" pada pesan saran)
+            rule.update({f: float(rule[f]) for f in FLOAT_FIELDS if rule[f] is not None})
         coupons = {r["name"].replace("PRLE", "KUPON"): r["name"] for r in rules if r["coupon_code_based"]}
         load_world(rules, coupons)
         queries = []

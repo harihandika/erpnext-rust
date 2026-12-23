@@ -18,6 +18,7 @@ pub mod pricing_rule;
 pub mod selling_controller;
 pub mod status_updater;
 pub mod stock_controller;
+pub mod stock_gl;
 pub mod taxes_and_totals;
 pub mod uom;
 pub mod value;
