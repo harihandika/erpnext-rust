@@ -4,6 +4,44 @@
 **Lokasi:** `C:\Users\danar\Project\2026\erpnext-rust`, repo GitHub privat [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust) (branch `main`). Di laptop lain: `gh repo clone harihandika/erpnext-rust`.  
 **Sumber acuan:** `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`). Kode Frappe acuan diambil dari frappe/frappe `develop`.
 
+## Lanjutkan di sini (23 Des 2026 malam): 4 branch sesi belum digabung
+
+`main` = `19c889c` (CI hijau, 389 tes). Pekerjaan sesudahnya ada di empat branch sesi, semuanya sudah di-push dan
+worktree-nya bersih (tidak ada kerja yang hilang bila sesi dihapus). Rincian per tugas ada di `docs/sesi/<nama>.md`
+**di branch masing-masing** (belum ada di `main`).
+
+| Branch | Commit terakhir | Commit hijau terakhir | Masalah terbuka |
+|---|---|---|---|
+| `claude/trx-engine-881cf6` | `1b5f71d` | `1b5f71d` | tidak ada; usul status 17 selesai, 23 dikerjakan dari 40 TRX |
+| `claude/accounts-f080c3` | `1b6ee3f` | `cc5dc8d` | clippy `type_complexity` di `crates/erp_accounts/src/reports/billing_gap.rs:353` |
+| `claude/stock-d33655` | `e774979` (CI belum selesai saat ditulis) | lihat docs/sesi/stock.md | `03d517f`: import `Decimal` tak terpakai dan `&mut Vec` di `crates/erp_stock/src/reports/ageing.rs` |
+| `claude/crm-projects-ccf7c8` | `7c24bba` | kelima crate-nya lulus; run merah karena tes lain | 4 tes PG `erp-accounts --test banking` gagal "out of shared memory" |
+
+Kenapa lambat: Accounts (~280 tugas tersisa) dan Stock (~250) adalah modul terbesar; satu putaran CI ~7 menit;
+CI sempat mati karena billing GitHub (sudah beres: repo kini **publik**, Actions gratis); lalu sesi Accounts dan Stock
+kena batas kuota 5 jam (reset 19:40 WIB).
+
+Urutan menggabungkan ke `main` (hanya bila pengguna meminta):
+1. Perbaiki dua error clippy di atas di branch Accounts dan Stock, tunggu CI hijau.
+2. Gabung `trx-engine` dulu: berisi perbaikan tes PG `6a14536` (skema tes dibuat/dihapus bertahap) dan tambahan
+   `frappe_core` (`Ctx::rollback_only`, `users::add_roles`, `document::to_row/from_row` publik). Accounts sudah diizinkan
+   cherry-pick `6a14536`; konflik di `pg.rs` mungkin muncul, ambil versi trx-engine.
+3. Lalu `accounts`, `stock`, `crm-projects`. `erp_crm` dan `erp_maintenance` kini bergantung pada `erp_support`
+   (Cargo.lock ikut berubah).
+4. Bila "out of shared memory" masih muncul sesudah digabung, naikkan `max_locks_per_transaction` service
+   PostgreSQL di `.github/workflows/ci.yml`.
+5. Pindahkan status `docs/sesi/*.md` ke `status.json` (skrip seperti di commit `be5866d`), `python -I tools/gen_plan.py`.
+
+Sambungan yang masih harus dibuat antar modul (dari laporan TRX):
+- Accounts: panggil `budget_controller::validate_gl_map` di posting GL; buat controller Pricing Rule (Promotional
+  Scheme baru menghitung, belum bisa menyimpan).
+- Buying: `budget_controller::validate_document` saat submit.
+- Stock/Subcontracting: panggil controller subkontrak dari hook dokumen; Serial and Batch Bundle belum ada.
+- Modul pemilik posting: daftarkan endpoint pratinjau ledger.
+- Masih ditunggu dari inti: Communication/email, `run_doc_method`, `safe_eval`/Jinja, Kanban Board.
+
+Repo sekarang publik: jangan commit kredensial, token, atau data pribadi.
+
 ## Sesi paralel 23 Des 2026 (4 sesi lokal, digabung ke `main`)
 
 Empat sesi bekerja di worktree dan branch sendiri, lalu digabung ke `main` tanpa konflik. Catatan rinci per tugas
