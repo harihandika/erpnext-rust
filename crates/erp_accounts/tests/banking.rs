@@ -3,7 +3,10 @@
 use erp_accounts::bank::{get_payment_entries, unreconcile_transaction, update_clearance_date};
 use erp_accounts::bank_reconciliation::{MatchFilter, get_linked_payments, reconcile_vouchers};
 use erp_accounts::dunning::create_dunning;
-use erp_accounts::{BankClearance, BankTransaction, Dunning, JournalEntry, PaymentEntry, SalesInvoice};
+use erp_accounts::{
+    BankClearance, BankTransaction, Dunning, JournalEntry, PaymentEntry, RepostAccountingLedger,
+    RepostPaymentLedger, SalesInvoice,
+};
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -1005,5 +1008,70 @@ fn summary_and_integrity_reports() -> Result<()> {
     let out = run(&mut ctx, "Invalid Ledger Entries", period)?;
     assert_eq!(out.result.len(), 1);
     assert_eq!(out.result[0]["voucher_no"], json!(si.base.name));
+    Ok(())
+}
+
+/// Unreconcile Payment melepas alokasi tanpa membatalkan pembayaran; repost membangun ulang ledger yang sama.
+#[test]
+fn unreconcile_and_repost_ledgers() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let paid = pay(&mut ctx, &first.base.name, 60_000)?.base.name;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 40_000);
+
+    let path = "erpnext.accounts.doctype.unreconcile_payment.unreconcile_payment";
+    let count = call(
+        &mut ctx,
+        &format!("{path}.doc_has_references"),
+        "GET",
+        json!({"doctype": "Sales Invoice", "docname": first.base.name}),
+    )?;
+    assert_eq!(count, json!(1));
+    let linked = call(
+        &mut ctx,
+        &format!("{path}.get_linked_payments_for_doc"),
+        "GET",
+        json!({"company": "_C", "doctype": "Payment Entry", "docname": paid}),
+    )?;
+    assert_eq!(linked[0]["reference_name"], json!(first.base.name));
+    call(
+        &mut ctx,
+        &format!("{path}.create_unreconcile_doc_for_selection"),
+        "POST",
+        json!({"selections": [{"company": "_C", "voucher_type": "Payment Entry", "voucher_no": paid,
+            "against_voucher_type": "Sales Invoice", "against_voucher_no": first.base.name}]}),
+    )?;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+    let entry: PaymentEntry = document::get(&mut ctx, &paid)?;
+    assert!(entry.references.is_empty());
+    assert_eq!(entry.unallocated_amount, dec("60000"));
+
+    ctx.store.insert(
+        "Repost Allowed Types",
+        row(
+            json!({"name": "rat", "document_type": "Sales Invoice", "parent": "Accounts Settings",
+            "parenttype": "Accounts Settings", "parentfield": "repost_allowed_types", "docstatus": 0}),
+        )?,
+    )?;
+    let mut repost: RepostAccountingLedger = serde_json::from_value(json!({"company": "_C",
+        "vouchers": [{"voucher_type": "Sales Invoice", "voucher_no": first.base.name}]}))?;
+    document::insert(&mut ctx, &mut repost)?;
+    document::submit(&mut ctx, &mut repost)?;
+    let done: RepostAccountingLedger = document::get(&mut ctx, &repost.base.name)?;
+    assert_eq!(done.status.as_deref(), Some("Completed"));
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+
+    let mut ledger: RepostPaymentLedger = serde_json::from_value(json!({"company": "_C",
+        "posting_date": "2026-12-01", "voucher_type": "Sales Invoice"}))?;
+    document::insert(&mut ctx, &mut ledger)?;
+    assert_eq!(ledger.repost_vouchers.len(), 1);
+    document::submit(&mut ctx, &mut ledger)?;
+    let done: RepostPaymentLedger = document::get(&mut ctx, &ledger.base.name)?;
+    assert_eq!(done.repost_status.as_deref(), Some("Completed"));
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
     Ok(())
 }

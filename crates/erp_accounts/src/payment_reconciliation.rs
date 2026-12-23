@@ -390,6 +390,7 @@ fn add_references(
     repost_payment_ledger(ctx, PAYMENT, payment, gl_map)?;
     refresh_changed(ctx, &before)?;
     for invoice in &invoices {
+        crate::unreconcile::sync_payment_schedule(ctx, invoice_type, invoice)?;
         refresh_status(ctx, invoice_type, invoice)?;
     }
     Ok(())

@@ -31,9 +31,11 @@ pub mod pos;
 pub mod pos_session;
 pub mod purchase_invoice;
 pub mod reports;
+pub mod repost;
 pub mod sales_invoice;
 pub mod share_transfer;
 pub mod subscription;
+pub mod unreconcile;
 
 mod settings;
 
@@ -49,6 +51,9 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<BankGuarantee>()
         .controller::<CashierClosing>()
         .controller::<ShareTransfer>()
+        .controller::<RepostAccountingLedger>()
+        .controller::<RepostPaymentLedger>()
+        .controller::<UnreconcilePayment>()
         .controller::<LedgerHealthMonitor>()
         .controller::<PeggedCurrencies>()
         .controller::<SubscriptionSettings>()
@@ -79,6 +84,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     pos_session::register(reg);
     journal_entry::register(reg);
     master_api::register(reg);
+    repost::register(reg);
+    unreconcile::register(reg);
     bank::register(reg);
     bank_reconciliation::register(reg);
     dunning::register(reg);

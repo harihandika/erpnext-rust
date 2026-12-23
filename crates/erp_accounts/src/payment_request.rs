@@ -479,6 +479,40 @@ pub(crate) fn update_entry_requests(ctx: &mut Ctx<'_>, entry: &PaymentEntry, can
     Ok(())
 }
 
+/// Alokasi yang dilepas (Unreconcile Payment) dikembalikan ke sisa Payment Request-nya.
+pub(crate) fn restore_requests(ctx: &mut Ctx<'_>, references: &[Row]) -> Result<()> {
+    for row in references {
+        let request = text(row, "payment_request");
+        if request.is_empty() {
+            continue;
+        }
+        let found = row_of(ctx, PaymentRequest::DOCTYPE, request)?;
+        let money = Money::of(ctx);
+        let outstanding = money.flt(num(&found, "outstanding_amount") + num(row, "allocated_amount"));
+        let total = total_requested(
+            ctx,
+            (
+                text(&found, "currency"),
+                text(&found, "party_account_currency"),
+                text(&found, "company"),
+            ),
+            (text(&found, "reference_doctype"), text(&found, "reference_name")),
+            num(&found, "grand_total"),
+        )?;
+        let status = status_of(
+            text(&found, "payment_request_type"),
+            outstanding,
+            money.flt(total),
+        );
+        let values = [
+            ("outstanding_amount", number(outstanding)),
+            ("status", Value::from(status)),
+        ];
+        store::set_value(ctx.store, PaymentRequest::DOCTYPE, request, &values)?;
+    }
+    Ok(())
+}
+
 /// `make_payment_request` (tanpa gateway): draft yang sudah ada dipakai lagi, selain itu dibuat baru. Disimpan bila
 /// Accounts Settings `create_pr_in_draft_status`, dan disubmit bila `submit_doc`.
 pub fn make_payment_request(ctx: &mut Ctx<'_>, args: &Row) -> Result<PaymentRequest> {
