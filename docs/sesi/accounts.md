@@ -4,7 +4,7 @@ Pekerjaan modul Accounts yang tidak menunggu mesin transaksi bersama (`accounts_
 `selling_controller`, `buying_controller` di `erp_transactions`). Status di bawah untuk dipindahkan sesi utama ke
 `docs/rencana-kerja/status.json`; file bersama tidak diubah di sesi ini.
 
-Commit yang lulus CI (memori + PostgreSQL): `SHA_CI`.
+Commit yang lulus CI (memori + PostgreSQL): `009b279` (run 51216525187; commit sesudahnya hanya mengubah catatan ini).
 
 ## Tugas
 
@@ -30,6 +30,8 @@ Commit yang lulus CI (memori + PostgreSQL): `SHA_CI`.
 
 ## Catatan teknis
 
+- Trial Balance: seperti Python, batas awal tahun untuk akun Laba Rugi hanya berlaku pada baris GL; saldo Laba
+  Rugi dari Account Closing Balance PCV terakhir tetap masuk saldo pembuka.
 - Laporan menghitung dalam `f64` seperti Python (nilai desimal dibaca sebagai `float`).
 - `erp_accounts_core::general_ledger`: `dimension_fields`, `check_freezing_date`, `validate_frozen_account`,
   dan `cost_center_allocation` dibuat publik untuk dipakai PCV, Budget, dan laporan.
