@@ -224,7 +224,7 @@ fn validate_transaction(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, compa
     erp_transactions::apply::calculate_value(ctx, doctype, text(company, "default_currency"), doc)?;
     accounts_controller::validate_grand_total_not_negative(ctx, doctype, doc)?;
     if selling {
-        let previous = record(ctx, doctype, &text_of(doc, "name").to_string())?;
+        let previous = record(ctx, doctype, text_of(doc, "name"))?;
         selling_controller::calculate_commission(ctx, doctype, doc, previous.as_ref())?;
         selling_controller::calculate_contribution(ctx, doctype, doc, previous.as_ref())?;
     } else {
