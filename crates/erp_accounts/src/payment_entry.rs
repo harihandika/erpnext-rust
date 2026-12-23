@@ -719,6 +719,7 @@ impl Controller for PaymentEntry {
         reverse_gl_entries(ctx, "Payment Entry", &self.base.name, PostingOptions::default())?;
         delink_payment_ledger(ctx, "Payment Entry", &self.base.name)?;
         self.update_payment_schedule(ctx, true)?;
+        crate::payment_order::clear_payment_reference(ctx, &self.base.name)?;
         update_entry_requests(ctx, self, true)?;
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;

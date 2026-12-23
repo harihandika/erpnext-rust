@@ -1124,3 +1124,48 @@ fn billing_gap_reports() -> Result<()> {
     assert_eq!(out.result.len(), 1);
     Ok(())
 }
+
+/// Payment Order dari Payment Request: request dipesan, dibayar lewat draft Payment Entry dari order.
+#[test]
+fn payment_order_pays_its_requests() -> Result<()> {
+    setup!(ctx);
+    let bank = json!({"name": "BCA - C", "account_name": "BCA", "company": "_C", "account": "Kas - C",
+        "is_company_account": 1, "is_default": 1, "disabled": 0, "docstatus": 0});
+    ctx.store.insert("Bank Account", row(bank)?)?;
+    let mut pi: PurchaseInvoice = serde_json::from_value(json!({"company": "_C", "supplier": "PT Sumber",
+        "naming_series": "ACC-PINV-.YYYY.-", "buying_price_list": "Standard Buying", "bill_no": "F-9",
+        "items": [{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 250_000}]}))?;
+    document::insert(&mut ctx, &mut pi)?;
+    document::submit(&mut ctx, &mut pi)?;
+    let args = row(json!({"dt": "Purchase Invoice", "dn": pi.base.name, "submit_doc": 1}))?;
+    let request = erp_accounts::payment_request::make_payment_request(&mut ctx, &args)?;
+
+    let draft = erp_accounts::payment_order::order_from_request(&mut ctx, &request.base.name, None)?;
+    let mut order: erp_accounts::PaymentOrder = serde_json::from_value(draft)?;
+    order.company_bank_account = Some("BCA - C".into());
+    order.posting_date = Some(ctx.now().date());
+    document::insert(&mut ctx, &mut order)?;
+    document::submit(&mut ctx, &mut order)?;
+    let status = |ctx: &mut Ctx<'_>, name: &str| -> Result<String> {
+        let doc: erp_accounts::PaymentOrder = document::get(ctx, name)?;
+        Ok(doc.status.unwrap_or_default())
+    };
+    assert_eq!(status(&mut ctx, &order.base.name)?, "Pending");
+
+    let entry =
+        erp_accounts::payment_order::make_payment_records(&mut ctx, &order.base.name, "PT Sumber", None)?;
+    let again =
+        erp_accounts::payment_order::make_payment_records(&mut ctx, &order.base.name, "PT Sumber", None);
+    assert_eq!(
+        message(again),
+        "Payments are already created for Supplier PT Sumber"
+    );
+    let mut entry: PaymentEntry = document::get(&mut ctx, &entry)?;
+    document::submit(&mut ctx, &mut entry)?;
+    assert_eq!(status(&mut ctx, &order.base.name)?, "Completed");
+    assert_eq!(balance(&mut ctx, "Hutang - C")?, Decimal::ZERO);
+
+    document::cancel(&mut ctx, &mut entry)?;
+    assert_eq!(status(&mut ctx, &order.base.name)?, "Pending");
+    Ok(())
+}

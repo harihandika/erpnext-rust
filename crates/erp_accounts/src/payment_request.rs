@@ -410,6 +410,33 @@ fn billed_orders(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Vec<(St
         .collect())
 }
 
+/// Status request dari sisa tagihannya (Payment Order dibatalkan).
+pub(crate) fn reset_status(ctx: &mut Ctx<'_>, request: &str) -> Result<()> {
+    let found = row_of(ctx, PaymentRequest::DOCTYPE, request)?;
+    let money = Money::of(ctx);
+    let total = total_requested(
+        ctx,
+        (
+            text(&found, "currency"),
+            text(&found, "party_account_currency"),
+            text(&found, "company"),
+        ),
+        (text(&found, "reference_doctype"), text(&found, "reference_name")),
+        num(&found, "grand_total"),
+    )?;
+    let status = status_of(
+        text(&found, "payment_request_type"),
+        money.flt(num(&found, "outstanding_amount")),
+        money.flt(total),
+    );
+    store::set_value(
+        ctx.store,
+        PaymentRequest::DOCTYPE,
+        request,
+        &[("status", Value::from(status))],
+    )
+}
+
 /// `validate_payment_request_references` dan `validate_allocated_amount_as_per_payment_request` Payment Entry.
 pub(crate) fn validate_entry_requests(ctx: &mut Ctx<'_>, entry: &PaymentEntry) -> Result<()> {
     for (i, row) in entry.references.iter().enumerate() {
@@ -476,7 +503,12 @@ pub(crate) fn update_entry_requests(ctx: &mut Ctx<'_>, entry: &PaymentEntry, can
         ];
         store::set_value(ctx.store, PaymentRequest::DOCTYPE, request, &values)?;
     }
-    Ok(())
+    let requests: Vec<String> = entry
+        .references
+        .iter()
+        .filter_map(|r| set(&r.payment_request).map(str::to_string))
+        .collect();
+    crate::payment_order::update_orders_of_requests(ctx, &requests)
 }
 
 /// Alokasi yang dilepas (Unreconcile Payment) dikembalikan ke sisa Payment Request-nya.
