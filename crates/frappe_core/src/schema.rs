@@ -234,6 +234,12 @@ pub fn create_table(dt: &DocType, dialect: Dialect) -> Vec<String> {
             "\nENGINE=InnoDB\nROW_FORMAT=DYNAMIC\nCHARACTER SET=utf8mb4\nCOLLATE=utf8mb4_unicode_ci",
         );
     }
+    if pg && !dt.issingle && dt.autoname.as_deref() == Some("autoincrement") {
+        sql.push(format!(
+            "CREATE SEQUENCE IF NOT EXISTS \"{}\"",
+            crate::store::sequence_name(&dt.name).replace('"', "\"\"")
+        ));
+    }
     sql
 }
 

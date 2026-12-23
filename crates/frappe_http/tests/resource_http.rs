@@ -11,7 +11,7 @@ use erp_quality::api;
 use frappe_core::conf::SiteConfig;
 use frappe_core::meta::serde::Deserialize;
 use frappe_core::meta::serde_json::{self, Value, json};
-use frappe_core::method::Method;
+use frappe_core::method::{self, DocMethod, Method};
 use frappe_core::{Ctx, Registry, Row, auth, resource, store, test_store, users};
 use frappe_http::{App, Database, SharedStore, router};
 use tower::ServiceExt;
@@ -58,6 +58,12 @@ fn add_goal(ctx: &mut Ctx<'_>, args: Row) -> frappe_core::Result<Row> {
     resource::create_doc(ctx, "Quality Goal", args)
 }
 
+fn tandai(ctx: &mut Ctx<'_>, row: &mut Row, _: Value) -> frappe_core::Result<Value> {
+    ctx.msgprint("Ditandai");
+    row.insert("frequency".into(), "Daily".into());
+    Ok(Value::Null)
+}
+
 /// App dengan user API ber-role Quality Manager; [`SharedStore`] ikut dikembalikan untuk mengubah data di tes.
 fn app() -> TestResult<(App, SharedStore)> {
     app_with(None)
@@ -70,7 +76,9 @@ fn app_with(upstream: Option<&str>) -> TestResult<(App, SharedStore)> {
     erp_quality::register(&mut reg)?
         .whitelist("frappe_http_test.echo", Method::new(echo))
         .whitelist("frappe_http_test.nothing", Method::new(nothing))
-        .whitelist("frappe_http_test.add_goal", Method::new(add_goal));
+        .whitelist("frappe_http_test.add_goal", Method::new(add_goal))
+        .doc_method("Quality Goal", "tandai", DocMethod::new(tandai));
+    method::register(&mut reg);
     let db = SharedStore::new(test_store(&reg)?);
     {
         let mut store = db.connect()?;
@@ -543,6 +551,25 @@ fn unported_routes_are_forwarded_to_python() -> TestResult {
             .send(&app)
             .await?;
         assert_eq!((status, &body["message"]["text"]), (StatusCode::OK, &json!("x")));
+
+        // `run_doc_method` hanya dilayani Rust untuk method dokumen yang terdaftar.
+        let (status, body) = from_proxy("POST", "/api/method/run_doc_method")
+            .form("dt=ToDo&dn=x&method=apa")
+            .send(&app)
+            .await?;
+        assert_eq!(
+            (status, &body["body"]),
+            (StatusCode::IM_A_TEAPOT, &json!("dt=ToDo&dn=x&method=apa"))
+        );
+        let docs = json!({"doctype": "Quality Goal", "__islocal": 1, "goal": "G9"});
+        let (status, body) = call("POST", "/api/method/run_doc_method")
+            .json(json!({"docs": docs, "method": "tandai"}))
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["docs"][0]["frequency"], json!("Daily"));
+        assert_eq!(body.get("message"), None);
+        assert_eq!(server_message(&body)?["message"], json!("Ditandai"));
         TestResult::Ok(())
     })
 }

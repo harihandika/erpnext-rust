@@ -6,9 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use frappe_meta::DocType;
 use frappe_meta::chrono::{DateTime, Duration, NaiveDateTime};
+use frappe_meta::serde_json::{Map, Value};
 
 use crate::document::{Controller, DocEvent, DocEventHandler};
-use crate::method::Method;
+use crate::method::{DocMethod, Method};
 use crate::num::NumberSettings;
 use crate::permissions::{DocHook, PermissionSettings, QueryHook};
 use crate::queue::QueueJob;
@@ -39,6 +40,7 @@ pub struct Registry {
     website_user_check: HashSet<String>,
     doc_events: HashMap<(String, DocEvent), Vec<DocEventHandler>>,
     ignore_links_on_delete: HashSet<String>,
+    doc_methods: HashMap<(String, String), DocMethod>,
 }
 
 impl Registry {
@@ -48,6 +50,19 @@ impl Registry {
             self.add(DocType::from_json(text)?);
         }
         Ok(self)
+    }
+
+    /// Method controller yang di-`@frappe.whitelist()`: dipanggil dari form lewat `run_doc_method`
+    /// ([`crate::method::DocMethod`]).
+    pub fn doc_method(&mut self, doctype: &str, name: &str, method: DocMethod) -> &mut Self {
+        self.doc_methods
+            .insert((doctype.to_string(), name.to_string()), method);
+        self
+    }
+
+    /// Method dokumen `name` milik `doctype`, bila didaftarkan.
+    pub fn doc_method_for(&self, doctype: &str, name: &str) -> Option<&DocMethod> {
+        self.doc_methods.get(&(doctype.to_string(), name.to_string()))
     }
 
     /// Mendaftarkan atau mengganti satu DocType.
@@ -285,9 +300,39 @@ pub struct Ctx<'a> {
     pub sleep: fn(std::time::Duration),
     /// Folder site (`frappe-bench/sites/<site>`), untuk penyimpanan file.
     pub site_path: Option<std::path::PathBuf>,
+    /// `frappe.local.message_log`: pesan [`Ctx::msgprint`] yang belum dikirim.
+    pub messages: Vec<Message>,
+    /// `frappe.response.docs`: dokumen yang dikembalikan `run_doc_method`.
+    pub response_docs: Vec<Value>,
+    /// `frappe.request.method` permintaan yang sedang dijalankan [`crate::method::execute`].
+    pub request_method: Option<String>,
     after_commit: Vec<Callback>,
     after_rollback: Vec<Callback>,
     depth: u32,
+}
+
+/// Satu `frappe.msgprint`: dikirim ke pengguna lewat `_server_messages` respons.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Message {
+    /// Isi pesan (boleh HTML buatan server).
+    pub message: String,
+    /// Judul dialog; bawaan "Message".
+    pub title: String,
+    /// Warna penanda, mis. `orange`.
+    pub indicator: Option<&'static str>,
+}
+
+impl Message {
+    /// Bentuk satu elemen `_server_messages`.
+    pub fn to_json(&self) -> Value {
+        let mut out = Map::new();
+        out.insert("message".into(), Value::from(self.message.as_str()));
+        out.insert("title".into(), Value::from(self.title.as_str()));
+        if let Some(indicator) = self.indicator {
+            out.insert("indicator".into(), Value::from(indicator));
+        }
+        Value::Object(out)
+    }
 }
 
 /// Flag untuk melewati validasi tertentu, seperti `doc.flags` di Frappe (dipakai data import dan tes).
@@ -315,6 +360,25 @@ impl std::fmt::Debug for Ctx<'_> {
 }
 
 impl<'a> Ctx<'a> {
+    /// `frappe.msgprint(message)`: pesan untuk pengguna, dikirim bersama respons.
+    pub fn msgprint(&mut self, message: impl Into<String>) {
+        self.msgprint_with(message, "Message", None);
+    }
+
+    /// [`Ctx::msgprint`] dengan judul dan warna penanda.
+    pub fn msgprint_with(
+        &mut self,
+        message: impl Into<String>,
+        title: impl Into<String>,
+        indicator: Option<&'static str>,
+    ) {
+        self.messages.push(Message {
+            message: message.into(),
+            title: title.into(),
+            indicator,
+        });
+    }
+
     /// Konteks baru untuk `user`.
     pub fn new(store: &'a mut dyn Store, registry: &'a Registry, user: impl Into<String>) -> Self {
         Ctx {
@@ -331,6 +395,9 @@ impl<'a> Ctx<'a> {
             commit: false,
             sleep: std::thread::sleep,
             site_path: None,
+            messages: Vec::new(),
+            response_docs: Vec::new(),
+            request_method: None,
             after_commit: Vec::new(),
             after_rollback: Vec::new(),
             depth: 0,

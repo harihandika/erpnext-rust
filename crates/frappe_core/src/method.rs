@@ -19,13 +19,15 @@
 use std::fmt;
 use std::sync::Arc;
 
+use frappe_meta::DocType;
 use frappe_meta::serde::de::{DeserializeOwned, DeserializeSeed, Error as _, MapAccess, SeqAccess, Visitor};
 use frappe_meta::serde::{Deserializer, Serialize};
 use frappe_meta::serde_json::{self, Error as JsonError, Map, Number, Value};
 
-use crate::permissions::{ADMINISTRATOR, GUEST};
+use crate::document::{self, Controller};
+use crate::permissions::{self, ADMINISTRATOR, GUEST, Perm};
 use crate::store::{self, Row};
-use crate::{Ctx, Error, Result, scheduler};
+use crate::{Ctx, Error, Registry, Result, scheduler, single};
 
 type Call = dyn Fn(&mut Ctx<'_>, &str, Row) -> Result<Value> + Send + Sync;
 
@@ -107,6 +109,161 @@ where
     Arc::new(f)
 }
 
+type DocCall = dyn Fn(&mut Ctx<'_>, &mut Row, Value) -> Result<Value> + Send + Sync;
+
+/// Method controller yang di-`@frappe.whitelist()` ([`crate::Registry::doc_method`]), dipanggil dari form lewat
+/// `run_doc_method`. Perubahan pada dokumen dikembalikan ke form di `docs`; menyimpannya urusan method.
+#[derive(Clone)]
+pub struct DocMethod {
+    call: Arc<DocCall>,
+    methods: Vec<&'static str>,
+}
+
+impl fmt::Debug for DocMethod {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DocMethod")
+            .field("methods", &self.methods)
+            .finish_non_exhaustive()
+    }
+}
+
+impl DocMethod {
+    /// Method atas dokumen sebagai [`Row`] (baris anak di dalamnya); argumen kedua `args` permintaan.
+    pub fn new(
+        f: impl Fn(&mut Ctx<'_>, &mut Row, Value) -> Result<Value> + Send + Sync + 'static,
+    ) -> DocMethod {
+        DocMethod {
+            call: Arc::new(f),
+            methods: vec!["GET", "POST", "PUT", "DELETE", "QUERY"],
+        }
+    }
+
+    /// Method atas struct controller `T`.
+    pub fn typed<T, R>(
+        f: impl Fn(&mut Ctx<'_>, &mut T, Value) -> Result<R> + Send + Sync + 'static,
+    ) -> DocMethod
+    where
+        T: Controller,
+        R: Serialize,
+    {
+        DocMethod::new(move |ctx, row, args| {
+            let mut doc: T = document::from_row(std::mem::take(row))?;
+            let out = f(ctx, &mut doc, args)?;
+            *row = document::to_row(&doc)?;
+            Ok(serde_json::to_value(out)?)
+        })
+    }
+
+    /// `methods=[...]`: metode HTTP yang diizinkan.
+    pub fn methods(mut self, methods: &[&'static str]) -> DocMethod {
+        self.methods = methods.to_vec();
+        self
+    }
+}
+
+/// Mendaftarkan `run_doc_method` (juga dengan path lengkapnya).
+pub fn register(reg: &mut Registry) {
+    for path in ["run_doc_method", "frappe.handler.run_doc_method"] {
+        reg.whitelist(path, Method::new(run_doc_method));
+    }
+}
+
+/// Argumen teks JSON diurai (`frappe.parse_json`); teks lain dipakai apa adanya.
+fn parsed(value: &Value) -> Value {
+    match value {
+        Value::String(text) => serde_json::from_str(text).unwrap_or_else(|_| value.clone()),
+        other => other.clone(),
+    }
+}
+
+/// DocType dan nama method yang dituju permintaan `run_doc_method`, untuk memilih server yang melayaninya.
+pub fn doc_method_target(args: &Row) -> Option<(String, String)> {
+    let method = args.get("method")?.as_str()?.to_string();
+    let dt = args.get("dt").and_then(Value::as_str).filter(|d| !d.is_empty());
+    let doctype = match dt {
+        Some(dt) => dt.to_string(),
+        None => parsed(args.get("docs")?).get("doctype")?.as_str()?.to_string(),
+    };
+    Some((doctype, method))
+}
+
+fn text<'r>(row: &'r Row, key: &str) -> &'r str {
+    row.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// Dokumen tujuan `run_doc_method`: dibaca dari database (`dt`/`dn`), atau dari form (`docs`) dengan izin baca
+/// dan cek konflik `modified` (`check_if_latest`).
+fn target_document<'a>(ctx: &mut Ctx<'a>, args: &Row) -> Result<(&'a DocType, Row)> {
+    if let Some(dt) = args.get("dt").and_then(Value::as_str).filter(|d| !d.is_empty()) {
+        let dn = match args.get("dn") {
+            None | Some(Value::Null) => dt.to_string(),
+            Some(Value::String(s)) if s.is_empty() => dt.to_string(),
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) if n.is_i64() => n.to_string(),
+            Some(_) => return Err(Error::validation("'dn' must be a string or an integer")),
+        };
+        let meta = ctx.doctype(dt)?;
+        let row = document::load(ctx, meta, &dn)?.ok_or_else(|| Error::not_found(dt, &dn))?;
+        permissions::check_row(ctx, meta, &row, Perm::Read)?;
+        return Ok((meta, row));
+    }
+    let Some(Value::Object(row)) = args.get("docs").map(parsed) else {
+        return Err(Error::validation("docs must be a document"));
+    };
+    let meta = ctx.doctype(text(&row, "doctype"))?;
+    let name = text(&row, "name").to_string();
+    let local = name.is_empty() || row.get("__islocal").is_some_and(|v| crate::num::cint(v, 0) != 0);
+    let stored = if meta.issingle {
+        Some(single::load_row(ctx, meta)?)
+    } else if name.is_empty() {
+        None
+    } else {
+        store::get(ctx.store, &meta.name, &name)?
+    };
+    match &stored {
+        Some(db) => permissions::check(ctx, &meta.name, Perm::Read, Some(db))?,
+        None if !local => return Err(Error::not_found(&meta.name, &name)),
+        None => permissions::check_row(ctx, meta, &row, Perm::Read)?,
+    }
+    let modified = |r: &Row| r.get("modified").cloned().unwrap_or(Value::Null);
+    if !local && stored.as_ref().is_some_and(|db| modified(db) != modified(&row)) {
+        return Err(Error::Conflict {
+            doctype: meta.name.clone(),
+            name,
+        });
+    }
+    Ok((meta, row))
+}
+
+/// `frappe.handler.run_doc_method`: jalankan method controller yang di-whitelist atas satu dokumen. Dokumen
+/// sesudahnya (disaring menurut `permlevel`) masuk `docs` respons.
+fn run_doc_method(ctx: &mut Ctx<'_>, args: Row) -> Result<Value> {
+    let name = text(&args, "method").to_string();
+    let (meta, mut row) = target_document(ctx, &args)?;
+    let registry = ctx.registry;
+    let method = registry.doc_method_for(&meta.name, &name).ok_or_else(|| {
+        Error::PermissionDenied(format!("Function <strong>{name}</strong> is not whitelisted."))
+    })?;
+    if let Some(http) = &ctx.request_method {
+        if !method.methods.contains(&http.as_str()) {
+            return Err(not_permitted());
+        }
+    }
+    let blank = |v: &&Value| v.is_null() || v.as_str() == Some("");
+    let params = args
+        .get("args")
+        .filter(|v| !blank(v))
+        .or_else(|| args.get("arg"))
+        .map_or(Value::Null, parsed);
+    row.entry("doctype")
+        .or_insert_with(|| Value::from(meta.name.as_str()));
+    let response = (method.call)(ctx, &mut row, params)?;
+    permissions::apply_fieldlevel_read_permissions(ctx, meta, &mut row)?;
+    row.insert("doctype".into(), Value::from(meta.name.as_str()));
+    ctx.response_docs.push(Value::Object(row));
+    Ok(response)
+}
+
 fn not_permitted() -> Error {
     Error::PermissionDenied("Not permitted".into())
 }
@@ -160,7 +317,10 @@ pub fn execute(ctx: &mut Ctx<'_>, path: &str, http_method: &str, mut args: Row) 
     for key in ["cmd", "flags", "ignore_permissions"] {
         args.remove(key);
     }
-    (method.call)(ctx, path, args)
+    let outer = ctx.request_method.replace(http_method.to_string());
+    let out = (method.call)(ctx, path, args);
+    ctx.request_method = outer;
+    out
 }
 
 fn escape_html(text: &str) -> String {

@@ -78,6 +78,10 @@ pub trait Store: Send {
     fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize>;
     /// Nomor berikutnya untuk naming series `key` (`tabSeries`: insert 1 atau `current + 1`).
     fn next_series(&mut self, key: &str) -> Result<u64>;
+    /// `nextval` sequence `autoname = autoincrement` milik `doctype` ([`sequence_name`]). Bawaan: penghitung series.
+    fn next_sequence(&mut self, doctype: &str) -> Result<u64> {
+        self.next_series(&sequence_name(doctype))
+    }
     /// Isi `tabSingles` satu Single DocType: field -> nilai teks (atau null), tanpa konversi tipe.
     fn singles(&mut self, doctype: &str) -> Result<Row>;
     /// Tulis field Single DocType sebagai teks ([`single_text`]). Field di `values` diganti (`set_single_value`);
@@ -167,6 +171,9 @@ impl<S: Store + ?Sized> Store for Box<S> {
     }
     fn next_series(&mut self, key: &str) -> Result<u64> {
         (**self).next_series(key)
+    }
+    fn next_sequence(&mut self, doctype: &str) -> Result<u64> {
+        (**self).next_sequence(doctype)
     }
     fn singles(&mut self, doctype: &str) -> Result<Row> {
         (**self).singles(doctype)
@@ -274,6 +281,13 @@ impl MemoryStore {
     pub fn count(&self, doctype: &str) -> usize {
         self.data.tables.get(doctype).map_or(0, BTreeMap::len)
     }
+}
+
+/// Nama sequence PostgreSQL sebuah DocType, sama dengan Frappe (`scrub(doctype + "_id_seq")`).
+pub fn sequence_name(doctype: &str) -> String {
+    format!("{doctype}_id_seq")
+        .replace([' ', '-'], "_")
+        .to_lowercase()
 }
 
 fn row_name(doctype: &str, row: &Row) -> Result<String> {

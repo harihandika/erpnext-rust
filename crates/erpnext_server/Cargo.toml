@@ -13,5 +13,17 @@ workspace = true
 frappe-core = { path = "../frappe_core", features = ["postgres"] }
 frappe-http = { path = "../frappe_http" }
 erp-quality = { path = "../erp_quality" }
+erp-setup = { path = "../erp_setup" }
+erp-accounts-core = { path = "../erp_accounts_core" }
+erp-stock-core = { path = "../erp_stock_core" }
+erp-party = { path = "../erp_party" }
+erp-accounts = { path = "../erp_accounts" }
+erp-stock = { path = "../erp_stock" }
+erp-selling = { path = "../erp_selling" }
+erp-buying = { path = "../erp_buying" }
+erp-manufacturing = { path = "../erp_manufacturing" }
+erp-projects = { path = "../erp_projects" }
+erp-crm = { path = "../erp_crm" }
+erp-transactions = { path = "../erp_transactions" }
 tokio = { workspace = true, features = ["rt-multi-thread", "signal", "macros"] }
 tracing.workspace = true

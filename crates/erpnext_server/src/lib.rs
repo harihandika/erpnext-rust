@@ -160,13 +160,32 @@ impl Database for PgDatabase {
     }
 }
 
-/// Registri semua modul yang sudah diport: DocType inti Frappe dan Quality.
+/// Registri semua modul yang sudah diport: DocType inti Frappe, Quality, dan endpoint mesin transaksi.
 pub fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(frappe_core::CORE_DOCTYPE_JSON)?;
     // Custom Field dan Property Setter site ikut berlaku untuk DocType yang dilayani Rust.
     reg.load_json(frappe_core::custom::DOCTYPE_JSON)?;
     erp_quality::register(&mut reg)?;
+    // Hanya metadata (tanpa controller): CRUD DocType ini tetap dilayani Python, sedangkan endpoint dan link
+    // search mesin transaksi, yang membaca metadata ini, dilayani Rust.
+    for json in [
+        erp_setup::DOCTYPE_JSON,
+        erp_accounts_core::DOCTYPE_JSON,
+        erp_stock_core::DOCTYPE_JSON,
+        erp_party::DOCTYPE_JSON,
+        erp_accounts::DOCTYPE_JSON,
+        erp_stock::DOCTYPE_JSON,
+        erp_selling::DOCTYPE_JSON,
+        erp_buying::DOCTYPE_JSON,
+        erp_manufacturing::DOCTYPE_JSON,
+        erp_projects::DOCTYPE_JSON,
+        erp_crm::DOCTYPE_JSON,
+    ] {
+        reg.load_json(json)?;
+    }
+    erp_transactions::register(&mut reg);
+    frappe_core::method::register(&mut reg);
     Ok(reg)
 }
 
@@ -355,6 +374,12 @@ mod tests {
         assert!(reg.resource("Quality Procedure").is_some());
         assert!(reg.method(erp_quality::api::ADD_NODE).is_some());
         assert!(reg.get("System Settings").is_ok());
+        assert!(reg.method("erpnext.controllers.queries.item_query").is_some());
+        assert!(reg.method("run_doc_method").is_some());
+        assert!(
+            reg.resource("Sales Invoice").is_none(),
+            "CRUD Sales Invoice tetap di Python"
+        );
         Ok(())
     }
 

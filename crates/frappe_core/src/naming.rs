@@ -217,7 +217,9 @@ pub fn finish(ctx: &mut Ctx<'_>, meta: &DocType, row: &mut Row) -> Result<()> {
         } else if autoname.contains('#') {
             let with_params = replace_braced(ctx, &autoname, row)?;
             make_autoname(ctx, &normalize_dash_series(&with_params), row)?
-        } else if lower == "autoincrement" || lower == "uuid" {
+        } else if lower == "autoincrement" {
+            ctx.store.next_sequence(&meta.name)?.to_string()
+        } else if lower == "uuid" {
             return Err(Error::validation(format!("autoname {autoname} belum didukung")));
         } else {
             String::new()

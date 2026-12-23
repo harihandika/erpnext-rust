@@ -23,19 +23,19 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::SystemTime;
 
 use axum::Router;
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use frappe_core::conf::SiteConfig;
-use frappe_core::meta::serde_json::{self, Value, json};
+use frappe_core::meta::serde_json::{self, Map, Value, json};
 use frappe_core::permissions::GUEST;
 use frappe_core::query::StoreQuery;
 use frappe_core::resource::{self, ListArgs};
 use frappe_core::session::{self, Client, LoginTracker};
 use frappe_core::store::{Filters, SessionRow};
-use frappe_core::{Ctx, Error, Registry, Result, Row, Store, auth, custom, method, site};
+use frappe_core::{Ctx, Error, Message, Registry, Result, Row, Store, auth, custom, method, site};
 use proxy::Proxy;
 
 /// Batas ukuran body permintaan.
@@ -240,15 +240,6 @@ async fn read_request(request: Request) -> Result<Req> {
             .map(str::to_string)
     };
     let authorization = text(header::AUTHORIZATION);
-    let content_type = text(header::CONTENT_TYPE).unwrap_or_default();
-    let mime = content_type
-        .split(';')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_lowercase();
-    // `request.is_json` werkzeug
-    let json = mime == "application/json" || (mime.starts_with("application/") && mime.ends_with("+json"));
     let peer = parts
         .extensions
         .get::<ConnectInfo<SocketAddr>>()
@@ -263,8 +254,7 @@ async fn read_request(request: Request) -> Result<Req> {
     let body = axum::body::to_bytes(body, MAX_BODY)
         .await
         .map_err(|e| Error::validation(format!("Request body cannot be read: {e}")))?;
-    let query = parts.uri.query().unwrap_or_default();
-    let form = make_form_dict(query, &body, json, mime == "application/x-www-form-urlencoded")?;
+    let form = form_of(&parts, &body)?;
     Ok(Req {
         method: parts.method.as_str().to_string(),
         authorization,
@@ -273,6 +263,25 @@ async fn read_request(request: Request) -> Result<Req> {
         body,
         headers: parts.headers,
     })
+}
+
+/// [`make_form_dict`] sesuai `Content-Type` permintaan.
+fn form_of(parts: &axum::http::request::Parts, body: &[u8]) -> Result<Row> {
+    let content_type = parts
+        .headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    let mime = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    // `request.is_json` werkzeug
+    let json = mime == "application/json" || (mime.starts_with("application/") && mime.ends_with("+json"));
+    let query = parts.uri.query().unwrap_or_default();
+    make_form_dict(query, body, json, mime == "application/x-www-form-urlencoded")
 }
 
 /// `get_request_form_data`: `form_dict.data` atau body, diurai sebagai JSON; bila bukan JSON, seluruh `form_dict`.
@@ -517,6 +526,17 @@ fn exc_id() -> String {
 /// `_server_messages` berisi pesan `frappe.throw` (daftar JSON berisi teks JSON). Error tanpa pesan dan error
 /// server (5xx) hanya mengirim `exc_type`; traceback (`exception`, `exc`) tidak pernah dikirim.
 pub fn error_response(err: &Error) -> Response {
+    error_response_with(err, &[])
+}
+
+/// `_server_messages`: daftar JSON berisi teks JSON.
+fn server_messages(messages: impl IntoIterator<Item = Value>) -> Value {
+    let list: Vec<Value> = messages.into_iter().map(|m| Value::from(m.to_string())).collect();
+    Value::from(Value::Array(list).to_string())
+}
+
+/// [`error_response`] yang juga memuat pesan `msgprint` sebelum error.
+fn error_response_with(err: &Error, messages: &[Message]) -> Response {
     let status = StatusCode::from_u16(err.http_status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let message = match err {
         Error::PermissionDenied(message) => message.clone(),
@@ -527,10 +547,15 @@ pub fn error_response(err: &Error) -> Response {
         _ => err.to_string(),
     };
     let mut body = json!({ "exc_type": err.kind() });
+    let mut log: Vec<Value> = messages.iter().map(Message::to_json).collect();
     if !message.is_empty() {
-        let log = json!({"message": message, "title": "Message", "indicator": "red", "raise_exception": 1,
-            "__frappe_exc_id": exc_id()});
-        body["_server_messages"] = Value::from(json!([log.to_string()]).to_string());
+        log.push(
+            json!({"message": message, "title": "Message", "indicator": "red", "raise_exception": 1,
+            "__frappe_exc_id": exc_id()}),
+        );
+    }
+    if !log.is_empty() {
+        body["_server_messages"] = server_messages(log);
     }
     json_response(status, &body)
 }
@@ -543,8 +568,16 @@ async fn fallback(State(app): State<App>, request: Request) -> Response {
     }
 }
 
+/// Keluaran operasi selain nilai kembalinya: pesan `msgprint` dan `docs`.
+#[derive(Default)]
+struct Extras {
+    messages: Vec<Message>,
+    docs: Vec<Value>,
+}
+
 /// `/api/method/<path>` (`handle_rpc_call`, `execute_cmd`): bagian setelah `/` pertama diabaikan. Hasil
-/// `{"message": ...}`, atau `{}` bila fungsi tidak mengembalikan nilai.
+/// `{"message": ...}` (tanpa kunci itu bila fungsi tidak mengembalikan nilai), ditambah `docs` dan
+/// `_server_messages`.
 async fn call_method(State(app): State<App>, Path(path): Path<String>, request: Request) -> Response {
     let path = path.split('/').next().unwrap_or_default().to_string();
     if app.0.proxy.is_none() && matches!(path.as_str(), "login" | "logout") {
@@ -559,22 +592,68 @@ async fn call_method(State(app): State<App>, Path(path): Path<String>, request: 
     {
         return proxy.forward(request).await;
     }
+    let mut request = request;
+    // `run_doc_method` hanya dilayani Rust untuk method dokumen yang terdaftar; selain itu diteruskan.
+    if matches!(path.as_str(), "run_doc_method" | "frappe.handler.run_doc_method") {
+        if let Some(proxy) = app.0.proxy.as_ref() {
+            let (parts, body) = request.into_parts();
+            let bytes = match axum::body::to_bytes(body, MAX_BODY).await {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    return error_response(&Error::validation(format!("Request body cannot be read: {e}")));
+                }
+            };
+            let ported = form_of(&parts, &bytes)
+                .ok()
+                .and_then(|form| method::doc_method_target(&form))
+                .is_some_and(|(doctype, name)| app.0.registry.doc_method_for(&doctype, &name).is_some());
+            request = Request::from_parts(parts, Body::from(bytes));
+            if !ported {
+                return proxy.forward(request).await;
+            }
+        }
+    }
+    let extras: Arc<Mutex<Extras>> = Arc::default();
+    let sink = Arc::clone(&extras);
     let result = run(app, request, move |ctx, req| {
-        if path == LOGGED_USER {
+        let result = if path == LOGGED_USER {
             // Hanya tercapai tanpa upstream.
             // `get_logged_user` tidak `allow_guest`.
-            return if ctx.user == GUEST {
+            if ctx.user == GUEST {
                 Err(Error::PermissionDenied("Not permitted".into()))
             } else {
                 Ok(Value::from(ctx.user.clone()))
-            };
+            }
+        } else {
+            method::execute(ctx, &path, &req.method, req.form.clone())
+        };
+        if let Ok(mut extras) = sink.lock() {
+            extras.messages = std::mem::take(&mut ctx.messages);
+            extras.docs = std::mem::take(&mut ctx.response_docs);
         }
-        method::execute(ctx, &path, &req.method, req.form.clone())
+        result
     });
-    match result.await {
-        Ok(Value::Null) => json_response(StatusCode::OK, &json!({})),
-        Ok(message) => json_response(StatusCode::OK, &json!({ "message": message })),
-        Err(e) => error_response(&e),
+    let result = result.await;
+    let extras = extras
+        .lock()
+        .map(|mut e| std::mem::take(&mut *e))
+        .unwrap_or_default();
+    match result {
+        Ok(message) => {
+            let mut body = Map::new();
+            if !message.is_null() {
+                body.insert("message".into(), message);
+            }
+            if !extras.docs.is_empty() {
+                body.insert("docs".into(), Value::Array(extras.docs));
+            }
+            if !extras.messages.is_empty() {
+                let log = extras.messages.iter().map(Message::to_json);
+                body.insert("_server_messages".into(), server_messages(log));
+            }
+            json_response(StatusCode::OK, &Value::Object(body))
+        }
+        Err(e) => error_response_with(&e, &extras.messages),
     }
 }
 

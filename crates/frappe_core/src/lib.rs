@@ -60,7 +60,7 @@ pub mod users;
 pub mod validate;
 pub mod version;
 
-pub use context::{Ctx, Flags, Registry, TRANSACTION_RETRIES};
+pub use context::{Ctx, Flags, Message, Registry, TRANSACTION_RETRIES};
 pub use document::{Action, Controller};
 pub use error::{Error, Result};
 /// Metadata DocType (parser, tipe field, codegen).

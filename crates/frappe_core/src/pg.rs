@@ -115,6 +115,14 @@ fn from_text(v: Option<String>, udt: &str) -> Value {
     }
 }
 
+/// Nilai kolom `column`. Nama `autoincrement` (bigint) tetap teks, seperti nama dokumen lain di `frappe_core`.
+fn column_value(column: &str, v: Option<String>, udt: &str) -> Value {
+    match v {
+        Some(name) if column == "name" => Value::String(name),
+        v => from_text(v, udt),
+    }
+}
+
 /// Klausa `where` dari filter kesamaan. Kolom yang tidak ada dianggap NULL, seperti di `MemoryStore`.
 fn where_clause(cols: &[(String, String)], filters: Filters<'_>, params: &mut Vec<Option<String>>) -> String {
     let parts: Vec<String> = filters
@@ -392,7 +400,7 @@ impl PgStore {
             .map(|r| {
                 cols.iter()
                     .enumerate()
-                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
+                    .map(|(i, (c, udt))| (c.clone(), column_value(c, r.get(i), udt)))
                     .collect()
             })
             .collect())
@@ -671,6 +679,9 @@ impl Store for PooledStore {
     fn next_series(&mut self, key: &str) -> Result<u64> {
         self.conn()?.next_series(key)
     }
+    fn next_sequence(&mut self, doctype: &str) -> Result<u64> {
+        self.conn()?.next_sequence(doctype)
+    }
     fn singles(&mut self, doctype: &str) -> Result<Row> {
         self.conn()?.singles(doctype)
     }
@@ -896,7 +907,7 @@ impl Store for PgStore {
             .map(|r| {
                 cols.iter()
                     .enumerate()
-                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
+                    .map(|(i, (c, udt))| (c.clone(), column_value(c, r.get(i), udt)))
                     .collect()
             })
             .collect())
@@ -974,6 +985,18 @@ impl Store for PgStore {
                  do update set current = coalesce(\"tabSeries\".current, 0) + 1 returning current::int8",
                 &[&key],
             )
+            .map_err(db)?;
+        u64::try_from(row.get::<_, i64>(0)).map_err(|e| Error::Database(e.to_string()))
+    }
+
+    fn next_sequence(&mut self, doctype: &str) -> Result<u64> {
+        let sequence = format!(
+            "\"{}\"",
+            crate::store::sequence_name(doctype).replace('"', "\"\"")
+        );
+        let row = self
+            .client
+            .query_one("select nextval($1::text::regclass)::int8", &[&sequence])
             .map_err(db)?;
         u64::try_from(row.get::<_, i64>(0)).map_err(|e| Error::Database(e.to_string()))
     }
