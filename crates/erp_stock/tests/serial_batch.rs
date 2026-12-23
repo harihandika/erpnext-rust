@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use erp_stock::StockEntry;
+use erp_stock::{PickList, StockEntry};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -232,5 +232,38 @@ fn serial_numbers_carry_their_own_rate_and_status() -> Result<()> {
         ("Gudang - C", "Active")
     );
     assert_eq!(bin(&mut ctx, "S", "Gudang - C")?, (dec(3), dec(1700)));
+    Ok(())
+}
+
+#[test]
+fn pick_list_splits_locations_by_batch_and_serial() -> Result<()> {
+    setup!(ctx);
+    let receipt = |item: &str, qty: i64| json!({"item_code": item, "qty": qty, "basic_rate": 10, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt("B", 10))?;
+    submit(&mut ctx, "Material Receipt", receipt("B", 10))?;
+    submit(&mut ctx, "Material Receipt", receipt("S", 3))?;
+    let pick = |location: Value| -> Result<PickList> {
+        Ok(serde_json::from_value(
+            json!({"company": "_C", "purpose": "Material Transfer", "naming_series": "STO-PICK-.YYYY.-",
+            "locations": [location]}),
+        )?)
+    };
+
+    let mut batches = pick(json!({"item_code": "B", "qty": 12}))?;
+    document::insert(&mut ctx, &mut batches)?;
+    let rows: Vec<(bool, Decimal)> = batches
+        .locations
+        .iter()
+        .map(|r| (r.batch_no.is_some(), r.stock_qty.normalize()))
+        .collect();
+    assert_eq!(rows, [(true, dec(10)), (true, dec(2))]);
+    assert_ne!(batches.locations[0].batch_no, batches.locations[1].batch_no);
+
+    let mut serials = pick(json!({"item_code": "S", "qty": 2}))?;
+    document::insert(&mut ctx, &mut serials)?;
+    assert_eq!(
+        serials.locations[0].serial_no.as_deref(),
+        Some("SN-0001\nSN-0002")
+    );
     Ok(())
 }

@@ -541,12 +541,18 @@ fn not_enough<T>(req: &Request, available: f64, required: f64) -> Result<T> {
     ))
 }
 
-/// `get_auto_batch_nos`: batch yang masih bersisa di gudang pada waktu posting, urut FIFO/LIFO/Expiry.
-fn pick_batches(ctx: &mut Ctx<'_>, req: &Request, quantity: f64) -> Result<Vec<Line>> {
-    let at = req.posting_datetime.format("%Y-%m-%d %H:%M:%S%.6f").to_string();
+/// `get_auto_batch_nos`: batch yang masih bersisa di gudang pada waktu `at`, urut FIFO/LIFO/Expiry, tanpa yang
+/// nonaktif atau kedaluwarsa. Hasil `(nama Batch, qty)`.
+pub fn available_batches(
+    ctx: &mut Ctx<'_>,
+    item_code: &str,
+    warehouse: &str,
+    at: NaiveDateTime,
+) -> Result<Vec<(String, f64)>> {
+    let at = at.format("%Y-%m-%d %H:%M:%S%.6f").to_string();
     let filters = [
-        ("item_code", Value::from(req.item_code.as_str())),
-        ("warehouse", Value::from(req.warehouse.as_str())),
+        ("item_code", Value::from(item_code)),
+        ("warehouse", Value::from(warehouse)),
         ("is_cancelled", Value::from(0)),
         ("docstatus", Value::from(1)),
     ];
@@ -592,9 +598,17 @@ fn pick_batches(ctx: &mut Ctx<'_>, req: &Request, quantity: f64) -> Result<Vec<L
         }),
         _ => available.sort_by(|a, b| (&a.1, &a.2).cmp(&(&b.1, &b.2))),
     }
+    Ok(available
+        .into_iter()
+        .map(|(_, _, batch, qty)| (batch, qty))
+        .collect())
+}
+
+fn pick_batches(ctx: &mut Ctx<'_>, req: &Request, quantity: f64) -> Result<Vec<Line>> {
+    let available = available_batches(ctx, &req.item_code, &req.warehouse, req.posting_datetime)?;
     let mut lines = Vec::new();
     let mut rest = quantity;
-    for (_, _, batch, qty) in available {
+    for (batch, qty) in available {
         if rest <= 1e-9 {
             break;
         }
@@ -612,7 +626,45 @@ fn pick_batches(ctx: &mut Ctx<'_>, req: &Request, quantity: f64) -> Result<Vec<L
     Ok(lines)
 }
 
-/// `get_available_serial_nos`: nomor seri di gudang, tanpa yang sudah diambil baris lain voucher ini.
+/// Satu Serial No yang berada di gudang.
+#[derive(Debug, Clone)]
+pub struct AvailableSerial {
+    /// Nama dokumen Serial No.
+    pub name: String,
+    /// Nomor seri.
+    pub serial_no: String,
+    /// Batch nomor seri itu (bila ada).
+    pub batch_no: String,
+}
+
+/// `get_available_serial_nos`: nomor seri di gudang, urut FIFO/LIFO/Expiry.
+pub fn available_serials(
+    ctx: &mut Ctx<'_>,
+    item_code: &str,
+    warehouse: &str,
+) -> Result<Vec<AvailableSerial>> {
+    let filters = [
+        ("item_code", Value::from(item_code)),
+        ("warehouse", Value::from(warehouse)),
+    ];
+    let mut rows = ctx.store.find(SerialNo::DOCTYPE, &filters)?;
+    let key = |r: &Row, field: &str| (text(r, field).to_string(), text(r, "serial_no").to_string());
+    match based_on(ctx)?.as_str() {
+        "LIFO" => rows.sort_by_key(|r| std::cmp::Reverse(key(r, "creation"))),
+        "Expiry" => rows.sort_by_key(|r| key(r, "amc_expiry_date")),
+        _ => rows.sort_by_key(|r| key(r, "creation")),
+    }
+    Ok(rows
+        .iter()
+        .map(|r| AvailableSerial {
+            name: text(r, "name").to_string(),
+            serial_no: text(r, "serial_no").to_string(),
+            batch_no: text(r, "batch_no").to_string(),
+        })
+        .collect())
+}
+
+/// Nomor seri otomatis untuk baris keluar, tanpa yang sudah diambil baris lain voucher ini.
 fn pick_serials(ctx: &mut Ctx<'_>, req: &Request, batch_no: &str, count: usize) -> Result<Vec<String>> {
     let taken: HashSet<String> = ctx
         .store
@@ -627,28 +679,14 @@ fn pick_serials(ctx: &mut Ctx<'_>, req: &Request, batch_no: &str, count: usize) 
         .iter()
         .map(|e| text(e, "serial_no").to_string())
         .collect();
-    let filters = [
-        ("item_code", Value::from(req.item_code.as_str())),
-        ("warehouse", Value::from(req.warehouse.as_str())),
-    ];
-    let mut rows = ctx.store.find(SerialNo::DOCTYPE, &filters)?;
-    rows.retain(|r| {
-        !taken.contains(text(r, "name")) && (batch_no.is_empty() || text(r, "batch_no") == batch_no)
-    });
-    let key = |r: &Row, field: &str| (text(r, field).to_string(), text(r, "serial_no").to_string());
-    match based_on(ctx)?.as_str() {
-        "LIFO" => rows.sort_by_key(|r| std::cmp::Reverse(key(r, "creation"))),
-        "Expiry" => rows.sort_by_key(|r| key(r, "amc_expiry_date")),
-        _ => rows.sort_by_key(|r| key(r, "creation")),
+    let mut found = available_serials(ctx, &req.item_code, &req.warehouse)?;
+    found.retain(|r| !taken.contains(&r.name) && (batch_no.is_empty() || r.batch_no == batch_no));
+    if found.len() < count {
+        #[allow(clippy::cast_precision_loss)]
+        let (available, required) = (found.len() as f64, count as f64);
+        return not_enough(req, available, required);
     }
-    if rows.len() < count {
-        return not_enough(req, rows.len() as f64, count as f64);
-    }
-    Ok(rows
-        .iter()
-        .take(count)
-        .map(|r| text(r, "name").to_string())
-        .collect())
+    Ok(found.into_iter().take(count).map(|r| r.name).collect())
 }
 
 #[derive(Debug, Clone, Copy, Default)]
