@@ -259,7 +259,11 @@ impl PgStore {
         for dt in registry.doctypes().filter(|d| !d.issingle) {
             ddl.extend(create_table(dt, Dialect::Postgres));
         }
-        s.execute(&ddl.join(";\n"))?;
+        // Satu batch adalah satu transaksi yang memegang kunci semua objek yang dibuatnya. Semua tabel sekaligus
+        // menghabiskan tabel kunci server ("out of shared memory") begitu registrinya besar, jadi dipecah.
+        for chunk in ddl.chunks(DDL_CHUNK) {
+            s.execute(&chunk.join(";\n"))?;
+        }
         Ok(s)
     }
 
@@ -692,14 +696,35 @@ impl Store for PooledStore {
     }
 }
 
+/// Jumlah pernyataan DDL (atau tabel yang dihapus) per transaksi pada skema sementara.
+const DDL_CHUNK: usize = 25;
+
 impl Drop for PgStore {
     fn drop(&mut self) {
         if let Some(schema) = self.temp_schema.take() {
             // `rollback` agar transaksi yang gagal di tengah tes tidak menghalangi `drop schema`.
-            let _ = self.client.batch_execute(&format!(
-                "rollback; drop schema if exists {} cascade",
-                quote(&schema)
-            ));
+            let _ = self.client.batch_execute("rollback");
+            // Tabel dihapus bertahap dengan alasan yang sama seperti saat dibuat.
+            let tables: Vec<String> = self
+                .client
+                .query(
+                    "select tablename::text from pg_tables where schemaname = $1::text",
+                    &[&schema],
+                )
+                .map(|rows| rows.iter().map(|r| r.get(0)).collect())
+                .unwrap_or_default();
+            for chunk in tables.chunks(DDL_CHUNK) {
+                let names: Vec<String> = chunk
+                    .iter()
+                    .map(|t| format!("{}.{}", quote(&schema), quote(t)))
+                    .collect();
+                let _ = self
+                    .client
+                    .batch_execute(&format!("drop table if exists {} cascade", names.join(", ")));
+            }
+            let _ = self
+                .client
+                .batch_execute(&format!("drop schema if exists {} cascade", quote(&schema)));
         }
     }
 }
