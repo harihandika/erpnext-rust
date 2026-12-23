@@ -1,7 +1,7 @@
 # Sesi stock
 
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus (memori dan PostgreSQL):
-`9b702ab` (run 51216618897).
+`5d3517e` (run 51234248657).
 
 | Tugas | Status | Catatan |
 |---|---|---|
@@ -16,11 +16,16 @@ Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI 
 | STK-04-005 stock/utils.py | dikerjakan | `child_warehouses`, `leaf_warehouses`, `stock_value_on`, `balance_qty_on`; laporan memakai `include_uom` dan pesan reposting di `erp_stock::reports`. |
 | STK-07-047 Stock Projected Qty | selesai | Script Report: filter company, gudang (subtree), item, item group, brand, `include_uom`, POS reserved (bila DocType POS Invoice terdaftar), batas company dari User Permission. |
 | STK-07-043 Stock Ledger | dikerjakan | Script Report: rentang tanggal, filter item/brand/item group/gudang/voucher/project/company, User Permission gudang, baris `'Opening'` (termasuk Opening Stock pada tanggal awal), qty masuk/keluar Stock Reconciliation, `include_uom`. Belum: Inventory Dimension, filter batch dan pemecahan Serial and Batch Bundle, kolom label nomor seri/batch. |
+| STK-05-014 Stock Entry (tambahan sesi ini) | dikerjakan | Repost antar gudang untuk Material Transfer (entri masuk mengikuti rate keluar, gudang tujuan dihitung ulang) dan tautan Material Request. Commit `b51232c`, `b25e0d2`. Belum: Manufacture/Repack/subkontrak/disassemble (dan repost barang jadi), serial/batch, transit, work order, pick list. |
+| STK-05-009 Quality Inspection | dikerjakan | Controller lengkap dengan formula (pengganti `safe_eval`); golden 750 reading dan 1500 formula (`tools/golden/quality_inspection.py`). Commit `6be1d2c` (run 51232801368). Belum: `on_discard`, query item/inspeksi, pembuatan dari BOM, dan kewajiban inspeksi pada transaksi stok (butuh `stock_controller`). |
+| STK-05-005 Material Request | dikerjakan | Validasi, status, stop/lanjut, `indented_qty` Bin, `requested_qty` Sales Order, `ordered_qty`/`per_ordered` dari Stock Entry dengan `mr_qty_allowance`. Commit `b25e0d2` (run 51233959061). Belum: Production Plan, Work Order, Job Card, Budget, `validate_with_previous_doc` Sales Order, harga dari Price List, mapper (`make_purchase_order` dkk), reorder otomatis. |
+| STK-07-042 Stock Balance | dikerjakan | Script Report inti: saldo awal/masuk/keluar/akhir per item-gudang, filter company, tanggal, item, item group, brand, gudang, warehouse type, `include_uom`, baris nol. Commit `5d3517e`. Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry, reserved stock, umur stok, atribut varian, UOM alternatif. |
 
 ## Catatan untuk sesi utama
 
 - DocType `Company Restriction` (tabel anak `Item.allowed_companies`, modul Stock) ada di crate `erp_party`, sehingga
   tes `erp_stock_core` memuat JSON-nya dari `crates/erp_party/doctypes/`. Sebaiknya dipindah ke `erp_stock_core`
   (perlu `tools/gen_docs.py`/data, tidak saya ubah).
-- Belum disentuh: Stock Balance (STK-07-042; pool valuasi, Stock Closing Entry, ageing), Serial and Batch Bundle
-  (STK-05-011), repost antar gudang, Material Request, Pick List, Quality Inspection.
+- Belum disentuh dari daftar prioritas: Serial and Batch Bundle (STK-05-011).
+- `tools/golden/__pycache__/frappe_stub.cpython-313.pyc` ikut ter-commit di git (bukan dari sesi ini); sebaiknya
+  dihapus dari index dan `__pycache__/` dimasukkan `.gitignore`.
