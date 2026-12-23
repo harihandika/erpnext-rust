@@ -101,7 +101,10 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     single::set_value(
         ctx,
         "Stock Settings",
-        &[("enable_stock_reservation", Value::from(1))],
+        &[
+            ("enable_stock_reservation", Value::from(1)),
+            ("enable_serial_and_batch_no_for_item", Value::from(1)),
+        ],
     )
 }
 
