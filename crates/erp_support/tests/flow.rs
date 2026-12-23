@@ -68,6 +68,8 @@ fn agreement(service_level: &str, extra: Value) -> Value {
     let workdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
     let mut v = json!({
         "service_level": service_level,
+        "enabled": 1,
+        "apply_sla_for_resolution": 1,
         "holiday_list": "Libur",
         "document_type": "Issue",
         "support_and_resolution": workdays.iter()
@@ -317,10 +319,17 @@ fn issue_without_sla_contacts_and_auto_close() -> Result<()> {
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
     set_time(0, 9, 0);
+    // Customer ada di lapisan lebih tinggi, jadi tautan kontak ditulis langsung ke tabel.
     let contact: Contact = insert(
         &mut ctx,
-        json!({"first_name": "Ana", "email_ids": [{"email_id": "ana@example.com", "is_primary": 1}],
-            "links": [{"link_doctype": "Customer", "link_name": "Pelanggan A"}]}),
+        json!({"first_name": "Ana", "email_ids": [{"email_id": "ana@example.com", "is_primary": 1}]}),
+    )?;
+    ctx.store.insert(
+        "Dynamic Link",
+        serde_json::from_value(
+            json!({"name": "dl-ana", "parent": contact.base.name, "parenttype": "Contact",
+            "parentfield": "links", "idx": 1, "link_doctype": "Customer", "link_name": "Pelanggan A"}),
+        )?,
     )?;
     let issue: Issue = insert(
         &mut ctx,
