@@ -14,7 +14,7 @@ fn invariant_fields_match_python() -> Result<()> {
     for (index, case) in cases.iter().enumerate() {
         let mut rows: Vec<Row> = serde_json::from_value(case["rows"].clone())?;
         let check = Check {
-            moving_average: case["method"] == Value::from("Moving Average"),
+            moving_average: case["method"] == "Moving Average",
             reco_qty: serde_json::from_value(case["reco"].clone())?,
             batchwise: serde_json::from_value::<std::collections::HashMap<String, i64>>(
                 case["batchwise"].clone(),
