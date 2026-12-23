@@ -129,7 +129,7 @@ fn item_uoms_types_and_settings() -> Result<()> {
 
     let barcode = json!({"barcodes": [{"barcode": "899123", "barcode_type": "Lain"}]});
     let r: Item = insert(&mut ctx, item_json("R", barcode.clone()))?;
-    assert_eq!(r.barcodes[0].barcode_type.as_deref(), Some(""));
+    assert_eq!(r.barcodes[0].barcode_type, None);
     assert_eq!(
         message(insert::<Item>(&mut ctx, item_json("R2", barcode))),
         "Barcode 899123 already used in Item R"
@@ -383,7 +383,7 @@ fn serial_numbers() -> Result<()> {
         &mut ctx,
         item_json("S", json!({"has_serial_no": 1, "serial_no_series": "SN-.####"})),
     )?;
-    let direct = json!({"item_code": "S", "serial_no": "SN-1", "warehouse": "G"});
+    let direct = json!({"item_code": "S", "serial_no": "SN-1", "warehouse": "G", "company": "_C"});
     assert!(
         message(insert::<SerialNo>(&mut ctx, direct.clone()))
             .starts_with("New Serial No cannot have Warehouse")
@@ -394,13 +394,13 @@ fn serial_numbers() -> Result<()> {
     assert_eq!(
         message(insert::<SerialNo>(
             &mut ctx,
-            json!({"item_code": "S", "serial_no": " sn-1 "})
+            json!({"item_code": "S", "serial_no": " sn-1 ", "company": "_C"})
         )),
         "Serial No sn-1 already exists for Item S"
     );
     let warranty: SerialNo = insert(
         &mut ctx,
-        json!({"item_code": "S", "serial_no": "SN-2", "warranty_expiry_date": "2999-01-01", "amc_expiry_date": "2000-01-01"}),
+        json!({"item_code": "S", "serial_no": "SN-2", "company": "_C", "warranty_expiry_date": "2999-01-01", "amc_expiry_date": "2000-01-01"}),
     )?;
     assert_eq!(warranty.maintenance_status.as_deref(), Some("Under Warranty"));
     let mut moved: SerialNo = document::get(&mut ctx, &warranty.base.name)?;
@@ -513,6 +513,7 @@ fn stock_settings_serial_batch_switch() -> Result<()> {
     let mut settings: StockSettings = single::get_doc(&mut ctx)?;
     settings.stock_frozen_upto = NaiveDate::from_ymd_opt(2026, 1, 31);
     assert!(message(document::save(&mut ctx, &mut settings)).starts_with("Stock/Accounts can not be frozen"));
+    let mut settings: StockSettings = single::get_doc(&mut ctx)?;
     settings.stock_frozen_upto = NaiveDate::from_ymd_opt(2026, 1, 1);
     document::save(&mut ctx, &mut settings)?;
     Ok(())
