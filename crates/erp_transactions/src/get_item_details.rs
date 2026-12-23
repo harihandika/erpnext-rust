@@ -1607,6 +1607,7 @@ fn apply_pricing_rules(
     args: &mut Value,
     out: &mut Value,
     doc: Option<&Value>,
+    for_validate: bool,
 ) -> Result<()> {
     for (key, value) in out.as_object().into_iter().flatten() {
         if args.get(key).is_none_or(Value::is_null) {
@@ -1616,7 +1617,11 @@ fn apply_pricing_rules(
     if float(args, "price_list_rate") == 0.0 {
         put(args, "price_list_rate", get(out, "price_list_rate"));
     }
-    let (details, messages) = get_pricing_rule_for_item(ctx, args, doc, PricingOptions::default())?;
+    let options = PricingOptions {
+        for_validate,
+        ..PricingOptions::default()
+    };
+    let (details, messages) = get_pricing_rule_for_item(ctx, args, doc, options)?;
     merge(out, details);
     if !messages.is_empty() {
         put(out, "pricing_rule_messages", messages);
@@ -1624,13 +1629,24 @@ fn apply_pricing_rules(
     Ok(())
 }
 
-/// `get_item_details(ctx, doc, for_validate, overwrite_warehouse)` tanpa Pricing Rule: nilai baris item untuk
-/// `args` (`item_code`, `company`, `doctype`, `customer`/`supplier`, `price_list`, `currency`, `conversion_rate`,
-/// `qty`, `uom`, ...). `doc` adalah dokumen induk bila ada.
+/// `get_item_details(ctx, doc)`: nilai baris item untuk `args` (`item_code`, `company`, `doctype`,
+/// `customer`/`supplier`, `price_list`, `currency`, `conversion_rate`, `qty`, `uom`, ...), termasuk Pricing Rule.
+/// `doc` adalah dokumen induk bila ada.
 pub fn get_item_details(
     ctx: &mut Ctx<'_>,
     args: &Value,
     doc: Option<&Value>,
+    overwrite_warehouse: bool,
+) -> Result<Value> {
+    get_item_details_for(ctx, args, doc, false, overwrite_warehouse)
+}
+
+/// [`get_item_details`] dengan `for_validate`: Pricing Rule tidak mengubah harga yang sudah diisi pengguna.
+pub fn get_item_details_for(
+    ctx: &mut Ctx<'_>,
+    args: &Value,
+    doc: Option<&Value>,
+    for_validate: bool,
     overwrite_warehouse: bool,
 ) -> Result<Value> {
     let mut a = if args.is_object() { args.clone() } else { empty() };
@@ -1701,7 +1717,7 @@ pub fn get_item_details(
     if flag(&item, "is_stock_item") {
         update_bin_details(ctx, &a, &mut out)?;
     }
-    apply_pricing_rules(ctx, &mut a, &mut out, doc)?;
+    apply_pricing_rules(ctx, &mut a, &mut out, doc, for_validate)?;
 
     if let Some(on) = date(&a, "transaction_date") {
         let lead_time = int(&item, "lead_time_days");

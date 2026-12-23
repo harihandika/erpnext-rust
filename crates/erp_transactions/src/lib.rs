@@ -2,7 +2,8 @@
 //! pihak, status updater, dan pemetaan dokumen.
 //!
 //! Lapisan dependensi: 6. Sudah diport: [`taxes_and_totals`] (TRX-04-007), [`status_updater`] (TRX-04-010),
-//! bagian dasar [`accounts_controller`] (TRX-04-001) dengan [`payment_schedule`], [`exchange`], dan [`party`].
+//! bagian dasar [`accounts_controller`] (TRX-04-001) dengan [`payment_schedule`], [`exchange`], dan [`party`],
+//! [`pricing_rule`] (TRX-04-023), GL persediaan [`stock_gl`], dan `set_missing_values` ([`set_missing`]).
 //!
 //! Controller bersama bekerja atas dokumen JSON ([`value`]) karena struct DocType transaksi ada di crate modul.
 
@@ -16,6 +17,7 @@ pub mod party;
 pub mod payment_schedule;
 pub mod pricing_rule;
 pub mod selling_controller;
+pub mod set_missing;
 pub mod status_updater;
 pub mod stock_controller;
 pub mod stock_gl;
