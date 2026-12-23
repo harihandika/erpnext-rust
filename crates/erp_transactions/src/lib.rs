@@ -14,6 +14,7 @@ pub mod get_item_details;
 pub mod order_links;
 pub mod party;
 pub mod payment_schedule;
+pub mod pricing_rule;
 pub mod selling_controller;
 pub mod status_updater;
 pub mod stock_controller;

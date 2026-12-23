@@ -6,8 +6,10 @@
 //! Argumen (`ItemDetailsCtx` Python) dan dokumen dalam bentuk JSON ([`crate::value`]); hasilnya objek JSON yang
 //! digabungkan ke baris item oleh pemanggil.
 //!
-//! Belum: Pricing Rule (`get_pricing_rule_for_item`, TRX-04-023), blanket order, POS Profile, serial/batch otomatis
-//! (`update_stock`), pencarian item dari barcode/serial, harga terkunci dari dokumen sumber
+//! Pricing Rule diterapkan di akhir ([`crate::pricing_rule`]); saran dari aturan (`msgprint`) ada di
+//! `pricing_rule_messages` hasil.
+//!
+//! Belum: blanket order, POS Profile, serial/batch otomatis (`update_stock`), pencarian item dari barcode/serial, harga terkunci dari dokumen sumber
 //! (`maintain_same_rate`), rate pembelian terakhir (`item_last_purchase_rate`, `get_last_purchase_details`),
 //! deferred revenue/expense (`calculate_service_end_date`), akun aset tetap, versi Product Bundle untuk valuasi,
 //! `insert_item_price` otomatis, `get_fetch_values` template pajak, dan cek izin pemanggil
@@ -23,6 +25,7 @@ use frappe_core::meta::serde_json::{self, Map, Value};
 use frappe_core::{Ctx, Error, Result, nestedset, permissions};
 
 use crate::exchange::{Side, get_exchange_rate};
+use crate::pricing_rule::{Options as PricingOptions, get_pricing_rule_for_item};
 use crate::value::{
     date, document, flag, float, int, put, record, round, rows, set, setting, setting_flag, text, throw,
     to_float, truthy,
@@ -899,7 +902,7 @@ pub fn get_item_tax_template(
 }
 
 /// Teks JSON seperti `json.dumps` Python (`ensure_ascii`).
-fn py_json_str(s: &str) -> String {
+pub(crate) fn py_json_str(s: &str) -> String {
     let mut out = String::from('"');
     for c in s.chars() {
         match c {
@@ -1598,6 +1601,29 @@ fn get_active_product_bundle(ctx: &mut Ctx<'_>, item_code: &str) -> Result<Optio
         .map(str::to_string))
 }
 
+/// Lengkapi argumen dengan hasil yang sudah ada, lalu gabungkan hasil `get_pricing_rule_for_item`.
+fn apply_pricing_rules(
+    ctx: &mut Ctx<'_>,
+    args: &mut Value,
+    out: &mut Value,
+    doc: Option<&Value>,
+) -> Result<()> {
+    for (key, value) in out.as_object().into_iter().flatten() {
+        if args.get(key).is_none_or(Value::is_null) {
+            put(args, key, value.clone());
+        }
+    }
+    if float(args, "price_list_rate") == 0.0 {
+        put(args, "price_list_rate", get(out, "price_list_rate"));
+    }
+    let (details, messages) = get_pricing_rule_for_item(ctx, args, doc, PricingOptions::default())?;
+    merge(out, details);
+    if !messages.is_empty() {
+        put(out, "pricing_rule_messages", messages);
+    }
+    Ok(())
+}
+
 /// `get_item_details(ctx, doc, for_validate, overwrite_warehouse)` tanpa Pricing Rule: nilai baris item untuk
 /// `args` (`item_code`, `company`, `doctype`, `customer`/`supplier`, `price_list`, `currency`, `conversion_rate`,
 /// `qty`, `uom`, ...). `doc` adalah dokumen induk bila ada.
@@ -1675,6 +1701,7 @@ pub fn get_item_details(
     if flag(&item, "is_stock_item") {
         update_bin_details(ctx, &a, &mut out)?;
     }
+    apply_pricing_rules(ctx, &mut a, &mut out, doc)?;
 
     if let Some(on) = date(&a, "transaction_date") {
         let lead_time = int(&item, "lead_time_days");
