@@ -326,6 +326,8 @@ fn batch_reservation_is_picked_and_delivered() -> Result<()> {
         ("Partially Delivered".to_string(), dec(2), dec(1), dec(1))
     );
 
+    // baris memuat bundle yang dibuat saat submit; cancel memakai dokumen tersimpan
+    let mut dn: DeliveryNote = document::get(&mut ctx, &dn.base.name)?;
     document::cancel(&mut ctx, &mut dn)?;
     assert_eq!(lines(&mut ctx)?, [("BT-1".to_string(), dec(3), dec(0))]);
     assert_eq!(
