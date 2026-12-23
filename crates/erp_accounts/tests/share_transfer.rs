@@ -71,6 +71,23 @@ fn share_issue_transfer_and_cancel() -> Result<()> {
     let error = document::insert(&mut ctx, &mut missing).map_err(|e| e.to_string());
     assert_eq!(error.err(), Some(format!("The shares don't exist with the {a}")));
 
+    let balance = frappe_core::report::run(
+        &mut ctx,
+        "Share Balance",
+        &serde_json::from_value(json!({"date": "2026-12-31", "shareholder": b}))?,
+    )?;
+    let held: Vec<(Option<f64>, Option<f64>)> = balance
+        .result
+        .iter()
+        .map(|r| {
+            (
+                r.get("no_of_shares").and_then(serde_json::Value::as_f64),
+                r.get("amount").and_then(serde_json::Value::as_f64),
+            )
+        })
+        .collect();
+    assert_eq!(held, [(Some(100.0), Some(1000.0))]);
+
     document::cancel(&mut ctx, &mut moved)?;
     assert_eq!(ranges(&mut ctx, &a)?, [(1, 100), (101, 200), (201, 500)]);
     assert!(ranges(&mut ctx, &b)?.is_empty());

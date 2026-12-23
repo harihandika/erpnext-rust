@@ -14,6 +14,7 @@ use frappe_core::{Ctx, Error, Registry, Result};
 
 pub mod bank_clearance_summary;
 pub mod bank_reconciliation_statement;
+pub mod equity;
 pub mod financial_statements;
 pub mod general_ledger;
 pub mod integrity;
@@ -152,6 +153,34 @@ pub fn register(reg: &mut Registry) {
             roles: ACCOUNTS_ROLES,
             add_total_row: false,
             execute: integrity::ledger_comparison,
+        },
+        Report {
+            name: "Share Ledger",
+            ref_doctype: "Share Transfer",
+            roles: &["Administrator", "System Manager"],
+            add_total_row: false,
+            execute: equity::share_ledger,
+        },
+        Report {
+            name: "Share Balance",
+            ref_doctype: "Share Transfer",
+            roles: &["System Manager"],
+            add_total_row: false,
+            execute: equity::share_balance,
+        },
+        Report {
+            name: "Sales Partners Commission",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: equity::sales_partners_commission,
+        },
+        Report {
+            name: "Cheques and Deposits Incorrectly cleared",
+            ref_doctype: "Payment Entry",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: equity::incorrectly_cleared,
         },
     ] {
         reg.report(report);
