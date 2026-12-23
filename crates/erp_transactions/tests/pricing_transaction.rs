@@ -188,6 +188,9 @@ fn free_item_and_validate() -> Result<()> {
 
     // `validate` menerapkan aturan, kecuali `ignore_pricing_rule`
     let mut doc = invoice(4.0);
+    // `validate_party_accounts`: akun pendapatan tidak boleh sama dengan akun pihak
+    doc["debit_to"] = json!("Piutang");
+    doc["items"][0]["income_account"] = json!("Pendapatan");
     doc["ignore_pricing_rule"] = json!(1);
     accounts_controller::validate(&mut ctx, "Sales Invoice", &mut doc, "IDR")?;
     assert_eq!(list(&doc["items"]).len(), 1);
