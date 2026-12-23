@@ -1094,12 +1094,11 @@ fn add_return_items(
         .filter(|&i| wanted.contains(&material.order_rows[i].0))
         .collect();
     let mut serial = material.serial_no.clone();
-    let mut push =
-        |entry: &mut Value, material: &Material, qty: f64, order_row: &str, serial: Vec<String>| {
-            let mut row = return_row(material, qty, order_row, batch, detail_field);
-            row.insert("serial_no".into(), Value::from(serial.join("\n")));
-            append(entry, "items", row);
-        };
+    let push = |entry: &mut Value, material: &Material, qty: f64, order_row: &str, serial: Vec<String>| {
+        let mut row = return_row(material, qty, order_row, batch, detail_field);
+        row.insert("serial_no".into(), Value::from(serial.join("\n")));
+        append(entry, "items", row);
+    };
     if positions.is_empty() {
         push(entry, material, qty, "", serial);
         return;
