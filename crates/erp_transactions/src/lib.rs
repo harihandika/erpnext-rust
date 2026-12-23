@@ -1,16 +1,25 @@
-//! Mesin transaksi bersama (port `erpnext/controllers`): pajak dan total, pricing rule, retur, status updater,
-//! pemetaan dokumen.
+//! Mesin transaksi bersama (port `erpnext/controllers`): pajak dan total, jadwal pembayaran, kurs, validasi
+//! pihak, status updater, dan pemetaan dokumen.
 //!
-//! Lapisan dependensi: 6. Sudah diport: [`taxes_and_totals`] (TRX-04-007).
+//! Lapisan dependensi: 6. Sudah diport: [`taxes_and_totals`] (TRX-04-007), [`status_updater`] (TRX-04-010),
+//! bagian dasar [`accounts_controller`] (TRX-04-001) dengan [`payment_schedule`], [`exchange`], dan [`party`].
+//!
+//! Controller bersama bekerja atas dokumen JSON ([`value`]) karena struct DocType transaksi ada di crate modul.
 
+pub mod accounts_controller;
 pub mod apply;
+pub mod exchange;
 pub mod order_links;
+pub mod party;
+pub mod payment_schedule;
 pub mod status_updater;
 pub mod taxes_and_totals;
 pub mod uom;
+pub mod value;
+
+pub use accounts_controller::register;
 
 // Dependensi yang direncanakan (lihat Cargo.toml); dihapus setelah crate ini memakai kodenya.
-extern crate erp_accounts_core as _;
 extern crate erp_party as _;
 extern crate erp_setup as _;
 extern crate erp_stock_core as _;
