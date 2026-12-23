@@ -32,7 +32,9 @@ use frappe_core::{Ctx, Result};
 use crate::common::{decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::repost::repost;
 use crate::tracking::attach_bundles;
-use crate::{DeliveryNote, PurchaseReceipt, inspection, packing_slip, purchase_receipt_gl};
+use crate::{
+    DeliveryNote, PurchaseReceipt, inspection, packing_slip, purchase_receipt_gl, stock_reservation,
+};
 
 /// Entri aktif satu voucher.
 fn ledger(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<Vec<Row>> {
@@ -445,6 +447,8 @@ impl Controller for DeliveryNote {
         let mut entries = self.entries(ctx)?;
         packing_slip::validate_packed_qty(ctx, &self.base.name)?;
         attach_bundles(ctx, "Delivery Note Item", &mut entries, &HashMap::new())?;
+        // reservasi dipotong lebih dulu supaya ledger hanya menjaga stok yang masih tercadang
+        stock_reservation::deliver(ctx, &self.base.name)?;
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         self.apply_outgoing_rates(ctx)?;
@@ -454,6 +458,7 @@ impl Controller for DeliveryNote {
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         packing_slip::cancel_packing_slips(ctx, &self.base.name)?;
+        stock_reservation::give_back(ctx, &self.base.name)?;
         let entries = self.entries(ctx)?;
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;

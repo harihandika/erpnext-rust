@@ -19,6 +19,7 @@ pub mod orders;
 pub mod pricing;
 pub mod projected_qty;
 pub mod replenishment;
+pub mod reservation;
 pub mod stock_balance;
 pub mod stock_ledger;
 pub mod structure;
@@ -31,6 +32,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         .report(stock_ledger::REPORT)
         .report(stock_balance::REPORT)
         .report(ageing::REPORT)
+        .report(reservation::REPORT)
         .report(lists::SERIAL_NO_STATUS)
         .report(lists::SERIAL_NO_WARRANTY_EXPIRY)
         .report(lists::SERIAL_NO_SERVICE_CONTRACT_EXPIRY)

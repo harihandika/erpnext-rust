@@ -30,6 +30,7 @@ pub mod reposting;
 pub mod shipment;
 pub mod stock_entry;
 pub mod stock_reconciliation;
+pub mod stock_reservation;
 mod tracking;
 pub mod trade;
 
@@ -57,7 +58,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<DeliveryNote>()
         .controller::<PurchaseReceipt>()
         .controller::<StockEntry>()
-        .controller::<StockReconciliation>();
+        .controller::<StockReconciliation>()
+        .controller::<StockReservationEntry>();
     material_request::register(reg);
     bin_qty::register(reg);
     mappers::register(reg);
@@ -67,6 +69,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reorder::register(reg);
     endpoints::register(reg);
     reposting::register(reg);
+    stock_reservation::register(reg);
     quick_stock_balance::register(reg);
     reports::register(reg);
     Ok(reg)

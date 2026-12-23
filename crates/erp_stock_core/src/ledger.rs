@@ -527,6 +527,8 @@ pub fn make_sl_entries(
         let mut pending: Pending = Vec::new();
         // entri serial/batch: (baris SLE) untuk memperbarui nomor seri dan qty batch setelah posting
         let mut tracked: Vec<Row> = Vec::new();
+        // (item, gudang) yang dikurangi voucher ini, untuk dicek terhadap stok tercadang
+        let mut drawn: Vec<(String, String)> = Vec::new();
         if cancelled {
             let filters = [
                 ("voucher_type", Value::from(voucher_type.as_str())),
@@ -589,6 +591,9 @@ pub fn make_sl_entries(
             if s(&sle.stock_uom).is_empty() {
                 sle.stock_uom = Some(text(&item, "stock_uom").to_string());
             }
+            if !cancelled && sle.actual_qty.is_sign_negative() {
+                drawn.push((s(&sle.item_code).into(), s(&sle.warehouse).into()));
+            }
             sle.base = Default::default();
             sle.base.docstatus = DocStatus::Submitted;
             ctx.with_flags(
@@ -619,6 +624,11 @@ pub fn make_sl_entries(
             );
         }
         let revalued = settle(ctx, pending, allow_negative_stock, (&voucher_type, &voucher_no))?;
+        if !allow_negative_stock {
+            for (item_code, warehouse) in &drawn {
+                check_reserved_stock(ctx, item_code, warehouse)?;
+            }
+        }
         // pembatalan dibalik dari entri terakhir: nomor seri yang ditransfer kembali ke gudang asal
         if cancelled {
             tracked.sort_by_key(|r| text(r, "creation").to_string());
@@ -643,6 +653,61 @@ pub fn make_sl_entries(
         }
         Ok(revalued)
     })
+}
+
+/// `get_sre_reserved_qty_for_item_and_warehouse`: sisa qty Stock Reservation Entry submitted.
+pub fn reserved_stock(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str) -> Result<f64> {
+    if !ctx.registry.has("Stock Reservation Entry") {
+        return Ok(0.0);
+    }
+    let filters = [
+        ("item_code", Value::from(item_code)),
+        ("warehouse", Value::from(warehouse)),
+        ("docstatus", Value::from(1)),
+    ];
+    Ok(ctx
+        .store
+        .find("Stock Reservation Entry", &filters)?
+        .iter()
+        .filter(|r| number(r, "delivered_qty") < number(r, "reserved_qty"))
+        .map(|r| {
+            number(r, "reserved_qty")
+                - number(r, "delivered_qty")
+                - number(r, "transferred_qty")
+                - number(r, "consumed_qty")
+        })
+        .sum())
+}
+
+/// `validate_reserved_stock`: stok yang tersisa tidak boleh di bawah yang dicadangkan.
+fn check_reserved_stock(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str) -> Result<()> {
+    let reserved = reserved_stock(ctx, item_code, warehouse)?;
+    if reserved <= 0.0 {
+        return Ok(());
+    }
+    let allowed = ctx.store.singles(StockSettings::DOCTYPE)?;
+    if allowed
+        .get("allow_negative_stock")
+        .is_some_and(|v| cint(v, 0) != 0)
+    {
+        return Ok(());
+    }
+    let now = ctx.now();
+    let precision = match ctx.numbers.float_precision {
+        None | Some(0) => 3,
+        Some(p) => p,
+    };
+    let balance = balance_at(ctx, item_code, warehouse, now)?.qty;
+    let short = frappe_core::float::rounded(balance - reserved, precision, ctx.numbers.rounding);
+    if short < 0.0 {
+        return Err(Error::validation(format!(
+            "{} units of Item {item_code} needed in Warehouse {warehouse} on {} {} to complete this transaction.",
+            short.abs(),
+            now.format("%Y-%m-%d"),
+            now.format("%H:%M:%S")
+        )));
+    }
+    Ok(())
 }
 
 /// Hitung ulang semua (item, gudang) yang tersentuh sampai stabil. Mengembalikan voucher selain `current`
