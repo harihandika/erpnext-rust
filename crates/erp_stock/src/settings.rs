@@ -1,11 +1,32 @@
-//! Stock Reposting Settings (STK-03-004) dan Item Variant Settings (STK-03-002). Belum: konversi ke reposting per
-//! item-gudang dan pengisian daftar field bawaan varian.
+//! Stock Reposting Settings (STK-03-004), Item Variant Settings (STK-03-002), dan Delivery Settings (STK-03-001).
+//! Belum: konversi ke reposting per item-gudang dan pengisian daftar field bawaan varian.
 
 use chrono::TimeDelta;
 use frappe_core::document::Controller;
 use frappe_core::{Ctx, Error, Result};
 
-use crate::{ItemVariantSettings, StockRepostingSettings};
+use crate::{DeliverySettings, ItemVariantSettings, StockRepostingSettings};
+
+impl Controller for DeliverySettings {
+    /// `validate_dispatch_attachment`: lampiran harus Print Format untuk Delivery Note.
+    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let Some(format) = self.dispatch_attachment.as_deref().filter(|f| !f.is_empty()) else {
+            return Ok(());
+        };
+        let doc_type = if ctx.registry.has("Print Format") {
+            frappe_core::store::get(ctx.store, "Print Format", format)?
+                .and_then(|r| r.get("doc_type").and_then(|v| v.as_str()).map(str::to_string))
+        } else {
+            None
+        };
+        if doc_type.as_deref() != Some("Delivery Note") {
+            return Err(Error::validation(format!(
+                "Dispatch Attachment <strong>{format}</strong> must be a Print Format for Delivery Note"
+            )));
+        }
+        Ok(())
+    }
+}
 
 impl Controller for StockRepostingSettings {
     /// Jendela reposting minimal 10 jam (kode Python; komentarnya menyebut 12).

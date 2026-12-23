@@ -10,6 +10,7 @@ pub mod doctypes {
 }
 
 mod common;
+pub mod quick_stock_balance;
 mod repost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
@@ -27,12 +28,15 @@ use frappe_core::{Registry, Result};
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<DeliverySettings>()
         .controller::<ItemVariantSettings>()
+        .controller::<QuickStockBalance>()
         .controller::<StockRepostingSettings>()
         .controller::<DeliveryNote>()
         .controller::<PurchaseReceipt>()
         .controller::<StockEntry>()
         .controller::<StockReconciliation>();
+    quick_stock_balance::register(reg);
     Ok(reg)
 }
 

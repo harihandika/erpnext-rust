@@ -303,3 +303,71 @@ fn backdated_entries_repost_issues() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(300));
     Ok(())
 }
+
+#[test]
+fn quick_stock_balance_and_delivery_settings() -> Result<()> {
+    use erp_stock::DeliverySettings;
+    use erp_stock::quick_stock_balance::{StockItemArgs, get_stock_item_details};
+    use frappe_core::{single, store};
+
+    setup!(ctx);
+    let receipt = json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt)?;
+    let transfer =
+        json!({"item_code": "A", "qty": 3, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
+    submit(&mut ctx, "Material Transfer", transfer)?;
+    ctx.store.insert(
+        "Warehouse",
+        row(
+            json!({"name": "Semua - C", "company": "_C", "is_group": 1, "lft": 1, "rgt": 6, "docstatus": 0}),
+        )?,
+    )?;
+    for (name, lft) in [("Gudang - C", 2), ("Cabang - C", 4)] {
+        store::set_value(
+            ctx.store,
+            "Warehouse",
+            name,
+            &[("lft", Value::from(lft)), ("rgt", Value::from(lft + 1))],
+        )?;
+    }
+    ctx.store.insert(
+        "Item Barcode",
+        row(
+            json!({"name": "bc1", "parent": "A", "parenttype": "Item", "parentfield": "barcodes",
+            "idx": 1, "barcode": "899001"}),
+        )?,
+    )?;
+    let args = |warehouse: &str, date: &str, item: Option<&str>, barcode: Option<&str>| StockItemArgs {
+        warehouse: warehouse.to_string(),
+        date: date.to_string(),
+        item: item.map(str::to_string),
+        barcode: barcode.map(str::to_string),
+    };
+
+    let one = get_stock_item_details(&mut ctx, args("Gudang - C", "2026-12-22", Some("A"), None))?;
+    assert_eq!((one.item.as_str(), one.qty, one.value), ("A", 7.0, 700.0));
+    assert_eq!(one.barcodes, vec!["899001".to_string()]);
+    let group = get_stock_item_details(&mut ctx, args("Semua - C", "2026-12-22", None, Some("899001")))?;
+    assert_eq!((group.item.as_str(), group.qty, group.value), ("A", 10.0, 1000.0));
+    let before = get_stock_item_details(&mut ctx, args("Gudang - C", "2026-12-21", Some("A"), None))?;
+    assert_eq!((before.qty, before.value), (0.0, 0.0));
+    let error = get_stock_item_details(&mut ctx, args("Gudang - C", "2026-12-22", None, Some("000")))
+        .expect_err("barcode tidak dikenal");
+    assert!(error.to_string().contains("Invalid Barcode"), "{error}");
+    let error = get_stock_item_details(&mut ctx, args("Tidak Ada", "2026-12-22", Some("A"), None))
+        .expect_err("gudang tidak ada");
+    assert!(error.to_string().contains("Insufficient Permission"), "{error}");
+
+    let mut delivery: DeliverySettings = single::get_doc(&mut ctx)?;
+    delivery.dispatch_attachment = Some("Standar".into());
+    let error = document::save(&mut ctx, &mut delivery).expect_err("bukan Print Format Delivery Note");
+    assert!(
+        error
+            .to_string()
+            .contains("must be a Print Format for Delivery Note"),
+        "{error}"
+    );
+    delivery.dispatch_attachment = None;
+    document::save(&mut ctx, &mut delivery)?;
+    Ok(())
+}

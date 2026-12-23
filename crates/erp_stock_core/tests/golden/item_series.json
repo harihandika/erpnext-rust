@@ -1,0 +1,4778 @@
+[
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{x}{y}{posting_date}.{serial_no}.{batch_id}",
+"problems": [
+"<strong>{x}{y}{posting_date}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.{posting_date}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?",
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.{item_nme}",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "SN-.{supplier}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "}BATCH.",
+"problems": [
+"<strong>}BATCH</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.{",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "BATCH .##.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "BATCH.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/##CD",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>/.##.CD</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.{item}.}##",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.{item}.}.##</strong>.",
+"It has more than one running number (<strong>#####</strong>, <strong>##</strong>), but only the first one is used. Keep only one.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?",
+"<strong>}##</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{x}{y}.{posting_date}.",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####.é._.{nama}.",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "é.##.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYYSN-.X.DD.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "SN-.!",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item}.%.{batch_id}.{item_code}.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "%.##CD",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>%.##.CD</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>01</strong> for every item. Add a prefix before it, for example <strong>SN-.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "éYYYY",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": ".{item}",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{nama}.{nama}.BATCH",
+"problems": [
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.-.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>/-00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.!",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-BATCH.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "BATCH.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "SN-",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "SN-. .##.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{x}{y}.AB##.{item_nme}.#",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{x}{y}.AB.##.{item_nme}.#</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>#</strong>), but only the first one is used. Keep only one.",
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####timestamp.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.timestamp</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FY.{item_code}.{serial_no}",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.é.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item}.timestamp.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{itme}#####.{x}{y}.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{itme}.#####.{x}{y}</strong>.",
+"<strong>{itme}#####</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{itme}.#####</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.timestamp.ABBR.{x}{y}.",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1.FYBATCH",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.{serial_no}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.-.{batch_id}.{",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>_00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.{serial_no}SN-.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.{serial_no}SN-.%</strong>.",
+"<strong>{serial_no}SN-</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{serial_no}.SN-</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{nama}.",
+"problems": [
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "a1.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X._.MM.timestamp",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.X",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "timestamp.#.{.{x}{y}.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }.",
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.{item_code}",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}#####.{posting_date}.SN-",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{item_nme}.#####.{posting_date}.SN-</strong>.",
+"<strong>{item_nme}#####</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item_nme}.#####</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#{itme} {item_nme}.",
+"problems": [
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#.{itme} {item_nme}</strong>.",
+"<strong>#{itme} {item_nme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>#.{itme}. .{item_nme}</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "timestamp{item}.X.{ item }.",
+"problems": [
+"<strong>timestamp{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>timestamp.{item}</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "DD.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>timestamp.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.{ item }",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}.{nama}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1.{batch_id}.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.##.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_{item_nme}.{item}.{serial_no}.",
+"problems": [
+"<strong>_{item_nme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>_.{item_nme}</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####.{posting_date}.X",
+"problems": [
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "-",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>-00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}.#####.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##/.{item}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##./.{item}</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##{ item }.{posting_date}.a1.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.{ item }.{posting_date}.a1</strong>.",
+"<strong>AB##{ item }</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>AB##.{ item }</strong>.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}_.",
+"problems": [
+"<strong>{batch_id}_</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{batch_id}._</strong>.",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.{itme}.##.{posting_date}",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY.MM#####.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>YYYY.MM.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }.{batch_id}.é.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.##.SN-.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.##.SN-</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>##</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.{nama}.é",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####.é.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY{x}{y}.",
+"problems": [
+"<strong>YYYY{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>YYYY.{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "SN-.##.YYYYYYYY.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>-00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD.{itme}timestamp{item_nme}",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.{itme}timestamp{item_nme}</strong>.",
+"<strong>{itme}timestamp{item_nme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{itme}.timestamp.{item_nme}</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY!.{supplier}.DD.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "}.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "%./.ABBR.é.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.}-.{supplier}.",
+"problems": [
+"<strong>}-</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>_00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.a1.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}_.AB##.YYYY.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{item}_.AB.##.YYYY</strong>.",
+"<strong>{item}_</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item}._</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD.#####.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.#####</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>#####</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.MM.}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "SN-.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "BATCH.-.##.{.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD.##CD.a1.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.##.CD.a1</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>##</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.%.{item_code}.!.",
+"problems": [
+"It contains <strong>!</strong>, <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##.AB##.ABBR",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.AB.##.ABBR</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>##</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.SN-. .FY",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.{.a1.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM{x}{y}.{supplier}.FY",
+"problems": [
+"<strong>MM{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>MM.{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "é.%{serial_no}.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>%{serial_no}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>%.{serial_no}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#.AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#.AB.##</strong>.",
+"It has more than one running number (<strong>#</strong>, <strong>##</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##.{ item }.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##.é.a1.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.é.a1</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}. .-_.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>_00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{itme}.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{ item }.{supplier}DD.MM.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?",
+"<strong>{supplier}DD</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{supplier}.DD</strong>.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}/.",
+"problems": [
+"<strong>{batch_id}/</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{batch_id}./</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1.{nama}",
+"problems": [
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}.MMé.{batch_id}",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "###CD.{.",
+"problems": [
+"The running number <strong>###</strong> must be separated from the text next to it by a dot (.). Write it as <strong>###.CD.{</strong>.",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.{supplier}.MM/.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_{itme}.",
+"problems": [
+"<strong>_{itme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>_.{itme}</strong>.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.{supplier}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}.SN-.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.#.{item_nme}.{posting_date}",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.#.{item_nme}.{posting_date}</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>#</strong>), but only the first one is used. Keep only one.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{x}{y}.",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.timestamp.{itme}FY.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{itme}FY</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{itme}.FY</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": ".! {item}.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>! {item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>! .{item}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.AB##.SN-.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.AB.##.SN-</strong>.",
+"It has more than one running number (<strong>#####</strong>, <strong>##</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.é.#.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.{x}{y}.%.#.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.é",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{ item }",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{ item }.{posting_date}.{item}",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_.SN-.é.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}X.FY",
+"problems": [
+"<strong>{serial_no}X</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{serial_no}.X</strong>.",
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "DD.##.{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.{supplier}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item}.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.X#.!",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>X.X.#.!</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.{item_nme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_code}.#####.SN-.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id} .",
+"problems": [
+"<strong>{batch_id} </strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{batch_id}. </strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}FY.",
+"problems": [
+"<strong>{item}FY</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item}.FY</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_.AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>_.AB.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "é.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.}.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "é.timestamp",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_DDtimestamp.AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>_DDtimestamp.AB.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_.BATCHABBR/.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "}.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{posting_date}.é",
+"problems": [
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}FY.",
+"problems": [
+"<strong>{item_nme}FY</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item_nme}.FY</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}._{itme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>_{itme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>_.{itme}</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "SN-.DD.}.FY.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.é.{item_code}.a1.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.ABBRtimestamp.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.{serial_no}ABBR.",
+"problems": [
+"<strong>{serial_no}ABBR</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{serial_no}.ABBR</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR.MM._",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{posting_date}.DD.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FY.{batch_id}.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.YYYY.{ item }.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}.MM.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.{batch_id} .!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{batch_id} </strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{batch_id}. </strong>.",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.{ item }",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.timestamp",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.{item_code}",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.BATCH. .#####.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-ABBR.{supplier}.YYYY",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{itme}timestamp.",
+"problems": [
+"<strong>{itme}timestamp</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{itme}.timestamp</strong>.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##.!{nama}.-.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.!{nama}.-</strong>.",
+"<strong>!{nama}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>!.{nama}</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "SN-.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.é",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>1</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>-00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####}._.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.}._</strong>.",
+"<strong>#####}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.{nama}-.",
+"problems": [
+"<strong>{nama}-</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{nama}.-</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##.é",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.é</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}{itme}.",
+"problems": [
+"<strong>{batch_id}{itme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{batch_id}.{itme}</strong>.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##FY",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.FY</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp{nama}",
+"problems": [
+"<strong>timestamp{nama}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>timestamp.{nama}</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}.MM.##.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "BATCH.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.%.ABBRYYYY.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{nama}.",
+"problems": [
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.{item_nme}.{item}{supplier}",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.{item_nme}.{item}{supplier}</strong>.",
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item}{supplier}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item}.{supplier}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM{item_nme}",
+"problems": [
+"<strong>MM{item_nme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>MM.{item_nme}</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.a1.{.##.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "BATCH",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".{nama}.a1.",
+"problems": [
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.timestamp%.X.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.##CD.{itme}.a1",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{serial_no}.##.CD.{itme}.a1</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY.FY.BATCH.é",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.YYYY. .BATCH.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.##CD.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{batch_id}.##.CD.%</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>/00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.%.-{item}.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>-{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>-.{item}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.{.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "}",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY.a1.##.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.{itme}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "!._DD.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR.{batch_id}.{posting_date}.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####{x}{y}.{posting_date}.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.{x}{y}.{posting_date}</strong>.",
+"<strong>#####{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>#####.{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/a1.YYYY.é.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.{nama}",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{itme}{item}.{serial_no}.",
+"problems": [
+"<strong>{itme}{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{itme}.{item}</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_YYYY.é.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "-.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>-00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}.#####.é",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".FY.{x}{y}",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.{nama}.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##YYYY",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.YYYY</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR.BATCH.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MMABBR.{.#.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".SN-.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X.##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>X.##.CD</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-._.a1.é.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "}.{x}{y}./.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }.",
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".{posting_date}.AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{posting_date}.AB.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "éFY{item_nme}##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>éFY{item_nme}.##</strong>.",
+"<strong>éFY{item_nme}##</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>éFY.{item_nme}.##</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_code}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "!{posting_date}.MM.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>!{posting_date}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>!.{posting_date}</strong>.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##.YYYY.X.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>01</strong> for every item. Add a prefix before it, for example <strong>SN-.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.FY.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.{ item }BATCH.",
+"problems": [
+"<strong>{ item }BATCH</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{ item }.BATCH</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR. .",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{.timestamp._{batch_id}.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }.",
+"<strong>_{batch_id}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>_.{batch_id}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}SN-.{item_code}.",
+"problems": [
+"<strong>{supplier}SN-</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{supplier}.SN-</strong>.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }{posting_date}##########",
+"problems": [
+"The running number <strong>##########</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{ item }{posting_date}.##########</strong>.",
+"<strong>{ item }{posting_date}##########</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{ item }.{posting_date}.##########</strong>.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.{item_nme}.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "DD.-/.ABBR.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.é.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.é</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>01</strong> for every item. Add a prefix before it, for example <strong>SN-.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.a1.AB##",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{supplier}.a1.AB.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM} .##.",
+"problems": [
+"<strong>MM} </strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": ".",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##.X.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>01</strong> for every item. Add a prefix before it, for example <strong>BATCH-.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####_.{batch_id}",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####._.{batch_id}</strong>.",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>1</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}.{nama}.{batch_id}",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM.#####.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.SN-. .",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM.AB##.{item}.{posting_date}",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>MM.AB.##.{item}.{posting_date}</strong>.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.DD#####.DD",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.DD.#####.DD</strong>.",
+"It has more than one running number (<strong>#####</strong>, <strong>#####</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_{.",
+"problems": [
+"<strong>_{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.DD.{x}{y}.MM.",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}YYYY.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item}YYYY</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item}.YYYY</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "BATCH.{item_code}.##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>BATCH.{item_code}.##.CD</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD./{",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD./{</strong>.",
+"<strong>/{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>/00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}.{supplier}.{nama}timestamp.",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?",
+"<strong>{nama}timestamp</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{nama}.timestamp</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FY.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item}.#.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "}_.",
+"problems": [
+"<strong>}_</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{itme}.##.AB##.{item}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{itme}.##.AB.##.{item}</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>##</strong>), but only the first one is used. Keep only one.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>_00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.timestampFY{item_nme}.",
+"problems": [
+"<strong>timestampFY{item_nme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>timestampFY.{item_nme}</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY.{item_nme}",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}{item}.{posting_date}.##.",
+"problems": [
+"<strong>{nama}{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{nama}.{item}</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#{ item }.##CD",
+"problems": [
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#.{ item }.##.CD</strong>.",
+"It has more than one running number (<strong>#</strong>, <strong>##</strong>), but only the first one is used. Keep only one.",
+"<strong>#{ item }</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>#.{ item }</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####./.FY{supplier}.",
+"problems": [
+"<strong>FY{supplier}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>FY.{supplier}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{.{supplier}.{supplier}timestamp.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }.",
+"<strong>{supplier}timestamp</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{supplier}.timestamp</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "}.!.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp.#####.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYYMM.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "DD.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{.YYYY.X.-.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}SN-",
+"problems": [
+"<strong>{item_nme}SN-</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item_nme}.SN-</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%{x}{y}.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>%{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>%.{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": ".#####.a1",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}.",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}.{item}.#####",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "timestamp{ item }.%.{posting_date}.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>timestamp{ item }</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>timestamp.{ item }</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.%.{x}{y}AB##",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{supplier}.%.{x}{y}AB.##</strong>.",
+"<strong>{x}{y}AB##</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.AB##</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_.-.YYYY",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{ item }.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp.#####.{.{batch_id}.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestampX.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.##.}.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR.!.##.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "BATCH.{batch_id}.{item_nme}.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.timestamp.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM{posting_date}.{item_code}.",
+"problems": [
+"<strong>MM{posting_date}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>MM.{posting_date}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.YYYY.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}{.##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{item_nme}{.##.CD</strong>.",
+"<strong>{item_nme}{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1.{. .",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "a1.{item_code}./.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.{item_nme}",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##._",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>01</strong> for every item. Add a prefix before it, for example <strong>BATCH-.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "timestamp.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FY.YYYY.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}{item_code}.",
+"problems": [
+"<strong>{item_nme}{item_code}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item_nme}.{item_code}</strong>.",
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{itme}.#.{supplier}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FY.BATCH._.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{._.a1X.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.!.{supplier}",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}.{serial_no}{item_code}{nama}.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?",
+"<strong>{serial_no}{item_code}{nama}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{serial_no}.{item_code}.{nama}</strong>.",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "}.YYYY.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{. .FY.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>1</strong> for every item. Add a prefix before it, for example <strong>SN-.#</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-._.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>-_00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "SN-",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{.X.{nama}%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{</strong> is missing an opening { or a closing }.",
+"<strong>{nama}%</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{nama}.%</strong>.",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "-.%. .{ item }.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{.ABBR.X.{item}.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item}}.",
+"problems": [
+"<strong>{item}}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1./.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####MM.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.MM</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{posting_date}.{batch_id}.{itme}.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "a1.timestamp.AB##-.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>a1.timestamp.AB.##.-</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}./.DD{itme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>DD{itme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>DD.{itme}</strong>.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "SN-.{itme}.FY.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.ABBR{itme}a1",
+"problems": [
+"<strong>ABBR{itme}a1</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>ABBR.{itme}.a1</strong>.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp{.{itme}.",
+"problems": [
+"<strong>timestamp{</strong> is missing an opening { or a closing }.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "é.{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{posting_date}%.SN-timestamp",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{posting_date}%</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{posting_date}.%</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.#MM./.",
+"problems": [
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>/.#.MM./</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{ item }.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "timestamp",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR.{posting_date}.{posting_date}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}.}.MM.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "}.-BATCH",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.YYYY",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.YYYY{item}",
+"problems": [
+"<strong>YYYY{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>YYYY.{item}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.a1.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{{.#####{item_code}.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{{.#####.{item_code}</strong>.",
+"<strong>{{</strong> is missing an opening { or a closing }.",
+"<strong>#####{item_code}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>#####.{item_code}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.BATCHDD.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>-00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.}.DD{serial_no}.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>}</strong> is missing an opening { or a closing }.",
+"<strong>DD{serial_no}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>DD.{serial_no}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.{item_nme}_.",
+"problems": [
+"<strong>{item_nme}_</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item_nme}._</strong>.",
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_{posting_date}.YYYY.{item_nme}.",
+"problems": [
+"<strong>_{posting_date}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>_.{posting_date}</strong>.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?",
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_code}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM-./",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.YYYY./",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "timestamp}.é.}.",
+"problems": [
+"<strong>timestamp}</strong> is missing an opening { or a closing }.",
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".é.AB####.",
+"problems": [
+"The running number <strong>####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>é.AB.####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FYBATCH{.",
+"problems": [
+"<strong>FYBATCH{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>1</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "!.{ item }",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}.BATCH._",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.{posting_date}.é.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.{.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>_00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#%.{.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#.%.{</strong>.",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".X.!##CD.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>X.!.##.CD</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR.{posting_date}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.{itme}timestamp.timestamp.",
+"problems": [
+"<strong>{itme}timestamp</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{itme}.timestamp</strong>.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.{supplier}.{x}{y}BATCH.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.{supplier}.{x}{y}BATCH</strong>.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{x}{y}BATCH</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.BATCH</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FY.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.MM.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "é.é.{item_code}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYYBATCH.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X.{nama}.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "BATCH.{x}{y}.DD.",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X{x}{y}.",
+"problems": [
+"<strong>X{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>X.{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD.a1.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.a1</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.!</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": ".",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "-a1.timestamp.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR/.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "}.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "SN-.BATCH!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####.{itme}",
+"problems": [
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.{x}{y}{posting_date}",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{x}{y}{posting_date}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.{posting_date}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##.{x}{y}.{supplier}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.{x}{y}.{supplier}</strong>.",
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "é-.-.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "!.AB##.#.é.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>!.AB.##.#.é</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>#</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.{ item }.{posting_date}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "%#####",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>%.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".AB##",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.X.BATCH.SN-.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.{supplier}.##.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.a1.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{itme}",
+"problems": [
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.ABBR.#####.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%{batch_id}._.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>%{batch_id}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>%.{batch_id}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.#. .",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#####%.ABBR.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#####.%.ABBR</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.#####.{supplier}.YYYY.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.{item_code}.{batch_id}",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.timestamp.-.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": ".{item_code}.MM.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_code}.#.-.{item}.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}.{x}{y}",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item_nme}%</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item_nme}.%</strong>.",
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-.BATCH.{serial_no}",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}.DD{item}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>DD{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>DD.{item}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "}##.{batch_id}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>}.##.{batch_id}</strong>.",
+"<strong>}##</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>_00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.MM.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.MM</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#.{item}./.{ item }",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>1</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{x}{y}.BATCH.YYYY.",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "%.X.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "SN-",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}.AB##.##CD_.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{batch_id}.AB.##.##.CD_</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>##</strong>), but only the first one is used. Keep only one.",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}.{item_code}.{serial_no}{item}",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?",
+"<strong>{serial_no}{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{serial_no}.{item}</strong>.",
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1./.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.YYYY",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.YYYY</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>/00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##.BATCH.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>01</strong> for every item. Add a prefix before it, for example <strong>BATCH-.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item}.#.a1.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.{item_nme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }.AB##{nama}",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{ item }.AB.##.{nama}</strong>.",
+"<strong>AB##{nama}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>AB##.{nama}</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{posting_date}.{itme}.{posting_date}.MM.",
+"problems": [
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.{posting_date}",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.{posting_date}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.a1#.#####.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.a1.#.#####</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>#</strong>, <strong>#####</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{ item }.##.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.!.%.",
+"problems": [
+"It contains <strong>!</strong>, <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_code}.{item}.{itme}.{item}.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}./.DD/.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-{batch_id}",
+"problems": [
+"<strong>-{batch_id}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>-.{batch_id}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_{nama}.",
+"problems": [
+"<strong>_{nama}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>_.{nama}</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/._.-.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>/_-00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}.ABBR.",
+"problems": [
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_.{.AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>_.{.AB.##</strong>.",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "}_",
+"problems": [
+"<strong>}_</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "!. .",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#{posting_date}",
+"problems": [
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#.{posting_date}</strong>.",
+"<strong>#{posting_date}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>#.{posting_date}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_.!.#####",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.DD.%",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{##. .a1",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{.##. .a1</strong>.",
+"<strong>{##</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.BATCH{nama}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.BATCH{nama}</strong>.",
+"<strong>BATCH{nama}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>BATCH.{nama}</strong>.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>_00001</strong> for every item. Add a prefix before it, for example <strong>SN-.#####</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "}",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBRABBR-.{supplier}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.{item}.X.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_.{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#AB##.-.",
+"problems": [
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#.AB.##.-</strong>.",
+"It has more than one running number (<strong>#</strong>, <strong>##</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{supplier}{supplier}",
+"problems": [
+"<strong>{supplier}{supplier}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{supplier}.{supplier}</strong>.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##.{itme}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.{itme}</strong>.",
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_SN-.timestamp.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "MM.{batch_id}._",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "YYYY.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{nama}",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{x}{y}.{batch_id}.timestamp.{nama}",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "SN-",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#.}DD",
+"problems": [
+"<strong>}DD</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "!.AB##.{posting_date}.ABBR",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>!.AB.##.{posting_date}.ABBR</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "#",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>1</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "BATCH.#.ABBR.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{batch_id}.#.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.#FY",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.#.FY</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>#</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "FY.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X.{serial_no}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{x}{y}. .ABBR",
+"problems": [
+"<strong>{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "DD.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "é ._ .",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp. .",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_nme}.DD.é.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "X",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FY.{itme}.#####",
+"problems": [
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "BATCH._",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "a1",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.FY.AB##{item_nme}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{item_code}.FY.AB.##.{item_nme}</strong>.",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?",
+"<strong>AB##{item_nme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>AB##.{item_nme}</strong>.",
+"<strong>{item_nme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{itme}.",
+"problems": [
+"<strong>{itme}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.FY.{ item }SN-.",
+"problems": [
+"<strong>{ item }SN-</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{ item }.SN-</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##./{supplier} .",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##./{supplier} </strong>.",
+"<strong>/{supplier} </strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>/.{supplier}. </strong>.",
+"<strong>{supplier}</strong> is not a field of Serial No, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.%</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "MM.{posting_date}.",
+"problems": [
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_{posting_date}.##CD.{supplier}.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>_{posting_date}.##.CD.{supplier}</strong>.",
+"<strong>_{posting_date}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>_.{posting_date}</strong>.",
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{serial_no}AB.##</strong>.",
+"<strong>{serial_no}AB##</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{serial_no}.AB##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "BATCH.{item}.#.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#####.#.",
+"problems": [
+"It has more than one running number (<strong>#####</strong>, <strong>#</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.{item}.a1.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.{item}.a1</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{nama}.{batch_id}.{",
+"problems": [
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "/.",
+"problems": [
+"There are no letters or numbers before the running number, so every Batch would look like <strong>/00001</strong> for every item. Add a prefix before it, for example <strong>BATCH-.#####</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{posting_date}",
+"problems": [
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.ABBR.{ item }!",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{ item }!</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{ item }.!</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}{x}{y}.",
+"problems": [
+"<strong>{item_code}{x}{y}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item_code}.{x}.{y}</strong>.",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "é.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{._.",
+"problems": [
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{batch_id}.a1.#.",
+"problems": [
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.SN-.{itme}.!.",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.SN-.{itme}.!</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{serial_no}-.{nama}.AB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{serial_no}-.{nama}.AB.##</strong>.",
+"<strong>{serial_no}-</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{serial_no}.-</strong>.",
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "ABBR.MM .##.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-.X.{serial_no}.",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "_DD.X.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1DD.{item}.FY.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item_nme}.",
+"problems": [
+"<strong>{item_nme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "AB##.{item}.%ABBR",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##.{item}.%ABBR</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "FYAB##.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>FYAB.##</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "a1#. .",
+"problems": [
+"The running number <strong>#</strong> must be separated from the text next to it by a dot (.). Write it as <strong>a1.#. </strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{item}.",
+"problems": [
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "timestamp.BATCH.{x}{y}MM.",
+"problems": [
+"<strong>{x}{y}MM</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.MM</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "_.X",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "DDa1.#.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##.",
+"problems": [
+"There are no letters or numbers before the running number, so every Serial No would look like <strong>01</strong> for every item. Add a prefix before it, for example <strong>SN-.##</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "%.DD.MM.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "BATCH{itme}",
+"problems": [
+"<strong>BATCH{itme}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>BATCH.{itme}</strong>.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBRFY.{serial_no}",
+"problems": [
+"<strong>{serial_no}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{posting_date}./.}.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "DD{item_code}.",
+"problems": [
+"<strong>DD{item_code}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>DD.{item_code}</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "/.!.{nama}. .",
+"problems": [
+"It contains <strong>!</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "a1.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "}.{.##.a1",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }.",
+"<strong>{</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{x}{y}#####.}.",
+"problems": [
+"The running number <strong>#####</strong> must be separated from the text next to it by a dot (.). Write it as <strong>{x}{y}.#####.}</strong>.",
+"<strong>{x}{y}#####</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.#####</strong>.",
+"<strong>{x}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Serial No, so it would be left blank.",
+"<strong>}</strong> is missing an opening { or a closing }."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{x}{y}{item_code}.",
+"problems": [
+"<strong>{x}{y}{item_code}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.{item_code}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD</strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{posting_date}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{supplier}.",
+"problems": []
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "%}.{itme}. .",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"<strong>%}</strong> is missing an opening { or a closing }.",
+"<strong>{itme}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "#.a1.##CD._.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>#.a1.##.CD._</strong>.",
+"It has more than one running number (<strong>#</strong>, <strong>##</strong>), but only the first one is used. Keep only one."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "YYYY.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item_code}.é.timestamp{supplier}.",
+"problems": [
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?",
+"<strong>timestamp{supplier}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>timestamp.{supplier}</strong>."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "ABBR.a1.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "##CD.{x}{y}{item}.DD.",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD.{x}{y}{item}.DD</strong>.",
+"<strong>{x}{y}{item}</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{x}.{y}.{item}</strong>.",
+"<strong>{x}</strong> is not a field of Batch, so it would be left blank.",
+"<strong>{y}</strong> is not a field of Batch, so it would be left blank."
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": ".{posting_date}.{item_code}",
+"problems": [
+"<strong>{posting_date}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{expiry_date}</strong>?",
+"<strong>{item_code}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{item}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##CD{nama}#.%.",
+"problems": [
+"It contains <strong>%</strong>, which cannot be used. Use only letters, numbers, spaces and <strong>- / . # { }</strong>.",
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.CD{nama}.#.%</strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>#</strong>), but only the first one is used. Keep only one.",
+"<strong>##CD{nama}#</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>##CD.{nama}.#</strong>.",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "AB##. .",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>AB.##. </strong>."
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "##.{item}##. .",
+"problems": [
+"The running number <strong>##</strong> must be separated from the text next to it by a dot (.). Write it as <strong>##.{item}.##. </strong>.",
+"It has more than one running number (<strong>##</strong>, <strong>##</strong>), but only the first one is used. Keep only one.",
+"<strong>{item}##</strong> must be on its own between dots, otherwise it is left blank. Write it as <strong>{item}.##</strong>.",
+"<strong>{item}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{item_code}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{serial_no}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "{item}.",
+"problems": []
+},
+{
+"doctype": "Batch",
+"sample_prefix": "BATCH-",
+"series": "-.{nama}",
+"problems": [
+"<strong>{nama}</strong> is not a field of Batch, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "{nama}.{nama}.BATCH_.",
+"problems": [
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?",
+"<strong>{nama}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{name}</strong>?"
+]
+},
+{
+"doctype": "Serial No",
+"sample_prefix": "SN-",
+"series": "X.}.{batch_id}.",
+"problems": [
+"<strong>}</strong> is missing an opening { or a closing }.",
+"<strong>{batch_id}</strong> is not a field of Serial No, so it would be left blank. Did you mean <strong>{batch_no}</strong>?"
+]
+}
+]
