@@ -20,6 +20,7 @@ pub mod doctypes {
 
 mod plain;
 
+pub mod api;
 pub mod appointment;
 mod booking;
 
@@ -29,6 +30,7 @@ pub mod email_campaign;
 pub mod events;
 pub mod jobs;
 pub mod lead;
+pub mod mapper;
 pub mod opportunity;
 pub mod prospect;
 pub mod reports;
@@ -66,6 +68,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         meta.autoname = None;
         reg.add(meta);
     }
+    api::register(reg);
     Ok(reports::register(reg)
         .doc_event("Event", DocEvent::AfterInsert, events::link_events_with_prospect)
         .doc_event("Contact", DocEvent::Validate, events::update_lead_phone_numbers)
