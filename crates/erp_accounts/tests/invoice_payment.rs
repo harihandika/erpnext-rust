@@ -1140,7 +1140,12 @@ fn payment_order_pays_its_requests() -> Result<()> {
     let args = row(json!({"dt": "Purchase Invoice", "dn": pi.base.name, "submit_doc": 1}))?;
     let request = erp_accounts::payment_request::make_payment_request(&mut ctx, &args)?;
 
-    let draft = erp_accounts::payment_order::order_from_request(&mut ctx, &request.base.name, None)?;
+    let supplier_bank = json!({"name": "Sumber - C", "account_name": "Sumber", "party_type": "Supplier",
+        "party": "PT Sumber", "is_company_account": 0, "disabled": 0, "docstatus": 0});
+    ctx.store.insert("Bank Account", row(supplier_bank)?)?;
+    let mut draft = erp_accounts::payment_order::order_from_request(&mut ctx, &request.base.name, None)?;
+    // rekening supplier wajib di baris order
+    draft["references"][0]["bank_account"] = Value::from("Sumber - C");
     let mut order: erp_accounts::PaymentOrder = serde_json::from_value(draft)?;
     order.company_bank_account = Some("BCA - C".into());
     order.posting_date = Some(ctx.now().date());
