@@ -6,7 +6,7 @@
 //! membalikkannya.
 //!
 //! Belum: manufaktur/repack/subkontrak/disassemble, serial/batch, biaya tambahan dan landed cost, work order,
-//! material request, pick list, reservasi stok, putaway, transit, dan repost entri sesudahnya di gudang tujuan.
+//! material request, pick list, reservasi stok, putaway, dan transit.
 
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;

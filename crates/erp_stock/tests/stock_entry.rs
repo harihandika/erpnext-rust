@@ -249,8 +249,8 @@ fn validation() -> Result<()> {
     Ok(())
 }
 
-/// Entri mundur mengubah harga pokok pengeluaran sesudahnya: rate baris dan GL-nya di-repost. Transfer yang
-/// nilainya berubah ditolak (belum ada repost antar gudang).
+/// Entri mundur mengubah harga pokok pengeluaran dan transfer sesudahnya: rate baris, saldo gudang tujuan, dan GL
+/// di-repost.
 #[test]
 fn backdated_entries_repost_issues() -> Result<()> {
     setup!(ctx);
@@ -293,14 +293,33 @@ fn backdated_entries_repost_issues() -> Result<()> {
     let error = document::cancel(&mut ctx, &mut first).expect_err("pengeluaran bergantung pada penerimaan");
     assert!(error.to_string().contains("units of Item A needed"), "{error}");
 
-    // transfer sesudahnya berubah nilainya -> ditolak seluruhnya
+    // transfer dan pengeluaran dari gudang tujuan ikut berubah oleh entri mundur
     let transfer =
         json!({"item_code": "A", "qty": 2, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
-    post(&mut ctx, on("Material Transfer", 25, transfer)?)?;
-    let error = post(&mut ctx, on("Material Receipt", 1, receipt(10))?).expect_err("transfer berubah nilai");
-    assert!(error.to_string().contains("is not supported yet"), "{error}");
+    let transfer = post(&mut ctx, on("Material Transfer", 25, transfer)?)?;
+    let used = json!({"item_code": "A", "qty": 1, "s_warehouse": "Cabang - C"});
+    let used = post(&mut ctx, on("Material Issue", 26, used)?)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(1), dec(100)));
+    let mut early = post(&mut ctx, on("Material Receipt", 1, receipt(10))?)?;
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(13), dec(1030)));
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(1), dec(10)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(1030));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(10));
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-1040));
+    let saved: StockEntry = document::get(&mut ctx, &transfer.base.name)?;
+    assert_eq!(
+        (saved.items[0].basic_rate, saved.total_incoming_value),
+        (dec(10), dec(20))
+    );
+    let saved: StockEntry = document::get(&mut ctx, &used.base.name)?;
+    assert_eq!(saved.total_outgoing_value, dec(10));
+
+    // membatalkannya mengembalikan rate di kedua gudang
+    document::cancel(&mut ctx, &mut early)?;
     assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(3), dec(300)));
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(1), dec(100)));
     assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(300));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(100));
     Ok(())
 }
 
