@@ -908,6 +908,14 @@ fn sales_register_lists_accounts_and_taxes() -> Result<()> {
     assert_eq!(out.result.len(), 1);
     assert_eq!(number(&out.result[0], "sales_and_returns"), dec("100000"));
     assert_eq!(number(&out.result[0], "taxes"), dec("11000"));
+    let trend = row(
+        json!({"company": "_C", "fiscal_year": "2026", "period": "Quarterly",
+        "based_on": "Customer"}),
+    )?;
+    let out = frappe_core::report::run(&mut ctx, "Sales Invoice Trends", &trend)?;
+    assert_eq!(out.result.len(), 2); // satu pihak dan baris Total
+    assert_eq!(number(&out.result[0], "total(amt)"), dec("100000"));
+    assert_eq!(number(&out.result[1], "total(amt)"), dec("100000"));
     let none = frappe_core::report::run(&mut ctx, "Item-wise Purchase Register", &filters)?;
     assert!(none.result.is_empty());
     Ok(())

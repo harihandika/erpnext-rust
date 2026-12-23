@@ -30,6 +30,7 @@ pub mod profitability;
 pub mod receivable;
 pub mod registers;
 pub mod summary;
+pub mod trends;
 pub mod trial_balance;
 
 pub(crate) const ACCOUNTS_ROLES: &[&str] = &["Accounts User", "Accounts Manager", "Auditor"];
@@ -357,6 +358,20 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts Manager", "Accounts User"],
             add_total_row: false,
             execute: payment_summary::execute,
+        },
+        Report {
+            name: "Sales Invoice Trends",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: trends::sales_invoice_trends,
+        },
+        Report {
+            name: "Purchase Invoice Trends",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
+            add_total_row: false,
+            execute: trends::purchase_invoice_trends,
         },
     ] {
         reg.report(report);
