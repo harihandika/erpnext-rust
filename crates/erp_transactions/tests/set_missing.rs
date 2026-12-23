@@ -2,6 +2,9 @@
 //! baris dari `get_item_details`, dan pajak dari template, untuk Sales Order, Sales Invoice, dan Purchase
 //! Invoice. DocType transaksi di sini DocType uji kecil (DocType aslinya ada di crate modul).
 
+use erp_transactions::accounts_controller::{
+    validate_enabled_taxes_and_charges, validate_tax_account_company,
+};
 use erp_transactions::set_missing::set_missing_values;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::{Map, Value, json};
@@ -30,7 +33,6 @@ fn doctypes(name: &str) -> [String; 2] {
             "buying_price_list",
             "price_list_currency",
             "currency",
-            "taxes_and_charges",
             "tax_category",
             "customer_address",
             "supplier_address",
@@ -77,6 +79,8 @@ fn doctypes(name: &str) -> [String; 2] {
         format!(
             r#"{{"name": "{name}", "module": "Test", "autoname": "Prompt", "is_submittable": 1, "fields": [
             {text}, {dates}, {numbers}, {checks},
+            {{"fieldname": "taxes_and_charges", "fieldtype": "Link",
+             "options": "Sales Taxes and Charges Template"}},
             {{"fieldname": "items", "fieldtype": "Table", "options": "{name} Item"}},
             {{"fieldname": "taxes", "fieldtype": "Table", "options": "Sales Taxes and Charges"}},
             {{"fieldname": "sales_team", "fieldtype": "Table", "options": "Sales Team"}}]}}"#
@@ -378,5 +382,39 @@ fn invoices_get_party_account_and_due_date() -> Result<()> {
     set_missing_values(&mut ctx, "Purchase Invoice", &mut purchase, false)?;
     assert_eq!(num(&purchase, "apply_tds"), 1.0);
     assert_eq!(txt(&purchase, "due_date"), "2026-06-09");
+    Ok(())
+}
+
+#[test]
+fn tax_template_and_tax_account_validations() -> Result<()> {
+    setup!(ctx);
+    let message = |r: Result<()>| r.err().map(|e| e.to_string()).unwrap_or_default();
+    let doc = json!({"company": "_C", "taxes_and_charges": "PPN 11",
+        "taxes": [{"idx": 1, "account_head": "PPN - C"}]});
+    validate_enabled_taxes_and_charges(&mut ctx, "Sales Invoice", &doc)?;
+    validate_tax_account_company(&mut ctx, &doc)?;
+
+    let other = json!({"company": "_Lain", "taxes": [{"idx": 2, "account_head": "PPN - C"}]});
+    assert_eq!(
+        message(validate_tax_account_company(&mut ctx, &other)),
+        "Row #2: Account PPN - C does not belong to company _Lain"
+    );
+    let party = json!({"company": "_C", "taxes": [{"idx": 1, "account_head": "Piutang - C"}]});
+    assert!(message(validate_tax_account_company(&mut ctx, &party)).contains("is a Receivable account"));
+
+    insert(
+        &mut ctx,
+        "Sales Taxes and Charges Template",
+        json!({"name": "Mati", "title": "Mati", "company": "_C", "disabled": 1}),
+    )?;
+    let disabled = json!({"company": "_C", "taxes_and_charges": "Mati"});
+    assert_eq!(
+        message(validate_enabled_taxes_and_charges(
+            &mut ctx,
+            "Sales Invoice",
+            &disabled
+        )),
+        "Sales Taxes and Charges Template 'Mati' is disabled"
+    );
     Ok(())
 }

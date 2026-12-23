@@ -38,6 +38,47 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
     crate::api::register(reg)
 }
 
+/// `validate_enabled_taxes_and_charges`: template pajak yang dipakai tidak boleh dinonaktifkan.
+pub fn validate_enabled_taxes_and_charges(ctx: &mut Ctx<'_>, doctype: &str, doc: &Value) -> Result<()> {
+    let master = ctx
+        .doctype(doctype)
+        .ok()
+        .and_then(|m| m.field("taxes_and_charges"))
+        .and_then(|f| f.options.clone());
+    let (Some(master), Some(template)) = (master, set(doc, "taxes_and_charges")) else {
+        return Ok(());
+    };
+    if record(ctx, &master, template)?.is_some_and(|t| flag(&t, "disabled")) {
+        return throw(format!("{master} '{template}' is disabled"));
+    }
+    Ok(())
+}
+
+/// `validate_tax_account_company`: akun baris pajak bukan akun piutang/hutang dan milik company dokumen.
+pub fn validate_tax_account_company(ctx: &mut Ctx<'_>, doc: &Value) -> Result<()> {
+    let company = text(doc, "company");
+    for row in rows(doc, "taxes") {
+        let Some(name) = set(row, "account_head") else {
+            continue;
+        };
+        let account = record(ctx, "Account", name)?.unwrap_or(Value::Null);
+        let idx = int(row, "idx");
+        let account_type = text(&account, "account_type");
+        if account_type == "Receivable" || account_type == "Payable" {
+            return throw(format!(
+                "Row {idx}: <strong>{name}</strong> is a {account_type} account and cannot be used as \
+                 Taxes and Charges Account. Please select a different account."
+            ));
+        }
+        if text(&account, "company") != company {
+            return throw(format!(
+                "Row #{idx}: Account {name} does not belong to company {company}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// `company_currency`: mata uang bawaan Company.
 pub fn company_currency(ctx: &mut Ctx<'_>, company: &str) -> Result<String> {
     let row = record(ctx, "Company", company)?.ok_or_else(|| Error::not_found("Company", company))?;
@@ -308,6 +349,10 @@ pub fn validate(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company_curre
     ensure_supplier_is_not_blocked(ctx, doctype, doc)?;
     validate_date_with_fiscal_year(ctx, doctype, doc)?;
     init_internal_values(doc);
+    if has_field(ctx, doctype, "taxes_and_charges") {
+        validate_enabled_taxes_and_charges(ctx, doctype, doc)?;
+        validate_tax_account_company(ctx, doc)?;
+    }
     if has_field(ctx, doctype, "currency") {
         validate_grand_total_not_negative(ctx, doctype, doc)?;
     }
