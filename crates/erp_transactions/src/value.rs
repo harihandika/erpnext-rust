@@ -146,3 +146,26 @@ pub fn setting_flag(ctx: &mut Ctx<'_>, doctype: &str, field: &str) -> Result<boo
 pub fn throw<T>(message: impl Into<String>) -> Result<T> {
     Err(Error::validation(message))
 }
+
+/// Kebenaran nilai ala Python (`if value:`): `None`, `0`, `""`, daftar/objek kosong bernilai salah. Teks angka dari
+/// PostgreSQL (`"0"`, `"0.000"`) tetap dianggap teks, seperti nilai `str` di Python.
+pub fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
+    }
+}
+
+/// `frappe.get_cached_doc(doctype, name)` beserta baris anaknya; `None` bila DocType tidak terdaftar atau dokumen
+/// tidak ada.
+pub fn document(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Option<Value>> {
+    if name.is_empty() || !ctx.registry.has(doctype) {
+        return Ok(None);
+    }
+    let meta = ctx.doctype(doctype)?;
+    Ok(frappe_core::document::load(ctx, meta, name)?.map(Value::Object))
+}

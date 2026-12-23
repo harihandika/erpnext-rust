@@ -9,6 +9,7 @@
 pub mod accounts_controller;
 pub mod apply;
 pub mod exchange;
+pub mod get_item_details;
 pub mod order_links;
 pub mod party;
 pub mod payment_schedule;
