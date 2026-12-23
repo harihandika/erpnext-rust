@@ -3,11 +3,11 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51345225978, sesudah `b1a76ab`):** Format, Clippy, semua tes memori, dan semua tes Stock
-di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of shared
-memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536` (branch
-`claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan sesudah
-`b1a76ab` tetap `dikerjakan`.
+**Keadaan CI sekarang (run 51356055831, commit `e774979`):** Format, Clippy, semua tes memori, dan semua tes
+Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
+shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
+(branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
+sesudah `b1a76ab` tetap `dikerjakan`.
 
 | Tugas | Status | Catatan |
 |---|---|---|
@@ -27,6 +27,10 @@ memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_
 | STK-05-005 Material Request | dikerjakan | Validasi, status, stop/lanjut, `indented_qty` Bin, `requested_qty` Sales Order, `ordered_qty`/`per_ordered` dari Stock Entry dengan `mr_qty_allowance`. Commit `b25e0d2` (run 51233959061). Belum: Production Plan, Work Order, Job Card, Budget, `validate_with_previous_doc` Sales Order, harga dari Price List, mapper (`make_purchase_order` dkk), reorder otomatis. |
 | STK-07-042 Stock Balance | dikerjakan | Script Report inti: saldo awal/masuk/keluar/akhir per item-gudang, filter company, tanggal, item, item group, brand, gudang, warehouse type, `include_uom`, baris nol. Commit `5d3517e`. Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry, reserved stock, umur stok, atribut varian, UOM alternatif. |
 | STK-05-007 Pick List | dikerjakan | Lokasi dari saldo Bin, batch (FEFO/FIFO), atau nomor seri dikurangi pegangan lain; `picked_qty`/`per_picked` Sales Order; `picked_qty` Material Request; `transferred_qty` dan status dari Stock Entry. Belum: Product Bundle, Work Order, Stock Reservation, Delivery Note, pemotongan pegangan melebihi sisa pesanan. |
+| STK-07-003, 007, 008, 009, 011, 020, 021, 029 | dikerjakan | BOM Search, COGS By Item Group (golden 200 kasus, `tools/golden/cogs_tree.py`), Delayed Item/Order Report, FIFO Queue vs Qty After Transaction, Item Variant Details, Item Where Used, Product Bundle Balance. Tes `tests/report_lists.rs`, `tests/cogs_golden.rs`. |
+| STK-07-040 Stock Ageing | dikerjakan | `erp_stock::reports::ageing`: antrean FIFO/LIFO, slot serial dan batch, transfer dalam voucher, retur pembelian, Stock Reconciliation, rata-rata bergerak; golden 200 kasus (`tools/golden/stock_ageing.py`, per gudang dan per item). Belum: Stock Closing Balance, netting Adjustment Entry, retur subkontrak, label serial/batch. |
+| STK-09-001, 002, 003, 004, 005, 014, 025, 027, 033, 044, 045, 057 | dikerjakan | `erp_stock::endpoints` (tes `tests/endpoints.rs`): `get_stock_balance`, `get_latest_stock_qty`, `get_incoming_rate` (tanpa bundle/Standard Cost), `scan_barcode`, pohon gudang, qty batch, ambil nomor seri, pencarian kecil, dashboard item dan sumber chart. Belum: dashboard kapasitas gudang, `split_batch`, `make_stock_entry` dashboard, Standard Cost. |
+| STK-04-056, 062, STK-04-066 sebagian | dikerjakan | `item_dashboard.py` dan sumber chart nilai stok, di `erp_stock::endpoints`. |
 
 ## Sambungan ke mesin transaksi
 
