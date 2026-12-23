@@ -2,6 +2,7 @@
 //! `erp_stock::reposting`, yang juga membuat ulang General Ledger.
 
 use frappe_core::document::Controller;
+use frappe_core::meta::DocStatus;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result};
@@ -49,7 +50,7 @@ impl Controller for RepostItemValuation {
                 self.company = Some(text(&found, "company").to_string()).filter(|c| !c.is_empty());
             }
         }
-        if filled(&self.status).is_none() || self.base.docstatus == 0 {
+        if filled(&self.status).is_none() || self.base.docstatus == DocStatus::Draft {
             self.status = Some("Queued".to_string());
         }
         Ok(())
