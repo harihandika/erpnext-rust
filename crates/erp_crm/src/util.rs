@@ -386,30 +386,6 @@ pub(crate) fn parse_full_name(full_name: &str) -> (Option<String>, Option<String
     (first, middle, last)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn phone_number_keys() {
-        assert_eq!(strip_number("+91 78883-83332"), "917888383332");
-        assert_eq!(strip_number("07888383332"), "7888383332");
-        assert_eq!(
-            get_phone_number_key("+91 78883-83332").as_deref(),
-            Some("7888383332")
-        );
-        assert_eq!(get_phone_number_key("12345"), None);
-        assert_eq!(get_phone_number_like_pattern("7888383332"), "%8%3%8%3%3%3%2%");
-        assert_eq!(
-            parse_full_name("Ani Budi Citra"),
-            (Some("Ani".into()), Some("Budi".into()), Some("Citra".into()))
-        );
-        assert_eq!(parse_full_name("Ani"), (Some("Ani".into()), None, None));
-        assert!(validate_email_address("a@b.co").is_ok());
-        assert!(validate_email_address("a@b").is_err());
-    }
-}
-
 /// `can_read_source`: Lead/Opportunity asal boleh disalin catatannya.
 fn can_read_source(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<bool> {
     Ok(ctx.flags.ignore_permissions || can(ctx, doctype, frappe_core::Perm::Read, name)?)
@@ -498,4 +474,28 @@ pub(crate) fn link_open_events(
         document::save(ctx, &mut event)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phone_number_keys() {
+        assert_eq!(strip_number("+91 78883-83332"), "917888383332");
+        assert_eq!(strip_number("07888383332"), "7888383332");
+        assert_eq!(
+            get_phone_number_key("+91 78883-83332").as_deref(),
+            Some("7888383332")
+        );
+        assert_eq!(get_phone_number_key("12345"), None);
+        assert_eq!(get_phone_number_like_pattern("7888383332"), "%8%3%8%3%3%3%2%");
+        assert_eq!(
+            parse_full_name("Ani Budi Citra"),
+            (Some("Ani".into()), Some("Budi".into()), Some("Citra".into()))
+        );
+        assert_eq!(parse_full_name("Ani"), (Some("Ani".into()), None, None));
+        assert!(validate_email_address("a@b.co").is_ok());
+        assert!(validate_email_address("a@b").is_err());
+    }
 }
