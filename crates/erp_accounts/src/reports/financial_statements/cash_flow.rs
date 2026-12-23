@@ -195,7 +195,7 @@ pub fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
     let rounding = ctx.numbers.rounding;
     let second_last = |rows: &[Row], key: &str| {
         if rows.len() >= 2 {
-            frappe_core::num::rounded(num(&rows[rows.len() - 2], key), 3, rounding)
+            frappe_core::float::rounded(num(&rows[rows.len() - 2], key), 3, rounding)
         } else {
             0.0
         }
