@@ -8,25 +8,25 @@
 //! Belum: manufaktur/repack/subkontrak/disassemble, serial/batch, biaya tambahan dan landed cost, work order,
 //! reservasi stok, putaway, dan transit.
 
-use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{fallback_rate, make_sl_entries, outgoing_rate, posting_datetime};
+use erp_transactions::accounts_controller;
+use erp_transactions::stock_gl::{self, GlOptions};
 use erp_transactions::uom::conversion_factor;
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
-use crate::StockEntry;
-use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, number, row_of, s, set, stock_gl_map, text, throw,
-};
+use crate::common::{Precision, decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::material_request::update_from_stock_entry;
 use crate::pick_list::{self, TransferLine, check_stock_entry};
 use crate::repost::repost;
+use crate::{StockEntry, inspection};
 
 impl StockEntry {
     fn purpose(&self) -> &str {
@@ -322,37 +322,15 @@ impl StockEntry {
         )
     }
 
-    /// GL perpetual inventory: akun persediaan lawan akun selisih, sebesar `stock_value_difference`.
-    pub fn gl_map(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Posting>> {
-        let posted = self.ledger(ctx)?;
-        let voucher = Voucher {
-            doctype: "Stock Entry",
-            name: &self.base.name,
-            company: s(&self.company),
-            posting_date: self.posting_date,
-            subtype: self.purpose.as_deref(),
-            remarks: set(&self.remarks),
-            is_opening: set(&self.is_opening),
+    /// GL perpetual inventory (`StockEntryGLComposer`): akun persediaan lawan akun selisih, sebesar
+    /// `stock_value_difference`.
+    pub(crate) fn post_gl(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let options = GlOptions {
+            enforce_pl_expense_account: false,
+            book_expenses_added_to_stock: true,
+            ..GlOptions::default()
         };
-        let lines: Vec<Line<'_>> = self
-            .items
-            .iter()
-            .map(|r| Line {
-                detail: &r.base.name,
-                item_code: s(&r.item_code),
-                expense_account: set(&r.expense_account),
-                cost_center: set(&r.cost_center),
-                project: set(&r.project).or_else(|| set(&self.project)),
-            })
-            .collect();
-        stock_gl_map(ctx, &voucher, &lines, &posted)
-    }
-
-    fn perpetual(&self, ctx: &mut Ctx<'_>) -> Result<bool> {
-        Ok(flag(
-            &row_of(ctx, "Company", s(&self.company))?,
-            "enable_perpetual_inventory",
-        ))
+        stock_gl::make_gl_entries(ctx, "Stock Entry", &serde_json::to_value(self)?, &options)
     }
 }
 
@@ -398,15 +376,18 @@ impl Controller for StockEntry {
         self.set_item_details(ctx)?;
         self.check_material_requests(ctx)?;
         self.check_pick_list(ctx)?;
-        self.set_rates(ctx)
+        self.set_rates(ctx)?;
+        for (i, row) in self.items.iter_mut().enumerate() {
+            row.base.idx = i64::try_from(i + 1).unwrap_or(i64::MAX);
+        }
+        let mut doc = serde_json::to_value(&*self)?;
+        accounts_controller::validate_date_with_fiscal_year(ctx, "Stock Entry", &mut doc)?;
+        inspection::validate(ctx, "Stock Entry", &doc)
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         self.post_stock(ctx)?;
-        if self.perpetual(ctx)? {
-            let gl_map = self.gl_map(ctx)?;
-            make_gl_entries(ctx, gl_map, PostingOptions::default())?;
-        }
+        self.post_gl(ctx)?;
         update_from_stock_entry(ctx, &self.base.name, true)?;
         pick_list::update_from_stock_entry(ctx, &self.base.name, true)
     }

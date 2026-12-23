@@ -1,0 +1,230 @@
+//! Purchase Receipt dan Delivery Note memakai mesin transaksi bersama: pajak valuasi masuk rate stok dan GL,
+//! diskon dokumen di Delivery Note, HPP dari rate valuasi, dan Quality Inspection wajib.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use erp_stock::{DeliveryNote, PurchaseReceipt};
+use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
+use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::serde_json::{self, Value, json};
+use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, store, test_store};
+
+fn registry() -> Result<Registry> {
+    let mut reg = Registry::default();
+    reg.load_json(CORE_DOCTYPE_JSON)?;
+    builtin::register(&mut reg)?;
+    erp_setup::register(&mut reg)?;
+    erp_accounts_core::register(&mut reg)?;
+    reg.load_json(erp_party::DOCTYPE_JSON)?;
+    erp_stock_core::register(&mut reg)?;
+    erp_stock::register(&mut reg)?;
+    reg.load_json(&[include_str!(
+        "../../erp_accounts/doctypes/purchase_taxes_and_charges.json"
+    )])?;
+    Ok(reg)
+}
+
+fn clock() -> NaiveDateTime {
+    static TICK: AtomicU32 = AtomicU32::new(0);
+    let base = NaiveDate::from_ymd_opt(2026, 12, 22)
+        .and_then(|d| d.and_hms_opt(8, 0, 0))
+        .expect("jam");
+    base + Duration::milliseconds(i64::from(TICK.fetch_add(1, Ordering::Relaxed)))
+}
+
+fn row(v: Value) -> Result<Row> {
+    Ok(serde_json::from_value(v)?)
+}
+
+fn insert(ctx: &mut Ctx<'_>, doctype: &str, v: Value) -> Result<()> {
+    let mut r = row(v)?;
+    r.entry("docstatus").or_insert(Value::from(0));
+    ctx.store.insert(doctype, r)
+}
+
+fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
+    insert(
+        ctx,
+        "Company",
+        json!({"name": "_C", "company_name": "_C", "abbr": "C", "default_currency": "IDR",
+            "enable_perpetual_inventory": 1, "default_expense_account": "HPP - C",
+            "stock_received_but_not_billed": "Belum Ditagih - C", "stock_adjustment_account": "Selisih - C",
+            "cost_center": "Utama - C"}),
+    )?;
+    insert(
+        ctx,
+        "Fiscal Year",
+        json!({"name": "2026", "year_start_date": "2026-01-01", "year_end_date": "2026-12-31", "disabled": 0}),
+    )?;
+    for (name, kind, report) in [
+        ("Persediaan", "Stock", "Balance Sheet"),
+        ("Belum Ditagih", "Stock Received But Not Billed", "Balance Sheet"),
+        ("Ongkos", "Expenses Included In Valuation", "Profit and Loss"),
+        ("HPP", "Cost of Goods Sold", "Profit and Loss"),
+        ("Selisih", "Stock Adjustment", "Profit and Loss"),
+    ] {
+        insert(
+            ctx,
+            "Account",
+            json!({"name": format!("{name} - C"), "account_name": name, "company": "_C", "is_group": 0,
+                "report_type": report, "account_type": kind, "account_currency": "IDR", "lft": 0, "rgt": 0}),
+        )?;
+    }
+    insert(
+        ctx,
+        "Cost Center",
+        json!({"name": "Utama - C", "company": "_C", "is_group": 0}),
+    )?;
+    insert(
+        ctx,
+        "Warehouse",
+        json!({"name": "Gudang - C", "company": "_C", "is_group": 0, "account": "Persediaan - C"}),
+    )?;
+    for (code, inspect) in [("A", 0), ("B", 1)] {
+        insert(
+            ctx,
+            "Item",
+            json!({"name": code, "item_code": code, "item_name": code, "is_stock_item": 1, "stock_uom": "Nos",
+                "valuation_method": "Moving Average", "inspection_required_before_purchase": inspect}),
+        )?;
+    }
+    Ok(())
+}
+
+macro_rules! setup {
+    ($ctx:ident) => {
+        let reg = registry()?;
+        let mut store = test_store(&reg)?;
+        let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");
+        $ctx.clock = clock;
+        fixtures(&mut $ctx)?;
+        $ctx.flags.ignore_links = true; // pihak, UOM, dan mata uang tidak dibuat
+    };
+}
+
+fn receipt(code: &str, taxes: Value) -> Result<PurchaseReceipt> {
+    Ok(serde_json::from_value(
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "MAT-PRE-.YYYY.-",
+            "set_warehouse": "Gudang - C", "items": [{"item_code": code, "qty": 10, "rate": 1000}],
+            "taxes": taxes}),
+    )?)
+}
+
+fn number(row: &Row, key: &str) -> Decimal {
+    row.get(key)
+        .map_or(Decimal::ZERO, frappe_core::num::flt)
+        .normalize()
+}
+
+/// Saldo (debit - kredit) akun yang tidak nol.
+fn balances(ctx: &mut Ctx<'_>) -> Result<Vec<(&'static str, i64)>> {
+    let mut out = Vec::new();
+    for name in ["Persediaan", "Belum Ditagih", "Ongkos", "HPP", "Selisih"] {
+        let account = format!("{name} - C");
+        let value = ctx
+            .store
+            .find("GL Entry", &[("account", Value::from(account.as_str()))])?
+            .iter()
+            .map(|r| number(r, "debit") - number(r, "credit"))
+            .sum::<Decimal>()
+            .normalize();
+        if !value.is_zero() {
+            out.push((name, value.to_string().parse().expect("bulat")));
+        }
+    }
+    Ok(out)
+}
+
+#[test]
+fn valuation_tax_enters_stock_value_and_discounted_delivery() -> Result<()> {
+    setup!(ctx);
+    let mut pr = receipt(
+        "A",
+        json!([{"charge_type": "Actual", "category": "Valuation and Total", "add_deduct_tax": "Add",
+            "account_head": "Ongkos - C", "description": "Ongkos kirim", "tax_amount": 500,
+            "cost_center": "Utama - C"}]),
+    )?;
+    document::insert(&mut ctx, &mut pr)?;
+    document::submit(&mut ctx, &mut pr)?;
+    assert_eq!(
+        (pr.net_total, pr.grand_total, pr.items[0].valuation_rate),
+        (Decimal::from(10_000), Decimal::from(10_500), Decimal::from(1050))
+    );
+    assert_eq!(
+        balances(&mut ctx)?,
+        [
+            ("Persediaan", 10_500),
+            ("Belum Ditagih", -10_000),
+            ("Ongkos", -500)
+        ]
+    );
+
+    let mut dn: DeliveryNote = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
+        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C", "apply_discount_on": "Grand Total",
+        "additional_discount_percentage": 10, "items": [{"item_code": "A", "qty": 4, "rate": 1500}]}))?;
+    document::insert(&mut ctx, &mut dn)?;
+    document::submit(&mut ctx, &mut dn)?;
+    let dn: DeliveryNote = document::get(&mut ctx, &dn.base.name)?;
+    assert_eq!(
+        (dn.net_total, dn.grand_total, dn.items[0].incoming_rate),
+        (Decimal::from(5400), Decimal::from(5400), Decimal::from(1050))
+    );
+    assert_eq!(
+        balances(&mut ctx)?,
+        [
+            ("Persediaan", 6300),
+            ("Belum Ditagih", -10_000),
+            ("Ongkos", -500),
+            ("HPP", 4200)
+        ]
+    );
+
+    let mut dn = dn;
+    document::cancel(&mut ctx, &mut dn)?;
+    let mut pr: PurchaseReceipt = document::get(&mut ctx, &pr.base.name)?;
+    document::cancel(&mut ctx, &mut pr)?;
+    assert_eq!(balances(&mut ctx)?, []);
+    Ok(())
+}
+
+#[test]
+fn receipt_requires_accepted_quality_inspection() -> Result<()> {
+    setup!(ctx);
+    let mut pr = receipt("B", json!([]))?;
+    document::insert(&mut ctx, &mut pr)?;
+    let name = pr.base.name.clone();
+    let error = document::submit(&mut ctx, &mut pr).expect_err("tanpa inspeksi");
+    assert_eq!(
+        error.to_string(),
+        "Row #1: Quality Inspection is required for Item B"
+    );
+
+    insert(
+        &mut ctx,
+        "Quality Inspection",
+        json!({"name": "QI-1", "reference_type": "Purchase Receipt", "reference_name": name, "item_code": "B",
+            "docstatus": 1, "status": "Rejected"}),
+    )?;
+    let mut pr: PurchaseReceipt = document::get(&mut ctx, &name)?;
+    pr.items[0].quality_inspection = Some("QI-1".into());
+    let error = document::submit(&mut ctx, &mut pr).expect_err("ditolak");
+    assert_eq!(
+        error.to_string(),
+        "Row #1: Quality Inspection QI-1 was rejected for item B"
+    );
+
+    store::set_value(
+        ctx.store,
+        "Quality Inspection",
+        "QI-1",
+        &[("status", Value::from("Accepted"))],
+    )?;
+    let mut pr: PurchaseReceipt = document::get(&mut ctx, &name)?;
+    pr.items[0].quality_inspection = Some("QI-1".into());
+    document::submit(&mut ctx, &mut pr)?;
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 10_000), ("Belum Ditagih", -10_000)]
+    );
+    Ok(())
+}

@@ -1,35 +1,34 @@
 //! Purchase Receipt (STK-05-008, sebagian) dan Delivery Note (STK-05-001, sebagian): barang masuk dari supplier
-//! dan keluar ke customer. Port bagian inti controller dan GL composer masing-masing.
+//! dan keluar ke customer. Validasi memakai mesin transaksi bersama (`erp_transactions`): nilai bawaan pihak dan
+//! item, Pricing Rule, pajak dan diskon, rate valuasi, dan Quality Inspection wajib.
 //!
-//! GL perpetual inventory: Purchase Receipt mendebit persediaan dan mengkredit Stock Received But Not Billed
-//! (selisih pembulatan ke akun penyesuaian stok); Delivery Note mengkredit persediaan dan mendebit beban (HPP).
+//! GL perpetual inventory: Purchase Receipt lihat [`crate::purchase_receipt_gl`]; Delivery Note memakai composer
+//! dasar (`erp_transactions::stock_gl`): persediaan lawan beban (HPP).
 //!
-//! Belum (ditolak atau tidak dikerjakan): pajak dan diskon di dokumen ini, retur, barang ditolak, subkontrak,
-//! transfer internal, serial/batch, product bundle, Purchase/Sales Order, penagihan (`per_billed`), dan inspeksi.
+//! Belum (ditolak): retur, barang ditolak, subkontrak, transfer internal, serial/batch, product bundle, dan
+//! penautan ke invoice dari dokumen ini.
 
-use erp_accounts_core::GlEntry;
-use erp_accounts_core::controllers::get_fiscal_year;
-use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::make_sl_entries;
 use erp_transactions::order_links::{DN_SO, PR_PO, apply, to_rows, validate};
-use erp_transactions::taxes_and_totals::{Document, Item, Settings, calculate};
+use erp_transactions::set_missing::set_missing_values;
+use erp_transactions::stock_gl::{self, GlOptions};
 use erp_transactions::uom::conversion_factor;
+use erp_transactions::value::{put, record, rows_mut};
+use erp_transactions::{accounts_controller, buying_controller, selling_controller, stock_controller};
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
 use frappe_core::single;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
-use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, number, row_of, s, set, stock_gl_map, text, throw,
-    warehouse_account,
-};
+use crate::common::{decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::repost::repost;
-use crate::{DeliveryNote, PurchaseReceipt};
+use crate::{DeliveryNote, PurchaseReceipt, inspection, purchase_receipt_gl};
 
 /// Entri aktif satu voucher.
 fn ledger(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<Vec<Row>> {
@@ -41,38 +40,6 @@ fn ledger(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<Vec
             ("is_cancelled", Value::from(0)),
         ],
     )
-}
-
-/// Total dokumen dari `calculate_taxes_and_totals` tanpa pajak.
-fn totals(
-    ctx: &Ctx<'_>,
-    doctype: &str,
-    currency: &str,
-    company_currency: &str,
-    rate: f64,
-    items: Vec<Item>,
-) -> Result<Document> {
-    let settings = Settings {
-        company_currency: company_currency.to_string(),
-        rounding: ctx.numbers.rounding,
-        currency_precision: ctx
-            .numbers
-            .currency_precision
-            .unwrap_or(ctx.numbers.number_format_precision),
-        float_precision: ctx.numbers.float_precision.filter(|p| *p > 0).unwrap_or(3),
-        saving: true,
-        ..Settings::default()
-    };
-    let mut document = Document {
-        doctype: doctype.into(),
-        currency: currency.into(),
-        party_account_currency: currency.into(),
-        conversion_rate: rate,
-        items,
-        ..Document::default()
-    };
-    calculate(&mut document, &settings)?;
-    Ok(document)
 }
 
 /// Item stok (bukan jasa) dan tanpa serial/batch.
@@ -110,17 +77,8 @@ macro_rules! prepare {
         if $doc.items.is_empty() {
             return throw("Items table cannot be empty");
         }
-        for (used, what) in [
-            ($doc.is_return, "Return"),
-            (!$doc.taxes.is_empty(), "Taxes"),
-            (
-                !$doc.discount_amount.is_zero() || !$doc.additional_discount_percentage.is_zero(),
-                "Discount",
-            ),
-        ] {
-            if used {
-                return throw(format!("{what} is not supported yet for {}", $label));
-            }
+        if $doc.is_return {
+            return throw(concat!("Return is not supported yet for ", $label));
         }
         let company_currency = text(&company, "default_currency").to_string();
         if set(&$doc.currency).is_none() {
@@ -146,84 +104,140 @@ macro_rules! prepare {
     }};
 }
 
-/// Lengkapi baris item: satuan, qty stok, gudang, cost center.
-macro_rules! rows {
-    ($doc:ident, $ctx:ident, $company:ident) => {{
-        let warehouse = $doc.set_warehouse.clone();
-        let cost_center = set(&$doc.cost_center)
-            .map(str::to_string)
-            .or_else(|| Some(text(&$company, "cost_center").to_string()).filter(|v| !v.is_empty()));
-        let mut items = Vec::new();
-        for (i, row) in $doc.items.iter_mut().enumerate() {
-            let idx = i + 1;
-            let code = s(&row.item_code).to_string();
-            let (stock, item) = is_stock_item($ctx, idx, &code)?;
-            if set(&row.item_name).is_none() {
-                row.item_name = Some(text(&item, "item_name").to_string());
-            }
-            row.stock_uom = Some(text(&item, "stock_uom").to_string());
-            if set(&row.uom).is_none() {
-                row.uom.clone_from(&row.stock_uom);
-            }
-            row.conversion_factor = conversion_factor(
-                $ctx,
-                &code,
-                row.uom.as_deref().unwrap_or(""),
-                row.stock_uom.as_deref().unwrap_or(""),
-            )?;
-            if row.qty <= Decimal::ZERO {
-                return throw(format!("Row #{idx}: Quantity must be positive"));
-            }
-            if row.rate < Decimal::ZERO {
-                return throw(format!("Row #{idx}: Rate cannot be negative"));
-            }
-            if !row.discount_amount.is_zero() || !row.discount_percentage.is_zero() {
-                return throw(format!("Row #{idx}: Discount is not supported yet"));
-            }
-            row.stock_qty = row.qty * row.conversion_factor;
-            if set(&row.warehouse).is_none() {
-                row.warehouse.clone_from(&warehouse);
-            }
-            if stock && set(&row.warehouse).is_none() {
-                return throw(format!("Row #{idx}: Warehouse is required for stock Item {code}"));
-            }
-            if set(&row.cost_center).is_none() {
-                row.cost_center.clone_from(&cost_center);
-            }
-            items.push(Item {
-                qty: float(row.qty),
-                rate: float(row.rate),
-                conversion_factor: float(row.conversion_factor),
-                ..Item::default()
-            });
-        }
-        items
-    }};
+fn text_of<'v>(v: &'v Value, key: &str) -> &'v str {
+    erp_transactions::value::text(v, key)
 }
 
-/// Salin hasil perhitungan ke dokumen.
-macro_rules! apply_totals {
-    ($doc:ident, $result:ident) => {{
-        for (row, out) in $doc.items.iter_mut().zip(&$result.items) {
-            row.rate = decimal(out.rate);
-            row.amount = decimal(out.amount);
-            row.net_rate = decimal(out.net_rate);
-            row.net_amount = decimal(out.net_amount);
-            row.base_rate = decimal(out.base_rate);
-            row.base_amount = decimal(out.base_amount);
-            row.base_net_rate = decimal(out.base_net_rate);
-            row.base_net_amount = decimal(out.base_net_amount);
+fn float_of(v: &Value, key: &str) -> f64 {
+    erp_transactions::value::float(v, key)
+}
+
+/// Lengkapi baris item: satuan, qty stok, gudang, cost center, dan akun beban (penjualan).
+fn complete_rows(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Row) -> Result<()> {
+    let selling = doctype == "Delivery Note";
+    let warehouse = text_of(doc, "set_warehouse").to_string();
+    let header_center = text_of(doc, "cost_center").to_string();
+    let cost_center = if header_center.is_empty() {
+        text(company, "cost_center").to_string()
+    } else {
+        header_center
+    };
+    let expense = text(company, "default_expense_account").to_string();
+    let mut items = rows_mut(doc, "items").map(std::mem::take).unwrap_or_default();
+    for (i, row) in items.iter_mut().enumerate() {
+        let idx = i + 1;
+        let code = text_of(row, "item_code").to_string();
+        let (stock, item) = is_stock_item(ctx, idx, &code)?;
+        if text_of(row, "item_name").is_empty() {
+            put(row, "item_name", text(&item, "item_name"));
         }
-        $doc.total_qty = decimal($result.total_qty);
-        $doc.total = decimal($result.total);
-        $doc.base_total = decimal($result.base_total);
-        $doc.net_total = decimal($result.net_total);
-        $doc.base_net_total = decimal($result.base_net_total);
-        $doc.grand_total = decimal($result.grand_total);
-        $doc.base_grand_total = decimal($result.base_grand_total);
-        $doc.rounded_total = decimal($result.rounded_total);
-        $doc.base_rounded_total = decimal($result.base_rounded_total);
-    }};
+        let stock_uom = text(&item, "stock_uom").to_string();
+        put(row, "stock_uom", stock_uom.clone());
+        if text_of(row, "uom").is_empty() {
+            put(row, "uom", stock_uom.clone());
+        }
+        let factor = conversion_factor(ctx, &code, text_of(row, "uom"), &stock_uom)?;
+        put(row, "conversion_factor", number(factor));
+        let qty = float_of(row, "qty");
+        if qty < 0.0 {
+            return throw(format!("Row #{idx}: Quantity must be positive"));
+        }
+        if float_of(row, "rate") < 0.0 {
+            return throw(format!("Row #{idx}: Rate cannot be negative"));
+        }
+        put(row, "stock_qty", number(decimal(qty * float(factor))));
+        if text_of(row, "warehouse").is_empty() && !warehouse.is_empty() {
+            put(row, "warehouse", warehouse.clone());
+        }
+        if stock && text_of(row, "warehouse").is_empty() {
+            return throw(format!("Row #{idx}: Warehouse is required for stock Item {code}"));
+        }
+        if text_of(row, "cost_center").is_empty() && !cost_center.is_empty() {
+            put(row, "cost_center", cost_center.clone());
+        }
+        if selling && text_of(row, "expense_account").is_empty() && !expense.is_empty() {
+            put(row, "expense_account", expense.clone());
+        }
+        let other = if selling {
+            "target_warehouse"
+        } else {
+            "from_warehouse"
+        };
+        if !text_of(row, other).is_empty() {
+            return throw(format!("Row #{idx}: internal transfer is not supported yet"));
+        }
+    }
+    if let Some(slot) = rows_mut(doc, "items") {
+        *slot = items;
+    }
+    Ok(())
+}
+
+/// Validasi bersama (`BuyingController`/`SellingController.validate`) atas dokumen dalam bentuk JSON.
+fn validate_transaction(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Row) -> Result<()> {
+    let selling = doctype == "Delivery Note";
+    for (i, row) in rows_mut(doc, "items").into_iter().flatten().enumerate() {
+        put(row, "idx", i + 1);
+    }
+    let (party_type, party_field, price_field) = if selling {
+        ("Customer", "customer", "selling_price_list")
+    } else {
+        ("Supplier", "supplier", "buying_price_list")
+    };
+    // nilai bawaan pihak, harga price list, Pricing Rule, dan pajak template
+    let party = text_of(doc, party_field).to_string();
+    if record(ctx, party_type, &party)?.is_some() {
+        set_missing_values(ctx, doctype, doc, true)?;
+    }
+    complete_rows(ctx, doctype, doc, company)?;
+    stock_controller::validate_items_exist(ctx, doc)?;
+    stock_controller::validate_warehouse(ctx, doc)?;
+    stock_controller::validate(ctx, doctype, doc)?;
+    accounts_controller::validate_qty_is_not_zero(doctype, doc, false)?;
+    accounts_controller::validate_date_with_fiscal_year(ctx, doctype, doc)?;
+    let price_list = text_of(doc, price_field).to_string();
+    if record(ctx, "Price List", &price_list)?.is_some() {
+        accounts_controller::validate_price_list(ctx, doctype, doc, false)?;
+    }
+    accounts_controller::validate_enabled_taxes_and_charges(ctx, doctype, doc)?;
+    accounts_controller::validate_tax_account_company(ctx, doc)?;
+    if selling {
+        selling_controller::validate(ctx, doctype, doc)?;
+        stock_controller::check_for_on_hold_or_closed_status(
+            ctx,
+            doc,
+            "Sales Order",
+            "against_sales_order",
+            None,
+        )?;
+    } else {
+        accounts_controller::ensure_supplier_is_not_blocked(ctx, doctype, doc)?;
+        selling_controller::validate_item_type(ctx, doc, "is_purchase_item", "purchase")?;
+        stock_controller::check_for_on_hold_or_closed_status(
+            ctx,
+            doc,
+            "Purchase Order",
+            "purchase_order",
+            None,
+        )?;
+    }
+    erp_transactions::apply::calculate_value(ctx, doctype, text(company, "default_currency"), doc)?;
+    accounts_controller::validate_grand_total_not_negative(ctx, doctype, doc)?;
+    if selling {
+        let previous = record(ctx, doctype, &text_of(doc, "name").to_string())?;
+        selling_controller::calculate_commission(ctx, doctype, doc, previous.as_ref())?;
+        selling_controller::calculate_contribution(ctx, doctype, doc, previous.as_ref())?;
+    } else {
+        let by_item = erp_transactions::value::rows(doc, "taxes").iter().any(|t| {
+            matches!(text_of(t, "category"), "Valuation" | "Valuation and Total")
+                && buying_controller::is_valued_by_item_wise_tax(t)
+        });
+        if by_item {
+            return throw("Valuation charges allocated per item are not supported yet");
+        }
+        buying_controller::update_valuation_rate(ctx, doctype, doc)?;
+    }
+    inspection::validate(ctx, doctype, doc)
 }
 
 fn status_of(docstatus: DocStatus) -> Option<String> {
@@ -263,72 +277,6 @@ impl PurchaseReceipt {
         }
         Ok(entries)
     }
-
-    /// Persediaan (debit) lawan Stock Received But Not Billed; selisih pembulatan ke akun penyesuaian.
-    fn gl_map(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Posting>> {
-        let company = s(&self.company).to_string();
-        let row = row_of(ctx, "Company", &company)?;
-        let currency = text(&row, "default_currency").to_string();
-        let not_billed = text(&row, "stock_received_but_not_billed").to_string();
-        if not_billed.is_empty() {
-            return throw(format!(
-                "Please set Stock Received But Not Billed account in Company {company}"
-            ));
-        }
-        let adjustment = text(&row, "stock_adjustment_account").to_string();
-        let date = self.posting_date.unwrap_or_else(|| ctx.now().date());
-        let fiscal_year = get_fiscal_year(ctx, date, Some(&company))?.0;
-        let p = Precision::of(ctx);
-        let posted = ledger(ctx, "Purchase Receipt", &self.base.name)?;
-        let mut gl_map: Vec<Posting> = Vec::new();
-        for item in &self.items {
-            for entry in posted
-                .iter()
-                .filter(|e| text(e, "voucher_detail_no") == item.base.name)
-            {
-                let inventory = warehouse_account(ctx, text(entry, "warehouse"), &company)?;
-                let value = entry.get("stock_value_difference").map_or(Decimal::ZERO, flt);
-                let stock = p.money(float(value));
-                let billed = p.money(float(item.base_net_amount));
-                let mut lines = vec![(inventory.as_str(), stock), (not_billed.as_str(), -billed)];
-                let difference = p.money(billed - stock);
-                if difference != 0.0 {
-                    if adjustment.is_empty() {
-                        return throw(format!(
-                            "Please set Stock Adjustment Account in Company {company}"
-                        ));
-                    }
-                    lines.push((adjustment.as_str(), difference));
-                }
-                for (account, debit) in lines {
-                    gl_map.push(
-                        GlEntry {
-                            company: self.company.clone(),
-                            posting_date: Some(date),
-                            fiscal_year: Some(fiscal_year.clone()),
-                            voucher_type: Some("Purchase Receipt".into()),
-                            voucher_no: Some(self.base.name.clone()),
-                            account: Some(account.into()),
-                            against: self.supplier.clone(),
-                            cost_center: item.cost_center.clone(),
-                            project: item.project.clone(),
-                            remarks: Some("Accounting Entry for Stock".into()),
-                            is_opening: Some("No".into()),
-                            account_currency: Some(currency.clone()),
-                            debit: decimal(debit),
-                            debit_in_account_currency: decimal(debit),
-                            transaction_currency: Some(currency.clone()),
-                            transaction_exchange_rate: Decimal::ONE,
-                            debit_in_transaction_currency: decimal(debit),
-                            ..GlEntry::default()
-                        }
-                        .into(),
-                    );
-                }
-            }
-        }
-        Ok(gl_map)
-    }
 }
 
 impl Controller for PurchaseReceipt {
@@ -340,35 +288,28 @@ impl Controller for PurchaseReceipt {
         if self.items.iter().any(|r| set(&r.purchase_invoice).is_some()) {
             return throw("Linking to Purchase Invoice is not supported yet");
         }
-        let company = prepare!(self, ctx, supplier, "Supplier", "Purchase Receipt");
-        if set(&self.buying_price_list).is_none() && ctx.registry.has("Buying Settings") {
-            let list = single::get_value(ctx, "Buying Settings", "buying_price_list")?;
-            self.buying_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
-        }
         if self.is_subcontracted {
             return throw("Subcontracting is not supported yet for Purchase Receipt");
         }
+        let company = prepare!(self, ctx, supplier, "Supplier", "Purchase Receipt");
         for (i, row) in self.items.iter_mut().enumerate() {
             if !row.rejected_qty.is_zero() {
                 return throw(format!("Row #{}: Rejected Qty is not supported yet", i + 1));
             }
             row.received_qty = row.qty;
         }
-        let items = rows!(self, ctx, company);
-        let result = totals(
-            ctx,
-            "Purchase Receipt",
-            s(&self.currency),
-            text(&company, "default_currency"),
-            float(self.conversion_rate),
-            items,
-        )?;
-        apply_totals!(self, result);
+        if set(&self.buying_price_list).is_none() && ctx.registry.has("Buying Settings") {
+            let list = single::get_value(ctx, "Buying Settings", "buying_price_list")?;
+            self.buying_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
+        }
+        let mut doc = serde_json::to_value(&*self)?;
+        validate_transaction(ctx, "Purchase Receipt", &mut doc, &company)?;
+        *self = serde_json::from_value(doc)?;
+        for row in &mut self.items {
+            row.valuation_rate = decimal(float(row.valuation_rate));
+        }
         let header = (s(&self.company), s(&self.currency), s(&self.supplier));
         validate(ctx, header, &to_rows(&self.items)?, &[PR_PO])?;
-        for row in &mut self.items {
-            row.valuation_rate = decimal(float(row.base_net_amount) / float(row.stock_qty));
-        }
         self.status = status_of(self.base.docstatus);
         Ok(())
     }
@@ -381,7 +322,7 @@ impl Controller for PurchaseReceipt {
             &row_of(ctx, "Company", s(&self.company))?,
             "enable_perpetual_inventory",
         ) {
-            let gl_map = self.gl_map(ctx)?;
+            let gl_map = purchase_receipt_gl::compose(ctx, &serde_json::to_value(&*self)?)?;
             make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         }
         apply(ctx, &self.base.name, true, &to_rows(&self.items)?, &[PR_PO])
@@ -456,37 +397,13 @@ impl DeliveryNote {
         Ok(())
     }
 
-    /// Persediaan (kredit) lawan beban/HPP.
+    /// Persediaan (kredit) lawan beban/HPP (`DeliveryNoteGLComposer`).
     pub(crate) fn post_gl(&self, ctx: &mut Ctx<'_>) -> Result<()> {
-        if !flag(
-            &row_of(ctx, "Company", s(&self.company))?,
-            "enable_perpetual_inventory",
-        ) {
-            return Ok(());
-        }
-        let posted = ledger(ctx, "Delivery Note", &self.base.name)?;
-        let voucher = Voucher {
-            doctype: "Delivery Note",
-            name: &self.base.name,
-            company: s(&self.company),
-            posting_date: self.posting_date,
-            subtype: None,
-            remarks: None,
-            is_opening: None,
+        let options = GlOptions {
+            enforce_pl_expense_account: false,
+            ..GlOptions::default()
         };
-        let lines: Vec<Line<'_>> = self
-            .items
-            .iter()
-            .map(|r| Line {
-                detail: &r.base.name,
-                item_code: s(&r.item_code),
-                expense_account: set(&r.expense_account),
-                cost_center: set(&r.cost_center),
-                project: set(&r.project),
-            })
-            .collect();
-        let gl_map = stock_gl_map(ctx, &voucher, &lines, &posted)?;
-        make_gl_entries(ctx, gl_map, PostingOptions::default())
+        stock_gl::make_gl_entries(ctx, "Delivery Note", &serde_json::to_value(self)?, &options)
     }
 }
 
@@ -504,22 +421,9 @@ impl Controller for DeliveryNote {
             let list = single::get_value(ctx, "Selling Settings", "selling_price_list")?;
             self.selling_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
         }
-        let items = rows!(self, ctx, company);
-        let expense = text(&company, "default_expense_account").to_string();
-        for row in &mut self.items {
-            if set(&row.expense_account).is_none() && !expense.is_empty() {
-                row.expense_account = Some(expense.clone());
-            }
-        }
-        let result = totals(
-            ctx,
-            "Delivery Note",
-            s(&self.currency),
-            text(&company, "default_currency"),
-            float(self.conversion_rate),
-            items,
-        )?;
-        apply_totals!(self, result);
+        let mut doc = serde_json::to_value(&*self)?;
+        validate_transaction(ctx, "Delivery Note", &mut doc, &company)?;
+        *self = serde_json::from_value(doc)?;
         let header = (s(&self.company), s(&self.currency), s(&self.customer));
         validate(ctx, header, &to_rows(&self.items)?, &[DN_SO])?;
         self.status = status_of(self.base.docstatus);

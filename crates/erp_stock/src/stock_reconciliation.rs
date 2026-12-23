@@ -6,20 +6,20 @@
 //!
 //! Belum: serial/batch, entri penyesuaian (Adjustment Entry), Standard Cost, dimensi, reservasi stok, putaway.
 
-use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{balance_at, fallback_rate, make_sl_entries, posting_datetime};
+use erp_transactions::stock_gl::{self, GlOptions};
+use erp_transactions::value::put;
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::store;
 use frappe_core::{Ctx, Error, Result};
 
 use crate::StockReconciliation;
-use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, row_of, s, set, stock_gl_map, text, throw,
-};
+use crate::common::{Precision, decimal, flag, float, row_of, s, set, text, throw};
 use crate::repost::repost;
 
 const OPENING: &str = "Opening Stock";
@@ -66,6 +66,10 @@ impl StockReconciliation {
             };
             if !flag(&item, "is_stock_item") {
                 return throw(format!("Row #{idx}: Item {item_code} is not a stock Item"));
+            }
+            if flag(&item, "is_customer_provided_item") {
+                row.allow_zero_valuation_rate = true;
+                row.valuation_rate = Decimal::ZERO;
             }
             if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
                 return throw(format!(
@@ -160,36 +164,17 @@ impl StockReconciliation {
         if set(&self.cost_center).is_none() {
             return throw("Please enter Cost Center");
         }
-        let posted = ctx.store.find(
-            "Stock Ledger Entry",
-            &[
-                ("voucher_type", Value::from("Stock Reconciliation")),
-                ("voucher_no", Value::from(self.base.name.as_str())),
-                ("is_cancelled", Value::from(0)),
-            ],
-        )?;
-        let voucher = Voucher {
-            doctype: "Stock Reconciliation",
-            name: &self.base.name,
-            company: s(&self.company),
-            posting_date: self.posting_date,
-            subtype: self.purpose.as_deref(),
-            remarks: None,
-            is_opening: (s(&self.purpose) == OPENING).then_some("Yes"),
+        let mut doc = serde_json::to_value(self)?;
+        if s(&self.purpose) == OPENING {
+            put(&mut doc, "is_opening", "Yes");
+        }
+        let options = GlOptions {
+            default_expense_account: self.expense_account.clone(),
+            default_cost_center: self.cost_center.clone(),
+            enforce_pl_expense_account: false,
+            book_expenses_added_to_stock: true,
         };
-        let lines: Vec<Line<'_>> = self
-            .items
-            .iter()
-            .map(|r| Line {
-                detail: &r.base.name,
-                item_code: s(&r.item_code),
-                expense_account: set(&self.expense_account),
-                cost_center: set(&self.cost_center),
-                project: None,
-            })
-            .collect();
-        let gl_map = stock_gl_map(ctx, &voucher, &lines, &posted)?;
-        make_gl_entries(ctx, gl_map, PostingOptions::default())
+        stock_gl::make_gl_entries(ctx, "Stock Reconciliation", &doc, &options)
     }
 
     fn entries(&self) -> Vec<StockLedgerEntry> {

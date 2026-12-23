@@ -1,16 +1,16 @@
 //! Repost voucher yang nilai stoknya berubah karena entri mundur atau pembatalan (`repost_gl_entries`): rate
 //! baris diperbarui, lalu General Ledger voucher itu dihapus dan dibuat ulang, seperti Python.
 //!
-//! Didukung: Stock Entry (Material Receipt, Issue, Transfer), Delivery Note, dan Stock Reconciliation. Rate gudang
-//! tujuan sebuah transfer sudah diperbarui oleh Stock Ledger. Voucher lain (mis. Purchase Receipt) belum, jadi
-//! seluruh transaksi ditolak.
+//! Didukung: Stock Entry (Material Receipt, Issue, Transfer), Purchase Receipt, Delivery Note, dan Stock
+//! Reconciliation. Rate gudang tujuan sebuah transfer sudah diperbarui oleh Stock Ledger. Voucher lain (mis.
+//! Sales/Purchase Invoice) belum, jadi seluruh transaksi ditolak.
 
 use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries};
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::{Ctx, Result, document};
 
 use crate::common::{flag, row_of, s, text, throw};
-use crate::{DeliveryNote, StockEntry, StockReconciliation};
+use crate::{DeliveryNote, PurchaseReceipt, StockEntry, StockReconciliation, purchase_receipt_gl};
 
 fn delete_gl(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<()> {
     ctx.store.delete(
@@ -40,12 +40,17 @@ pub(crate) fn repost(ctx: &mut Ctx<'_>, revalued: &[(String, String)]) -> Result
             {
                 let mut doc: StockEntry = document::get(ctx, name)?;
                 doc.apply_outgoing_rates(ctx)?;
+                delete_gl(ctx, voucher_type, name)?;
+                doc.post_gl(ctx)?;
+            }
+            "Purchase Receipt" => {
+                let doc: PurchaseReceipt = document::get(ctx, name)?;
+                delete_gl(ctx, voucher_type, name)?;
                 if flag(
                     &row_of(ctx, "Company", s(&doc.company))?,
                     "enable_perpetual_inventory",
                 ) {
-                    delete_gl(ctx, voucher_type, name)?;
-                    let gl_map = doc.gl_map(ctx)?;
+                    let gl_map = purchase_receipt_gl::compose(ctx, &serde_json::to_value(&doc)?)?;
                     make_gl_entries(ctx, gl_map, PostingOptions::default())?;
                 }
             }

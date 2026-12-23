@@ -10,8 +10,10 @@ pub mod doctypes {
 }
 
 mod common;
+mod inspection;
 pub mod material_request;
 pub mod pick_list;
+mod purchase_receipt_gl;
 pub mod quality_inspection;
 pub mod quick_stock_balance;
 pub mod reports;
@@ -19,8 +21,6 @@ mod repost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
 pub mod trade;
-
-pub use common::warehouse_account;
 
 mod settings;
 
