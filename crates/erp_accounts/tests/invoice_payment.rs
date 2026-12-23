@@ -4,7 +4,7 @@ use erp_accounts::{PaymentEntry, PurchaseInvoice, SalesInvoice};
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
-use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, test_store};
+use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, single, test_store};
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -225,6 +225,14 @@ fn invoice_then_payments() -> Result<()> {
 #[test]
 fn foreign_invoice_on_local_receivable() -> Result<()> {
     setup!(ctx);
+    single::set_value(
+        &mut ctx,
+        "Accounts Settings",
+        &[(
+            "allow_multi_currency_invoices_against_single_party_account",
+            json!(1),
+        )],
+    )?;
     let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100}]))?;
     si.currency = Some("USD".into());
     si.conversion_rate = dec("15000");
@@ -346,7 +354,8 @@ fn invoice_uses_shared_transaction_controller() -> Result<()> {
     for (doctype, value) in [
         (
             "Item",
-            json!({"name": "SVC", "item_code": "SVC", "item_name": "Jasa Servis", "is_stock_item": 0,
+            json!({"name": "SVC", "item_code": "SVC", "item_name": "Jasa Servis", "item_group": "Jasa",
+                "is_stock_item": 0,
                 "is_sales_item": 1, "stock_uom": "Nos"}),
         ),
         (
@@ -420,4 +429,101 @@ fn invoice_uses_shared_transaction_controller() -> Result<()> {
     );
     assert_eq!(si.due_date, NaiveDate::from_ymd_opt(2027, 1, 21));
     Ok(())
+}
+
+/// Alokasi per termin, baris deductions (biaya bank), dan selisih yang belum nol menolak submit.
+#[test]
+fn payment_by_term_with_deductions() -> Result<()> {
+    setup!(ctx);
+    for (doctype, value) in [
+        (
+            "Payment Terms Template",
+            json!({"name": "30-70", "template_name": "30-70"}),
+        ),
+        (
+            "Payment Terms Template Detail",
+            json!({"name": "T1", "parent": "30-70", "parenttype": "Payment Terms Template",
+                "parentfield": "terms", "idx": 1, "payment_term": "Muka", "invoice_portion": 30,
+                "due_date_based_on": "Day(s) after invoice date", "credit_days": 0}),
+        ),
+        (
+            "Payment Terms Template Detail",
+            json!({"name": "T2", "parent": "30-70", "parenttype": "Payment Terms Template",
+                "parentfield": "terms", "idx": 2, "payment_term": "Pelunasan", "invoice_portion": 70,
+                "due_date_based_on": "Day(s) after invoice date", "credit_days": 30}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+    let mut si: SalesInvoice = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
+        "naming_series": "ACC-SINV-.YYYY.-", "payment_terms_template": "30-70",
+        "selling_price_list": "Standard Selling",
+        "items": [{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000}]}))?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+
+    let pay = |paid: i64, term: &str, allocated: i64, deductions: Value| -> Result<PaymentEntry> {
+        Ok(serde_json::from_value(
+            json!({"payment_type": "Receive", "company": "_C", "party_type": "Customer", "party": "Budi",
+            "naming_series": "ACC-PAY-.YYYY.-", "paid_to": "Kas - C", "paid_amount": paid,
+            "deductions": deductions, "references": [{"reference_doctype": "Sales Invoice",
+            "reference_name": si.base.name, "payment_term": term, "allocated_amount": allocated}]}),
+        )?)
+    };
+    // termin tidak boleh dibayar melebihi sisanya
+    let mut over = pay(31_000, "Muka", 31_000, json!([]))?;
+    assert!(message(document::insert(&mut ctx, &mut over)).contains("Payment Term Muka"));
+    let mut short = pay(29_000, "Muka", 30_000, json!([]))?;
+    document::insert(&mut ctx, &mut short)?;
+    assert_eq!(short.difference_amount.normalize(), Decimal::from(1000));
+    assert!(message(document::submit(&mut ctx, &mut short)).starts_with("Difference Amount is 1000."));
+
+    let mut pe = pay(
+        29_000,
+        "Muka",
+        30_000,
+        json!([{"account": "Beban - C", "amount": 1000}]),
+    )?;
+    document::insert(&mut ctx, &mut pe)?;
+    // akun pihak diisi dari Customer/Company
+    assert_eq!(pe.paid_from.as_deref(), Some("Piutang - C"));
+    assert_eq!(pe.party_name.as_deref(), Some("Budi"));
+    assert_eq!(
+        (
+            pe.difference_amount.normalize(),
+            pe.unallocated_amount.normalize()
+        ),
+        (Decimal::ZERO, Decimal::ZERO)
+    );
+    document::submit(&mut ctx, &mut pe)?;
+    assert_eq!(
+        state(&mut ctx, &si.base.name)?,
+        (Decimal::from(70_000), "Partly Paid".into())
+    );
+    assert_eq!(terms(&mut ctx, &si.base.name)?, vec![(30_000, 0), (0, 70_000)]);
+    let charges: Decimal = ctx
+        .store
+        .find("GL Entry", &[("account", Value::from("Beban - C"))])?
+        .iter()
+        .map(|r| number(r, "debit") - number(r, "credit"))
+        .sum();
+    assert_eq!(charges.normalize(), Decimal::from(1000));
+
+    document::cancel(&mut ctx, &mut pe)?;
+    assert_eq!(terms(&mut ctx, &si.base.name)?, vec![(0, 30_000), (0, 70_000)]);
+    assert_eq!(state(&mut ctx, &si.base.name)?.0, Decimal::from(100_000));
+    Ok(())
+}
+
+/// (paid_amount, outstanding) jadwal pembayaran Sales Invoice, urut `idx`.
+fn terms(ctx: &mut Ctx<'_>, invoice: &str) -> Result<Vec<(i64, i64)>> {
+    let si: SalesInvoice = document::get(ctx, invoice)?;
+    let whole = |d: Decimal| d.normalize().to_string().parse().unwrap_or(-1);
+    Ok(si
+        .payment_schedule
+        .iter()
+        .map(|r| (whole(r.paid_amount), whole(r.outstanding)))
+        .collect())
 }
