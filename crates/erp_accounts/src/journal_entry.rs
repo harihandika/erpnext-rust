@@ -496,11 +496,12 @@ impl Controller for JournalEntry {
         self.validate_party(ctx)?;
         self.validate_advance()?;
         // Referensi invoice/order mengubah outstanding lewat Payment Ledger tanpa validasinya: belum diport.
-        if let Some(row) = self
-            .accounts
-            .iter()
-            .find(|d| !matches!(s(&d.reference_type), "" | "Journal Entry"))
-        {
+        if let Some(row) = self.accounts.iter().find(|d| {
+            !matches!(
+                s(&d.reference_type),
+                "" | "Journal Entry" | "Exchange Rate Revaluation"
+            )
+        }) {
             return throw(format!(
                 "Reference Type {} is not supported yet for Journal Entry",
                 s(&row.reference_type)

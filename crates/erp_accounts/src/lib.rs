@@ -15,6 +15,7 @@ pub mod bank;
 pub mod bank_reconciliation;
 pub mod budget;
 pub mod dunning;
+pub mod exchange_rate_revaluation;
 pub mod journal_entry;
 pub mod payment_entry;
 mod payment_schedule;
@@ -40,6 +41,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<Budget>()
         .controller::<CostCenterAllocation>()
         .controller::<Dunning>()
+        .controller::<ExchangeRateRevaluation>()
         .controller::<JournalEntry>()
         .controller::<PaymentEntry>()
         .controller::<PeriodClosingVoucher>()
@@ -49,6 +51,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     bank::register(reg);
     bank_reconciliation::register(reg);
     dunning::register(reg);
+    exchange_rate_revaluation::register(reg);
     Ok(reg)
 }
 
