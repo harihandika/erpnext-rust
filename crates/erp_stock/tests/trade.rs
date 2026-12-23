@@ -18,9 +18,11 @@ fn registry() -> Result<Registry> {
     reg.load_json(erp_party::DOCTYPE_JSON)?;
     erp_stock_core::register(&mut reg)?;
     erp_stock::register(&mut reg)?;
-    reg.load_json(&[include_str!(
-        "../../erp_accounts/doctypes/purchase_taxes_and_charges.json"
-    )])?;
+    // child table Purchase Receipt yang DocType-nya milik crate akuntansi
+    reg.load_json(&[
+        include_str!("../../erp_accounts/doctypes/purchase_taxes_and_charges.json"),
+        include_str!("../../erp_accounts/doctypes/purchase_receipt_item_supplied.json"),
+    ])?;
     Ok(reg)
 }
 
