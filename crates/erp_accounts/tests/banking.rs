@@ -1101,3 +1101,46 @@ fn payment_period_and_pos_register() -> Result<()> {
     assert_eq!(out.columns[0].fieldname, "owner");
     Ok(())
 }
+
+/// Baris jurnal kredit piutang dipecah saat direkonsiliasi ke dua invoice; pembatalan jurnal melepasnya.
+#[test]
+fn payment_reconciliation_from_journal_entry() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let second = invoice(&mut ctx, "2026-12-02", "2026-12-31", None)?;
+    let mut je: JournalEntry = serde_json::from_value(json!({
+    "voucher_type": "Journal Entry", "company": "_C", "naming_series": "ACC-JV-.YYYY.-",
+    "posting_date": "2026-12-20", "accounts": [
+        {"account": "Kas - C", "debit_in_account_currency": 150_000, "cost_center": "Utama - C"},
+        {"account": "Piutang - C", "credit_in_account_currency": 150_000, "party_type": "Customer",
+            "party": "Budi", "cost_center": "Utama - C"},
+    ]}))?;
+    document::insert(&mut ctx, &mut je)?;
+    document::submit(&mut ctx, &mut je)?;
+
+    let path = "erpnext.accounts.doctype.payment_reconciliation.payment_reconciliation";
+    let step = |ctx: &mut Ctx<'_>, name: &str, doc: &Value| {
+        call(ctx, &format!("{path}.{name}"), "POST", json!({"docs": doc}))
+    };
+    let filters = json!({"company": "_C", "party_type": "Customer", "party": "Budi",
+        "receivable_payable_account": "Piutang - C"});
+    let doc = step(&mut ctx, "get_unreconciled_entries", &filters)?;
+    assert_eq!(doc["payments"][0]["reference_type"], json!("Journal Entry"));
+    let doc = step(&mut ctx, "allocate_entries", &doc)?;
+    let after = step(&mut ctx, "reconcile", &doc)?;
+    assert_eq!(after["payments"].as_array().map(Vec::len), Some(0));
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 0);
+    assert_eq!(outstanding(&mut ctx, &second.base.name)?, 50_000);
+    let entry: JournalEntry = document::get(&mut ctx, &je.base.name)?;
+    assert_eq!(entry.accounts.len(), 3);
+
+    let mut entry: JournalEntry = document::get(&mut ctx, &je.base.name)?;
+    document::cancel(&mut ctx, &mut entry)?;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+    assert_eq!(outstanding(&mut ctx, &second.base.name)?, 100_000);
+    Ok(())
+}

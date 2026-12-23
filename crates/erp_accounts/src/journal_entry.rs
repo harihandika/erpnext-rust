@@ -15,7 +15,9 @@ mod api;
 use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
-use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{
+    Posting, PostingOptions, delink_payment_ledger, make_gl_entries, reverse_gl_entries,
+};
 use erp_accounts_core::masters::validate_account_head;
 use frappe_core::document::{self, Controller};
 use frappe_core::float::rounded;
@@ -752,6 +754,8 @@ impl Controller for JournalEntry {
         let options = Self::posting_options(ctx)?;
         let before = outstanding_snapshot(ctx, &self.referenced("Sales Invoice"))?;
         reverse_gl_entries(ctx, "Journal Entry", &self.base.name, options)?;
+        // baris hasil rekonsiliasi tidak ditemukan lewat GL Entry, yang masih tanpa voucher lawan
+        delink_payment_ledger(ctx, "Journal Entry", &self.base.name)?;
         refresh_changed(ctx, &before)?;
         self.update_references(ctx)
     }
