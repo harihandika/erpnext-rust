@@ -309,6 +309,7 @@ pub struct Ctx<'a> {
     after_commit: Vec<Callback>,
     after_rollback: Vec<Callback>,
     depth: u32,
+    rollback_only: bool,
 }
 
 /// Satu `frappe.msgprint`: dikirim ke pengguna lewat `_server_messages` respons.
@@ -401,6 +402,7 @@ impl<'a> Ctx<'a> {
             after_commit: Vec::new(),
             after_rollback: Vec::new(),
             depth: 0,
+            rollback_only: false,
         }
     }
 
@@ -432,6 +434,13 @@ impl<'a> Ctx<'a> {
     /// di hook mana pun membatalkan seluruh operasi.
     pub fn transaction<R>(&mut self, f: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
         self.transaction_with(true, f)
+    }
+
+    /// Transaksi terluar yang sedang berjalan dibatalkan walau berhasil (juga untuk metode POST), untuk uji coba
+    /// tanpa jejak seperti pratinjau ledger. Panggil di dalam [`Ctx::transaction`]; semua tulisan permintaan itu
+    /// ikut batal.
+    pub fn rollback_only(&mut self) {
+        self.rollback_only = true;
     }
 
     /// `frappe.db.after_commit.add`: dijalankan setelah transaksi terluar disimpan.
@@ -474,7 +483,7 @@ impl<'a> Ctx<'a> {
         self.depth -= 1;
         if self.depth == 0 {
             let callbacks = match &out {
-                Ok(_) if commit || self.commit => {
+                Ok(_) if !self.rollback_only && (commit || self.commit) => {
                     self.store.commit()?;
                     self.after_rollback.clear();
                     std::mem::take(&mut self.after_commit)
@@ -485,6 +494,7 @@ impl<'a> Ctx<'a> {
                     std::mem::take(&mut self.after_rollback)
                 }
             };
+            self.rollback_only = false;
             for callback in callbacks {
                 callback();
             }
