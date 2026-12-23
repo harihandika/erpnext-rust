@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): `d1c0ae9` (run 51351151532).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): `c3ec7af` (run 51358217351).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -34,6 +34,11 @@ ambil versi barunya.
 | `c2a4041` | ACC-07-037 POS Register, ACC-07-039 Payment Period Based On Invoice Date, ACC-07-032 Gross and Net Profit, ACC-07-041 Profitability Analysis, ACC-07-027 Dimension-wise Accounts Balance, ACC-07-012 Budget Variance (belum golden test) | dikerjakan |
 | `bf9fb47` | Payment Reconciliation dari baris Journal Entry (baris dipecah); pembatalan jurnal melepas Payment Ledger hasil rekonsiliasi | ACC-03-010 dikerjakan |
 | `eeff3b0`, `d1c0ae9` | Endpoint: merge akun, ACC-09-032 Ledger Merge (sinkron), ACC-09-020, 046, 045, 024, 009, 061, 001; sebagian 007 (`disable_dimension` belum), 039 (query saja), 042 (tanggal periode), 063 (`party.py`: akun, jatuh tempo, pajak, termin) | 001/009/020/024/032/045/046/061 selesai; lainnya dikerjakan |
+| `cc5dc8d` | ACC-07-036/035 Item-wise Sales/Purchase Register (rincian pajak per item dihitung ulang; `Item Wise Tax Detail` tidak disimpan controller) | dikerjakan |
+| `1b6ee3f`, `eb83591` | ACC-07-026/044 Delivered/Received Items To Be Billed, ACC-07-011 Billed Items To Be Received, ACC-07-033 Inactive Sales Items | dikerjakan |
+| `c3ec7af` | ACC-07-016 sampai 019 Consolidated AR/AP dan Summary | dikerjakan |
+
+Laporan-laporan ini belum punya golden test terhadap Python.
 
 Catatan untuk tugas di atas:
 
@@ -125,9 +130,8 @@ Catatan untuk tugas di atas:
 
 ## Belum dikerjakan
 
-- Laporan: Consolidated Trial Balance/Financial Statement/AR, item-wise register, Sales Payment Summary,
-  Gross Profit, Calculated Discount Mismatch, Inactive Sales Items, laporan stok-ke-tagihan, tren, deferred,
-  pajak potong.
+- Laporan: Consolidated Trial Balance/Financial Statement, Custom Financial Statement, Sales Payment Summary,
+  Gross Profit, Calculated Discount Mismatch (menunggu Version), tren invoice, deferred, pajak potong, aset.
 - Endpoint ACC-09 sisa: chart of accounts, party.py, default accounts, sales/purchase invoice dan mapper-nya,
   payment order, PCV, POS, tools.
 - Job terjadwal ACC-08 (fiscal year otomatis, revaluasi otomatis, ledger health).
