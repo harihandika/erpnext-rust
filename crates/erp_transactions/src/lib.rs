@@ -27,6 +27,7 @@ pub mod payment_schedule;
 pub mod pricing_rule;
 pub mod pricing_transaction;
 pub mod print_settings;
+pub mod promotional_scheme;
 pub mod queries;
 pub mod returns;
 pub mod selling_controller;
