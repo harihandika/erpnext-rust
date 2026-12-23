@@ -8,6 +8,7 @@
 //! Controller bersama bekerja atas dokumen JSON ([`value`]) karena struct DocType transaksi ada di crate modul.
 
 pub mod accounts_controller;
+pub mod api;
 pub mod apply;
 pub mod buying_controller;
 pub mod exchange;
