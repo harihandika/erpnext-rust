@@ -9,6 +9,7 @@ use frappe_core::num::flt;
 use frappe_core::report::Column;
 use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 
+pub mod integrity;
 pub mod inventory;
 pub mod lists;
 pub mod projected_qty;
@@ -26,6 +27,9 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         .report(lists::SERIAL_NO_WARRANTY_EXPIRY)
         .report(lists::SERIAL_NO_SERVICE_CONTRACT_EXPIRY)
         .report(lists::ITEM_WISE_PRICE_LIST_RATE);
+    for report in integrity::REPORTS {
+        reg.report(report);
+    }
     for report in inventory::REPORTS {
         reg.report(report);
     }
