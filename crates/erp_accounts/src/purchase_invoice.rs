@@ -22,10 +22,36 @@ use frappe_core::num::flt;
 use frappe_core::{Ctx, Result, single, store};
 
 use crate::PurchaseInvoice;
+use crate::bank::remove_from_bank_transaction;
 use crate::common::{Money, Side, Voucher, decimal, flag, float, json, row_of, s, set, text, throw};
+use crate::payment_schedule;
 use crate::sales_invoice::{invoice_status, party_total, refresh_status};
 
 impl PurchaseInvoice {
+    /// Termin pembayaran mengikuti total invoice; due date mengikuti termin terakhir.
+    fn apply_payment_schedule(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if s(&self.is_opening) == "Yes" {
+            self.payment_terms_template = None;
+            self.payment_schedule.clear();
+            return Ok(());
+        }
+        let Some(posting_date) = self.bill_date.or(self.posting_date) else {
+            return Ok(());
+        };
+        let pick = |rounded: f64, total: f64| if rounded != 0.0 { rounded } else { total };
+        let totals = payment_schedule::Totals {
+            grand_total: pick(float(self.rounded_total), float(self.grand_total)),
+            base_grand_total: pick(float(self.base_rounded_total), float(self.base_grand_total)),
+            conversion_rate: float(self.conversion_rate),
+            posting_date,
+            due_date: self.due_date.unwrap_or(posting_date),
+        };
+        let template = self.payment_terms_template.clone();
+        let due = payment_schedule::apply(ctx, &mut self.payment_schedule, template.as_deref(), &totals)?;
+        self.due_date = Some(due);
+        Ok(())
+    }
+
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
@@ -529,6 +555,7 @@ impl Controller for PurchaseInvoice {
         self.reject_unsupported()?;
         let company_currency = self.set_defaults(ctx)?;
         self.calculate(ctx, &company_currency)?;
+        self.apply_payment_schedule(ctx)?;
         let lines = to_rows(&self.items)?;
         let header = (s(&self.company), s(&self.currency), s(&self.supplier));
         validate(ctx, header, &lines, &[PI_PO, PI_PR])?;
@@ -577,6 +604,7 @@ impl Controller for PurchaseInvoice {
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        remove_from_bank_transaction(ctx, "Purchase Invoice", &self.base.name)?;
         reverse_gl_entries(
             ctx,
             "Purchase Invoice",

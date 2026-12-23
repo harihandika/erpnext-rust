@@ -11,9 +11,13 @@ pub mod doctypes {
 
 #[macro_use]
 mod common;
+pub mod bank;
+pub mod bank_reconciliation;
 pub mod budget;
+pub mod dunning;
 pub mod journal_entry;
 pub mod payment_entry;
+mod payment_schedule;
 pub mod period_closing;
 pub mod purchase_invoice;
 pub mod reports;
@@ -32,14 +36,18 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<LedgerHealthMonitor>()
         .controller::<PeggedCurrencies>()
         .controller::<SubscriptionSettings>()
+        .controller::<BankTransaction>()
         .controller::<Budget>()
         .controller::<CostCenterAllocation>()
+        .controller::<Dunning>()
         .controller::<JournalEntry>()
         .controller::<PaymentEntry>()
         .controller::<PeriodClosingVoucher>()
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
     reports::register(reg);
+    bank_reconciliation::register(reg);
+    dunning::register(reg);
     Ok(reg)
 }
 

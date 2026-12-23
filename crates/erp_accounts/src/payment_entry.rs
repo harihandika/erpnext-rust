@@ -15,7 +15,9 @@ use frappe_core::num::{cint, flt};
 use frappe_core::{Ctx, Result, store};
 
 use crate::PaymentEntry;
+use crate::bank::remove_from_bank_transaction;
 use crate::common::{Money, Side, Voucher, decimal, float, row_of, s, set, text, throw};
+use crate::dunning::{outstanding_snapshot, refresh_changed, update_dunnings_linked_to_payment};
 use crate::sales_invoice::refresh_status;
 
 impl PaymentEntry {
@@ -236,6 +238,23 @@ impl PaymentEntry {
         Ok(gl_map)
     }
 
+    /// Sales Invoice yang direferensikan.
+    fn sales_invoices(&self) -> Vec<String> {
+        self.references
+            .iter()
+            .filter(|r| s(&r.reference_doctype) == "Sales Invoice")
+            .map(|r| s(&r.reference_name).to_string())
+            .collect()
+    }
+
+    /// Dunning yang bunga atau biayanya dilunasi lewat deduction.
+    fn paid_dunnings(&self) -> Vec<String> {
+        self.deductions
+            .iter()
+            .filter_map(|d| set(&d.dunning).map(str::to_string))
+            .collect()
+    }
+
     fn refresh_references(&self, ctx: &mut Ctx<'_>) -> Result<()> {
         for row in &self.references {
             refresh_status(ctx, s(&row.reference_doctype), s(&row.reference_name))?;
@@ -264,13 +283,20 @@ impl Controller for PaymentEntry {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let before = outstanding_snapshot(ctx, &self.sales_invoices())?;
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
+        refresh_changed(ctx, &before)?;
+        update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
         self.refresh_references(ctx)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        remove_from_bank_transaction(ctx, "Payment Entry", &self.base.name)?;
+        let before = outstanding_snapshot(ctx, &self.sales_invoices())?;
         reverse_gl_entries(ctx, "Payment Entry", &self.base.name, PostingOptions::default())?;
+        refresh_changed(ctx, &before)?;
+        update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
         store::set_value(
             ctx.store,
             "Payment Entry",

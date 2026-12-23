@@ -12,6 +12,7 @@ use frappe_core::report::Report;
 use frappe_core::store::Row;
 use frappe_core::{Ctx, Error, Registry, Result};
 
+pub mod bank_reconciliation_statement;
 pub mod financial_statements;
 pub mod general_ledger;
 pub mod receivable;
@@ -49,6 +50,13 @@ pub fn register(reg: &mut Registry) {
             roles: ACCOUNTS_ROLES,
             add_total_row: false,
             execute: financial_statements::profit_and_loss,
+        },
+        Report {
+            name: "Bank Reconciliation Statement",
+            ref_doctype: "Journal Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: bank_reconciliation_statement::execute,
         },
         Report {
             name: "Accounts Receivable",

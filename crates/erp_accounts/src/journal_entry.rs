@@ -22,6 +22,7 @@ use frappe_core::num::cint;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
+use crate::bank::remove_from_bank_transaction;
 use crate::common::exchange_rate;
 use crate::{JournalEntry, JournalEntryAccount};
 
@@ -566,6 +567,7 @@ impl Controller for JournalEntry {
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        remove_from_bank_transaction(ctx, "Journal Entry", &self.base.name)?;
         let options = Self::posting_options(ctx)?;
         reverse_gl_entries(ctx, "Journal Entry", &self.base.name, options)
     }
