@@ -873,7 +873,7 @@ fn sales_register_lists_accounts_and_taxes() -> Result<()> {
     document::submit(&mut ctx, &mut si)?;
     let filters = row(json!({"company": "_C", "from_date": "2026-01-01", "to_date": "2026-12-31"}))?;
     let out = frappe_core::report::run(&mut ctx, "Sales Register", &filters)?;
-    assert_eq!(out.result.len(), 1);
+    assert_eq!(out.result.len(), 2); // satu faktur dan baris Total
     let line = &out.result[0];
     assert_eq!(number(line, "penjualan___c"), dec("100000"));
     assert_eq!(number(line, "ppn_keluaran___c"), dec("11000"));
