@@ -30,12 +30,14 @@ pub mod purchase_invoice;
 pub mod reports;
 pub mod sales_invoice;
 pub mod share_transfer;
+pub mod subscription;
 
 mod settings;
 
 pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
+use subscription::Billing;
 
 /// Mendaftarkan DocType dokumen akuntansi dan controllernya. DocType Setup dan akuntansi inti didaftarkan
 /// terpisah.
@@ -56,6 +58,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PaymentEntry>()
         .controller::<PaymentOrder>()
         .controller::<PaymentRequest>()
+        .controller::<Billing>()
+        .controller::<ProcessSubscription>()
         .controller::<PeriodClosingVoucher>()
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
@@ -66,6 +70,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     payment_mapper::register(reg);
     payment_request::register(reg);
     loyalty::register(reg);
+    subscription::register(reg);
     journal_entry::register(reg);
     bank::register(reg);
     bank_reconciliation::register(reg);

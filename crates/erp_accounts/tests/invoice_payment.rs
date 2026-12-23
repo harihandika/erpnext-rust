@@ -664,3 +664,76 @@ fn points(ctx: &mut Ctx<'_>) -> Result<i64> {
         })
         .sum())
 }
+
+/// Subscription bulanan yang mulai dua bulan lalu ditagih sampai hari ini, lalu dibatalkan dan dimulai ulang.
+#[test]
+fn subscription_bills_elapsed_periods() -> Result<()> {
+    setup!(ctx);
+    for (doctype, value) in [
+        (
+            "Item",
+            json!({"name": "Langganan", "item_code": "Langganan", "item_name": "Langganan", "stock_uom": "Nos"}),
+        ),
+        (
+            "Subscription Plan",
+            json!({"name": "Bulanan", "plan_name": "Bulanan", "currency": "IDR", "item": "Langganan",
+                "price_determination": "Fixed Rate", "cost": 100_000, "billing_interval": "Month",
+                "billing_interval_count": 1}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+    let mut subscription: erp_accounts::subscription::Billing = serde_json::from_value(json!({
+        "company": "_C", "party_type": "Customer", "party": "Budi", "start_date": "2026-10-22",
+        "generate_new_invoices_past_due_date": 1, "submit_invoice": 1,
+        "generate_invoice_at": "Postpaid (bill at period end)", "plans": [{"plan": "Bulanan", "qty": 2}],
+    }))?;
+    document::insert(&mut ctx, &mut subscription)?;
+    let name = subscription.0.base.name.clone();
+
+    let filters = [("subscription", Value::from(name.as_str()))];
+    let mut periods: Vec<(String, Decimal)> = ctx
+        .store
+        .find("Sales Invoice", &filters)?
+        .iter()
+        .map(|r| {
+            let from = r
+                .get("from_date")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            (from, number(r, "grand_total"))
+        })
+        .collect();
+    periods.sort();
+    assert_eq!(
+        periods,
+        [
+            ("2026-10-22".to_string(), dec("200000")),
+            ("2026-11-22".to_string(), dec("200000"))
+        ]
+    );
+    let mut current: erp_accounts::subscription::Billing = document::get(&mut ctx, &name)?;
+    assert_eq!(current.0.status.as_deref(), Some("Unpaid"));
+    assert_eq!(
+        current.0.next_billing_period_start,
+        NaiveDate::from_ymd_opt(2026, 12, 22)
+    );
+    assert_eq!(
+        current.0.next_billing_period_end,
+        NaiveDate::from_ymd_opt(2027, 1, 21)
+    );
+
+    current.cancel_subscription(&mut ctx)?;
+    assert_eq!(current.0.status.as_deref(), Some("Cancelled"));
+    assert_eq!(
+        message(current.cancel_subscription(&mut ctx)),
+        "subscription is already cancelled."
+    );
+    current.restart(&mut ctx, None)?;
+    assert_eq!(current.0.status.as_deref(), Some("Active"));
+    assert!(current.0.cancelation_date.is_none());
+    Ok(())
+}
