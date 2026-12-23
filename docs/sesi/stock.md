@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51356055831, commit `e774979`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51362277688, commit `870af40`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -31,6 +31,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-07-040 Stock Ageing | dikerjakan | `erp_stock::reports::ageing`: antrean FIFO/LIFO, slot serial dan batch, transfer dalam voucher, retur pembelian, Stock Reconciliation, rata-rata bergerak; golden 200 kasus (`tools/golden/stock_ageing.py`, per gudang dan per item). Belum: Stock Closing Balance, netting Adjustment Entry, retur subkontrak, label serial/batch. |
 | STK-09-001, 002, 003, 004, 005, 014, 025, 027, 033, 044, 045, 057 | dikerjakan | `erp_stock::endpoints` (tes `tests/endpoints.rs`): `get_stock_balance`, `get_latest_stock_qty`, `get_incoming_rate` (tanpa bundle/Standard Cost), `scan_barcode`, pohon gudang, qty batch, ambil nomor seri, pencarian kecil, dashboard item dan sumber chart. Belum: dashboard kapasitas gudang, `split_batch`, `make_stock_entry` dashboard, Standard Cost. |
 | STK-04-056, 062, STK-04-066 sebagian | dikerjakan | `item_dashboard.py` dan sumber chart nilai stok, di `erp_stock::endpoints`. |
+| STK-05-010, STK-08-001, 002, 005, STK-04-054, STK-09-028 | dikerjakan | Controller Repost Item Valuation (`erp_stock_core::reposting`), antrean dan job (`erp_stock::reposting`), audit Stock Ledger mingguan, endpoint `execute_repost_item_valuation` dan `bulk_restart_reposting`. Tes `tests/reposting.rs`. Belum: repost paralel, penggabungan antrean, email galat, `recreate_stock_ledgers`, hitung ulang valuation rate. |
 
 ## Sambungan ke mesin transaksi
 
