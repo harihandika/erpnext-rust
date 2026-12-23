@@ -24,8 +24,6 @@ use frappe_core::{Ctx, Error, Result, single};
 use crate::common::{Precision, decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::reports::in_subtrees;
 use crate::{PickList, PickListItem};
-use erp_stock_core::batch::serial_nos;
-use erp_stock_core::bundle::{available_batches, available_serials};
 
 fn bold(text: &str) -> String {
     format!("<strong>{text}</strong>")
