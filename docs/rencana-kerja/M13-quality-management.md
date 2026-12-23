@@ -5,7 +5,7 @@ Crate: `erp_quality` (fase 0).
 Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 **Jumlah tugas:** 22  
-**Selesai:** 9 tugas, 9 dari 26 poin  
+**Selesai:** 11 tugas, 13 dari 26 poin  
 **Total poin relatif:** 26  
 **Sebaran ukuran:** S 20, M 2
 
@@ -39,7 +39,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 | QMS-02-004 | selesai | Master: Quality Feedback Template | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | validate (parameter kosong/duplikat) diport; tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 | QMS-02-005 | selesai | Master: Quality Goal | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | Tanpa hook controller; naming/default/validasi generik dan tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 | QMS-02-006 | selesai | Master: Quality Meeting | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | Naming format:QA-MEET-{YY}-{MM}-{DD}-{###} dan tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
-| QMS-02-007 | dikerjakan | Master (pohon): Quality Procedure | M | 0 | `erp_quality` | QMS-01-001, FRM-04-002, FRM-03-005 | Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; endpoint get_children dan add_node lewat /api/method (FRM-06-002, er... |
+| QMS-02-007 | selesai | Master (pohon): Quality Procedure | M | 0 | `erp_quality` | QMS-01-001, FRM-04-002, FRM-03-005 | Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; endpoint get_children dan add_node lewat /api/method (FRM-06-002, er... |
 | QMS-02-008 | selesai | Master: Quality Review | S | 0 | `erp_quality` | QMS-01-001, FRM-04-002 | validate (salin objective dari goal, cek objective, status) diport; 5 tes Python lulus. Permission dari JSON DocType berlaku lewat frappe_core::permissions. |
 
 ## QMS-07 Laporan
@@ -64,8 +64,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| QMS-09-001 | - | Endpoint API di `quality_management/doctype/quality_feedback/quality_feedback.py` (1) | S | 0 | `erp_quality` | FRM-06-002 | set_parameters |
-| QMS-09-002 | - | Endpoint API di `quality_management/doctype/quality_procedure/quality_procedure.py` (2) | S | 0 | `erp_quality` | FRM-06-002 | add_node, get_children |
+| QMS-09-001 | dikerjakan | Endpoint API di `quality_management/doctype/quality_feedback/quality_feedback.py` (1) | S | 0 | `erp_quality` | FRM-06-002 | 23 Des 2026 (sesi crm-projects): `set_parameters` di `/api/method/erpnext.quality_management.doctype.quality_feedback.quality_feedback.set_parameters` (POST,... |
+| QMS-09-002 | selesai | Endpoint API di `quality_management/doctype/quality_procedure/quality_procedure.py` (2) | S | 0 | `erp_quality` | FRM-06-002 | 23 Des 2026 (sesi crm-projects): `add_node` dan `get_children` (sudah ada sebelumnya, tes lulus). |
 
 ## QMS-10 UI (bergantung keputusan frontend)
 

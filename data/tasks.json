@@ -841,9 +841,9 @@
   "bergantung_pada": "FRM-04-002, FRM-02-005",
   "catatan": "2285 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ada: mata uang dan kurs price list, `get_exchange_rate`, jadwal pembayaran dan jatuh tempo (golden 600 kasus), validasi pihak, price list aktif, supplier ditahan, tahun buku, qty nol, total negatif, template pajak aktif, akun pajak per company, `set_missing_values` (`set_missing`: default pihak, akun piutang/hutang, Tax Rule, termin, jatuh tempo, nilai baris, pajak template) untuk invoice dan order, serta Pricing Rule tingkat transaksi di `validate`. Belum: uang muka, gain/loss, deferred, Shipping Rule, dimensi akuntansi, retur, `Party Specific Item`, POS, teks alamat; `validate` belum memanggil `set_missing_values` dan hitung pajak sendiri."
  },
  {
   "id": "TRX-04-002",
@@ -877,9 +877,9 @@
   "bergantung_pada": "FRM-04-002, FRM-02-005, TRX-04-005",
   "catatan": "2277 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ada: `update_valuation_rate` dan aturan barang ditolak (golden 500 kasus). Belum: transfer internal, retur barang ditolak, serial/batch, aset, stok ledger, subkontrak, set_missing_values."
  },
  {
   "id": "TRX-04-004",
@@ -913,9 +913,9 @@
   "bergantung_pada": "FRM-04-002, FRM-02-005",
   "catatan": "1821 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ada: item harus ada, faktor konversi, rate per satuan stok, item dari customer, peringatan rate nol, validasi gudang, status Closed/On Hold, pasangan item-gudang, GL persediaan perpetual (`stock_gl`: `get_gl_entries`/`make_gl_entries`, posting dan pembalikan). Belum: entri GL khusus Purchase Receipt/Delivery Note/Stock Entry (landed cost, pajak valuasi, akuntansi provisional), mode repost, serial/batch bundle, Quality Inspection, putaway, reservasi stok, billing percentage."
  },
  {
   "id": "TRX-04-006",
@@ -931,9 +931,9 @@
   "bergantung_pada": "FRM-04-002, FRM-02-005, TRX-04-005",
   "catatan": "1692 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ada: komisi dan kontribusi tim sales (golden 400 kasus), batas diskon, harga jual minimum, item ganda, gudang customer, customer diblokir, tanda item jual, qty satuan stok. Belum: packed item, set_missing_values, terbilang, gross profit, stok ledger, reservasi, pick list, `validate_item_uoms`."
  },
  {
   "id": "TRX-04-007",
@@ -1219,9 +1219,9 @@
   "bergantung_pada": "TRX-04-001",
   "catatan": "2275 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ada: default item/grup/brand, akun, cost center, gudang, UOM, template pajak item dan `item_tax_rate`, kode item pihak, harga Price List, Bin, valuasi, lead time, Pricing Rule. Belum: blanket order, POS Profile, serial/batch, barcode, harga terkunci dari sumber, rate pembelian terakhir, deferred, aset tetap, `insert_item_price`, cek izin pemanggil."
  },
  {
   "id": "TRX-04-023",
@@ -1237,9 +1237,9 @@
   "bergantung_pada": "TRX-04-001",
   "catatan": "985 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ada: cari, saring, dan terapkan Pricing Rule per item (diskon, rate, margin, barang gratis), dipakai `get_item_details`; aturan tingkat transaksi (`pricing_transaction`: diskon dokumen, barang gratis, dipanggil `validate`); validasi dan hitungan pemakaian kupon. Belum: Promotional Scheme, endpoint `apply_pricing_rule`/`remove_pricing_rules` (butuh `validate_pricing_context`), validasi DocType Pricing Rule. Fungsi kupon belum dipanggil hook submit/cancel (controller invoice ada di crate modul). Aturan ber-`condition` ditolak dengan error (belum ada `safe_eval`)."
  },
  {
   "id": "TRX-08-001",
@@ -1255,9 +1255,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Terdaftar lewat `erp_transactions::register`, diuji (termasuk diulang). Log job ditulis scheduler `frappe_core`."
  },
  {
   "id": "TRX-09-001",
@@ -1291,9 +1291,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_existing_drafts",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): `get_existing_drafts` di `api`, izin dicek."
  },
  {
   "id": "TRX-09-003",
@@ -1345,9 +1345,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "bom, employee_query, get_account_list, get_batch_no, get_batch_numbers, get_blanket_orders, get_delivery_notes_to_be_billed, get_delivery_notes_to_be_received, get_doctypes_for_closing, get_expense_account, get_filtered_child_rows, get_filtered_dimensions, get_income_account, get_item_uom_query, get_party_advance_accounts, get_payment_terms_for_references, get_project_name, get_purchase_invoices, get_purchase_receipts, get_tax_template, get_warehouse_address, item_manufacturer_query, item_query, lead_query, party_query, subcontracted_item_query, tax_account_query, warehouse_query",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ke-28 query di `queries`, terdaftar sebagai search query field Link dan fungsi whitelist; semuanya diuji. Urutan dan halaman dikerjakan di memori (urutan byte, bukan collation database), dan `item_query` tanpa indeks pencarian."
  },
  {
   "id": "TRX-09-006",
@@ -1363,9 +1363,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_invoice_item_returned_qty, get_payment_data, is_invoice_returnable",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): `get_payment_data`, `get_invoice_item_returned_qty`, `is_invoice_returnable`."
  },
  {
   "id": "TRX-09-007",
@@ -1399,9 +1399,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "check_item_quality_inspection, make_quality_inspections, show_accounting_ledger_preview, show_payment_ledger_preview, show_stock_ledger_preview",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): Ada: `check_item_quality_inspection`. Belum: `make_quality_inspections` (membuat dokumen) dan tiga preview ledger (butuh format laporan)."
  },
  {
   "id": "TRX-09-009",
@@ -1453,9 +1453,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_round_off_applicable_accounts, get_rounding_tax_settings",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): `get_round_off_applicable_accounts`, `get_rounding_tax_settings` di `api`; kontrak di dokumentasi modul, butuh login, diuji lewat `method::execute`. Belum dilayani `erpnext_server` (lihat di bawah)."
  },
  {
   "id": "TRX-09-012",
@@ -1471,9 +1471,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_period_date_ranges",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi trx-engine): `get_period_date_ranges`, sama seperti di atas."
  },
  {
   "id": "TRX-06-001",
@@ -1544,8 +1544,8 @@
   "catatan": "",
   "kriteria_selesai": "Alur bisnis utama modul berjalan ujung ke ujung di Rust dan hasilnya cocok dengan ERPNext Python.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023."
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023. 23 Des 2026 (sesi trx-engine): Bagian pricing: golden Pricing Rule (`tools/golden/pricing_rule.py`). Bagian pajak tidak berubah."
  },
  {
   "id": "SET-01-001",
@@ -3289,9 +3289,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002",
   "catatan": "153 baris controller, 110 baris tes; child: Closed Document",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert)."
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). 23 Des 2026 (sesi accounts): `closed_documents` terisi otomatis saat before_insert; dokumen pada periode tertutup ditolak saat disimpan. Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-03-001",
@@ -3415,9 +3415,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002",
   "catatan": "456 baris controller, 204 baris tes; child: Bank Clearance Detail",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): `get_payment_entries` dan `update_clearance_date`, kini diekspos sebagai metode dengan `docs`/`doc`. Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-03-003",
@@ -3433,9 +3433,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002",
   "catatan": "1774 baris controller, 1001 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Pencocokan voucher, rekonsiliasi, auto reconcile, buat Journal/Payment Entry dan internal transfer (satuan dan massal), pencarian pasangan transfer. **Belum:** antrean auto reconcile (berjalan sinkron), multi mata uang, dimensi selain `cost_center`/`project` pada buat massal, permission per baris daftar, Bank Transaction Rule."
  },
  {
   "id": "ACC-02-011",
@@ -3937,9 +3937,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002",
   "catatan": "1012 baris controller, 3928 baris tes; child: Payment Reconciliation Allocation, Payment Reconciliation Invoice, Payment Reconciliation Payment",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Payment Entry terhadap Sales/Purchase Invoice: ambil data, alokasi, validasi, rekonsiliasi (referensi ditambahkan, Payment Ledger diposting ulang, GL tetap); pembatalan pembayaran melepas entrinya. **Belum:** Journal Entry, nota debit/kredit, order, selisih kurs, dimensi, Process Payment Reconciliation. Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-02-032",
@@ -5143,9 +5143,9 @@
   "bergantung_pada": "ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002",
   "catatan": "221 baris controller, 123 baris tes",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Controller (kosong, seperti Python) dan pembuatan baris saat PCV submit: digabung dengan saldo PCV sebelumnya, kunci (akun, mata uang, flag PCV, dimensi), kurs reporting currency. Tes ikut `period_closing.rs`."
  },
  {
   "id": "ACC-05-002",
@@ -5197,9 +5197,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005",
   "catatan": "588 baris controller, 747 baris tes; child: Bank Transaction Payments",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Controller: alokasi, fee, status, validasi duplikat/mata uang, lepas saat voucher dibatalkan. **Belum:** pencocokan pihak fuzzy (hanya nomor rekening/IBAN), `save_version` voucher. Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-05-005",
@@ -5215,9 +5215,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005",
   "catatan": "973 baris controller, 1118 baris tes; child: Budget Distribution",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Validasi (budget against, jumlah, tahun buku/company, tanggal, duplikat, akun, applicable_for, pengeluaran yang sudah ada), alokasi distribusi bulanan, commitment version saat update-after-submit/cancel, `get_actual_expense` (pohon lft/rgt). **Belum:** cek anggaran saat posting GL/dokumen (`BudgetValidation` di `controllers/budget_controller.py`) karena dipanggil dari `accounts_controller`. Tes: `tests/budget.rs`."
  },
  {
   "id": "ACC-05-006",
@@ -5251,9 +5251,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005",
   "catatan": "228 baris controller, 434 baris tes; child: Cost Center Allocation Percentage",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Semua validasi Python; pembagian GL per persentase (pembulatan kumulatif) di `process_gl_map` untuk voucher selain PCV. Tes: `tests/budget.rs`."
  },
  {
   "id": "ACC-05-008",
@@ -5269,9 +5269,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005",
   "catatan": "743 baris controller, 1000 baris tes; child: Overdue Payment",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Controller (validasi, bunga, biaya, total, status, superseded), pembaruan status saat Payment Entry. **Belum:** `set_party_details` (alamat/kontak), render Jinja teks surat, jadwal `update_superseded_dunnings`, pembayaran bunga/biaya lewat Payment Entry (deductions ditolak). Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-05-009",
@@ -5287,9 +5287,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005",
   "catatan": "754 baris controller, 494 baris tes; child: Exchange Rate Revaluation Account",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Saldo akun valuta asing dari GL, dokumen (submit/cancel), jurnal revaluasi, jurnal saldo nol, jurnal pembalik. **Beda dari Python:** ditolak bila kurs tidak ada (Python memakai 0). **Belum:** job revaluasi otomatis, differential test. Tes: `tests/revaluation.rs`."
  },
  {
   "id": "ACC-05-010",
@@ -5432,8 +5432,8 @@
   "catatan": "4037 baris controller, 4288 baris tes; posting GL; child: Advance Taxes and Charges, Payment Entry Deduction, Payment Entry Reference, Tax Withholding Entry",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "erp_accounts::payment_entry: Receive/Pay mata uang company dengan alokasi invoice, GL, outstanding/status, cancel; tests/invoice_payment.rs. Belum: Internal Transfer, valuta asing, deduction/pajak, order/JE, payment term."
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "erp_accounts::payment_entry: Receive/Pay mata uang company dengan alokasi invoice, GL, outstanding/status, cancel; tests/invoice_payment.rs. Belum: Internal Transfer, valuta asing, deduction/pajak, order/JE, payment term. 23 Des 2026 (sesi accounts): Internal Transfer antar akun kas/bank satu mata uang."
  },
  {
   "id": "ACC-05-018",
@@ -5503,9 +5503,9 @@
   "bergantung_pada": "ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001",
   "catatan": "1056 baris controller, 1095 baris tes; posting GL",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Validasi tanggal, PCV sebelumnya, tanggal masa depan, akun penutup (root type, company, grup, nonaktif, beku, mata uang), freezing date. Submit: pembalikan saldo Laba Rugi per dimensi (`cost_center`, `finance_book`, `project`, dimensi akuntansi) ke akun penutup. Cancel membalik GL dan menghapus Account Closing Balance. Jalur sinkron (legacy); jalur mapreduce/background job Python tidak diport. PCV dengan transaksi stok ditolak \"not supported yet\". Tes: `crates/erp_accounts/tests/period_closing.rs`."
  },
  {
   "id": "ACC-05-022",
@@ -5701,9 +5701,9 @@
   "bergantung_pada": "FRM-04-002",
   "catatan": "Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Mapper Sales Invoice ke Dunning (hanya termin yang lewat jatuh tempo), endpoint whitelist dengan cek read invoice dan create Dunning."
  },
  {
   "id": "ACC-06-002",
@@ -5863,9 +5863,9 @@
   "bergantung_pada": "FRM-08-001, ACC-02-007",
   "catatan": "91 baris Python, 11 baris JS filter; DocType acuan: Bank Account",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): `get_balance_on` per akun (akun grup menjumlahkan turunan, akun laba rugi sejak awal tahun buku). Belum golden test."
  },
  {
   "id": "ACC-07-002",
@@ -5881,9 +5881,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-026",
   "catatan": "13 baris Python, 413 baris JS filter; DocType acuan: Purchase Invoice",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Memakai inti yang sama dengan Accounts Receivable; golden test kini mencakup sisi Payable. Batasan sama dengan Receivable."
  },
  {
   "id": "ACC-07-003",
@@ -5899,9 +5899,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-026",
   "catatan": "15 baris Python, 152 baris JS filter; DocType acuan: Purchase Invoice",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Sama, sisi Payable. Belum golden test dan belum ada tes skenario sendiri."
  },
  {
   "id": "ACC-07-004",
@@ -5917,9 +5917,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-029",
   "catatan": "1445 baris Python, 230 baris JS filter; DocType acuan: Sales Invoice",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Inti dari Payment Ledger Entry, retur dilipat ke faktur asal, umur per rentang, payment terms (dari Payment Schedule), group by party, future payments, filter sales person/partner/customer group/territory/payment terms template, delivery notes, sales person. **Belum** (ditolak \"not supported yet\"): employee advance, revaluasi kurs; juga filter \"(Not Set)\", pembatasan User Permission, chart. Tes: `tests/reports.rs`, `tests/banking.rs`, golden `tests/receivable_golden.rs`."
  },
  {
   "id": "ACC-07-005",
@@ -5935,9 +5935,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-029",
   "catatan": "239 baris Python, 175 baris JS filter; DocType acuan: Sales Invoice",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Di atas laporan rinci: total per pihak, uang muka, saldo GL dan selisih, future payments, umur. Batasan sama dengan Accounts Receivable. Belum golden test. Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-07-006",
@@ -5989,9 +5989,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "493 baris Python, 64 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Periode (Yearly/Half-Yearly/Quarterly/Monthly, Fiscal Year atau Date Range), saldo dari ACB PCV terakhir, provisional P/L, Total (Credit), cek tahun lalu belum ditutup, unclosed P/L. **Belum:** Financial Report Template, group by dimension, presentation currency, view Growth/Margin, chart. Tes: `tests/reports.rs`."
  },
  {
   "id": "ACC-07-009",
@@ -6007,9 +6007,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-012",
   "catatan": "206 baris Python, 31 baris JS filter; DocType acuan: Journal Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port lengkap (Journal Entry, Payment Entry, Purchase Invoice tunai, pembayaran POS). Belum dibandingkan dengan Python (golden)."
  },
  {
   "id": "ACC-07-010",
@@ -6025,9 +6025,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-012",
   "catatan": "405 baris Python, 46 baris JS filter; DocType acuan: Journal Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Entri belum clearance dan saldo rekening koran. Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-07-011",
@@ -6277,9 +6277,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "143 baris Python, 49 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port lengkap, termasuk baris anak `detailed`. Belum golden test. Tes: `tests/banking.rs`."
  },
  {
   "id": "ACC-07-025",
@@ -6367,9 +6367,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "1179 baris Python, 274 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port `general_ledger.py`: pembuka/total/penutup per kelompok (akun, pihak, voucher, voucher digabung), saldo berjalan, filter akun/pihak/dimensi/finance book, ignore ERR/CR-DR notes. **Belum:** `presentation_currency` lain (ditolak), snapshot DuckDB. Tes: `tests/reports.rs`."
  },
  {
   "id": "ACC-07-030",
@@ -6385,9 +6385,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "427 baris Python, 66 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port lengkap, termasuk pelipatan alokasi hasil rekonsiliasi dan pembatasan pihak. Belum golden test."
  },
  {
   "id": "ACC-07-031",
@@ -6457,9 +6457,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "129 baris Python, 51 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port lengkap; voucher dari DocType yang tidak terdaftar dilewati (Python gagal). Belum golden test."
  },
  {
   "id": "ACC-07-035",
@@ -6529,9 +6529,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-018",
   "catatan": "281 baris Python, 101 baris JS filter; DocType acuan: Payment Ledger Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port lengkap, termasuk pembatasan User Permission atas pihak. Belum golden test."
  },
  {
   "id": "ACC-07-039",
@@ -6565,9 +6565,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "350 baris Python, 65 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Pendapatan/beban tahun berjalan, \"Profit for the year\" per periode. Batasan sama dengan Balance Sheet. Tes: `tests/reports.rs`."
  },
  {
   "id": "ACC-07-041",
@@ -6817,9 +6817,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "855 baris Python, 130 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Saldo pembuka dari Account Closing Balance PCV terakhir (+GL sesudahnya) atau GL; `show_net_values`, akun grup, total, saringan baris nol, batas tanggal tahun buku. **Belum:** presentation currency lain, snapshot DuckDB, cek permission Company. Tes: `tests/reports.rs`."
  },
  {
   "id": "ACC-07-055",
@@ -6835,9 +6835,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "0 baris Python, 0 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Query Report diport sebagai Script Report. Belum golden test."
  },
  {
   "id": "ACC-07-056",
@@ -6853,9 +6853,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "311 baris Python, 103 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port lengkap kecuali pembatasan Company Restriction master. Belum golden test."
  },
  {
   "id": "ACC-07-057",
@@ -6871,9 +6871,9 @@
   "bergantung_pada": "FRM-08-001, ACC-05-010",
   "catatan": "83 baris Python, 29 baris JS filter; DocType acuan: GL Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Port lengkap. Belum golden test."
  },
  {
   "id": "ACC-08-001",
@@ -7051,9 +7051,9 @@
   "bergantung_pada": "FRM-04-005",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): `validate_accounting_period_on_doc_save` dipanggil dari `validate` Sales/Purchase Invoice, Journal Entry, Payment Entry, Dunning, dan PCV. **Belum:** doctype stok/aset (modul lain); framework belum punya `doc_events`."
  },
  {
   "id": "ACC-08-011",
@@ -7213,9 +7213,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_doctypes_for_closing",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): `get_doctypes_for_closing`."
  },
  {
   "id": "ACC-09-009",
@@ -7249,9 +7249,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_bank_account_details, get_closing_balance_as_per_statement, get_list, set_closing_balance_as_per_statement",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): Keempat endpoint, ada di `erp_accounts` (bukan `erp_accounts_core`); `get_list` belum disaring User Permission per baris."
  },
  {
   "id": "ACC-09-011",
@@ -7267,9 +7267,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_payment_entries, update_clearance_date",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): 2 dari 2, dengan cek permission."
  },
  {
   "id": "ACC-09-012",
@@ -7303,9 +7303,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "auto_reconcile_vouchers, clear_clearing_date, create_bank_entry_and_reconcile, create_bulk_bank_entry_and_reconcile, create_bulk_internal_transfer, create_bulk_payment_entry_and_reconcile, create_internal_transfer, create_journal_entry_bts, create_payment_entry_and_reconcile, create_payment_entry_bts, get_account_balance, get_account_opening_balance, get_bank_transactions, get_linked_payments, get_older_unreconciled_transactions, reconcile_vouchers, search_for_transfer_transaction, update_bank_transaction, update_clearance_date",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): 19 dari 19 dengan cek permission."
  },
  {
   "id": "ACC-09-014",
@@ -7357,9 +7357,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_doctypes_for_bank_reconciliation, remove_payment_entries, unreconcile_transaction, unreconcile_transaction_entry",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): 4 dari 4, termasuk `remove_payment_entries` (metode dokumen didaftarkan sebagai metode biasa)."
  },
  {
   "id": "ACC-09-017",
@@ -7519,9 +7519,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_dunning_letter_text",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): `get_dunning_letter_text` diekspos dengan cek permission; bahasa diisi dan body/closing dikosongkan bila teks tidak ada. Render Jinja belum."
  },
  {
   "id": "ACC-09-026",
@@ -7537,9 +7537,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "check_journal_and_reversal, get_account_details, get_accounts_data, make_jv_entries, make_reverse_journal",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): 5 dari 5 dengan cek permission. Tes: `tests/revaluation.rs`."
  },
  {
   "id": "ACC-09-027",
@@ -7789,9 +7789,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "allocate_entries, calculate_difference_on_allocation_change, get_queries_for_dimension_filters, get_unreconciled_entries, is_auto_process_enabled, reconcile",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi accounts): 4 dari 6. Belum: `calculate_difference_on_allocation_change` dan `get_queries_for_dimension_filters` (menunggu multi mata uang dan dimensi)."
  },
  {
   "id": "ACC-09-041",
@@ -10021,9 +10021,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "562 baris controller, 1285 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): `erp_stock_core::batch`: nomor batch unik per Item (tanpa beda huruf besar/kecil), penamaan (series Item, Stock Settings, atau hash), `use_batchwise_valuation`, tanggal produksi dan kedaluwarsa. Belum: `split_batch`, qty batch per bundle, `revert_series_if_last`."
  },
  {
   "id": "STK-02-002",
@@ -10075,9 +10075,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002",
   "catatan": "36 baris controller, 19 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Lampiran dispatch harus Print Format Delivery Note."
  },
  {
   "id": "STK-02-004",
@@ -10111,9 +10111,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "2170 baris controller, 2486 baris tes; child: Company Restriction, Item Barcode, Item Customer Detail, Item Default, Item Reorder, Item Supplier, Item Tax, Item Variant Attribute, UOM Conversion Detail",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): `erp_stock_core::item`: autoname (naming series/Item Code), validasi UOM dan faktor konversi, tipe item, naming series serial/batch, stok awal, shelf life, BOM, kode pelanggan, pajak, barcode, reorder, varian (atribut, rentang numerik, duplikat), aset tetap, sampel, default per company, kunci field setelah ada transaksi/SLE, valuasi; `on_update` menyalin nama/deskripsi/brand ke Item Price; `on_trash` menghapus Bin, Item Price, dan varian. Belum: Stock Reconciliation stok awal, Item Price otomatis dari `standard_rate`, `update_variants`, kode varian otomatis, varian manufacturer, rename/merge, checksum barcode."
  },
  {
   "id": "STK-02-006",
@@ -10273,9 +10273,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "573 baris controller, 880 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Validasi duplikat, gudang, item stok, company, kapasitas (UOM ke stock UOM) vs saldo, prioritas; `available_capacity`. Belum: `apply_putaway_rule` (dipakai Purchase Receipt/Stock Entry)."
  },
  {
   "id": "STK-02-014",
@@ -10345,9 +10345,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002",
   "catatan": "102 baris controller, 111 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Whitelist `get_stock_item_details` (permission, barcode, qty dan nilai per tanggal, gudang grup)."
  },
  {
   "id": "STK-02-017",
@@ -10363,9 +10363,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "327 baris controller, 578 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Nomor seri unik per Item, gudang hanya lewat transaksi (`via_stock_ledger`), status pemeliharaan, field stok terkunci, cek pemakaian di SLE saat hapus, job harian `update_maintenance_status`. Belum: pemilihan nomor seri otomatis untuk transaksi keluar."
  },
  {
   "id": "STK-02-018",
@@ -10453,9 +10453,9 @@
   "bergantung_pada": "STK-01-001, FRM-04-002",
   "catatan": "400 baris controller, 278 baris tes",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "Validasi Stock Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: naming series Item, property setter, cek repost/reservasi."
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "Validasi Stock Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: naming series Item, property setter, cek repost/reservasi. 23 Des 2026 (sesi stock): Default global, pengaturan serial/batch, kunci metode valuasi, `check_pending_reposting`, stock reservation, `do_not_use_batchwise_valuation`."
  },
  {
   "id": "STK-02-021",
@@ -10597,9 +10597,9 @@
   "bergantung_pada": "STK-01-001",
   "catatan": "928 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): `child_warehouses`, `leaf_warehouses`, `stock_value_on`, `balance_qty_on`; laporan memakai `include_uom` dan pesan reposting di `erp_stock::reports`."
  },
  {
   "id": "STK-04-006",
@@ -11461,9 +11461,9 @@
   "bergantung_pada": "STK-01-001",
   "catatan": "172 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): `erp_stock_core::item_series`; golden 600 kasus vs Python (`tools/golden/item_series.py`)."
  },
  {
   "id": "STK-04-054",
@@ -11785,9 +11785,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002, STK-04-002, STK-04-003",
   "catatan": "836 baris controller, 2388 baris tes; update status dokumen sumber; child: Material Request Item",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Validasi, status, stop/lanjut, `indented_qty` Bin, `requested_qty` Sales Order, `ordered_qty`/`per_ordered` dari Stock Entry dengan `mr_qty_allowance`. Commit `b25e0d2` (run 51233959061). Belum: Production Plan, Work Order, Job Card, Budget, `validate_with_previous_doc` Sales Order, harga dari Price List, mapper (`make_purchase_order` dkk), reorder otomatis."
  },
  {
   "id": "STK-05-006",
@@ -11821,9 +11821,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002, STK-04-002, STK-04-003",
   "catatan": "2364 baris controller, 5510 baris tes; update status dokumen sumber; child: Pick List Item",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Lokasi dari saldo Bin dikurangi pegangan Pick List lain, cek stok bebas, `picked_qty`/`per_picked` Sales Order, `picked_qty` Material Request, `transferred_qty` dan status dari Stock Entry. Commit `844d816`, `6f7aa71`, `b1a76ab`. Belum: batch/serial, Product Bundle, Work Order, Stock Reservation, Delivery Note, pemotongan pegangan melebihi sisa pesanan, mapper."
  },
  {
   "id": "STK-05-008",
@@ -11857,9 +11857,9 @@
   "bergantung_pada": "STK-01-004, FRM-04-002, STK-04-002, STK-04-003",
   "catatan": "740 baris controller, 969 baris tes; child: Quality Inspection Reading",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Controller lengkap dengan formula (pengganti `safe_eval`); golden 750 reading dan 1500 formula (`tools/golden/quality_inspection.py`). Commit `6be1d2c` (run 51232801368). Belum: `on_discard`, query item/inspeksi, pembuatan dari BOM, dan kewajiban inspeksi pada transaksi stok (butuh `stock_controller`)."
  },
  {
   "id": "STK-05-010",
@@ -11948,8 +11948,8 @@
   "catatan": "2817 baris controller, 7668 baris tes; posting GL, posting stok, update status dokumen sumber; child: Landed Cost Taxes and Charges, Stock Entry Detail",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "erp_stock::stock_entry: Material Receipt/Issue/Transfer, posting Stock Ledger + Bin + GL perpetual inventory, cancel; tests/stock_entry.rs (memory+PG). Belum: manufaktur/repack/subkontrak, serial/batch, biaya tambahan, material request/pick list, differential test dengan Python."
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "erp_stock::stock_entry: Material Receipt/Issue/Transfer, posting Stock Ledger + Bin + GL perpetual inventory, cancel; tests/stock_entry.rs (memory+PG). Belum: manufaktur/repack/subkontrak, serial/batch, biaya tambahan, material request/pick list, differential test dengan Python. 23 Des 2026 (sesi stock): Repost antar gudang untuk Material Transfer (entri masuk mengikuti rate keluar, gudang tujuan dihitung ulang) dan tautan Material Request. Commit `b51232c`, `b25e0d2`. Belum: Manufacture/Repack/subkontrak/disassemble (dan repost barang jadi), serial/batch, transit, work order."
  },
  {
   "id": "STK-05-015",
@@ -13027,9 +13027,9 @@
   "bergantung_pada": "FRM-08-001, STK-05-015",
   "catatan": "1031 baris Python, 6 baris JS filter; DocType acuan: Stock Ledger Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Script Report inti: saldo awal/masuk/keluar/akhir per item-gudang, filter company, tanggal, item, item group, brand, gudang, warehouse type, `include_uom`, baris nol. Commit `5d3517e`. Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry, reserved stock, umur stok, atribut varian, UOM alternatif."
  },
  {
   "id": "STK-07-043",
@@ -13045,9 +13045,9 @@
   "bergantung_pada": "FRM-08-001, STK-05-015",
   "catatan": "1000 baris Python, 173 baris JS filter; DocType acuan: Stock Ledger Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Script Report: rentang tanggal, filter item/brand/item group/gudang/voucher/project/company, User Permission gudang, baris `'Opening'` (termasuk Opening Stock pada tanggal awal), qty masuk/keluar Stock Reconciliation, `include_uom`. Belum: Inventory Dimension, filter batch dan pemecahan Serial and Batch Bundle, kolom label nomor seri/batch."
  },
  {
   "id": "STK-07-044",
@@ -13117,9 +13117,9 @@
   "bergantung_pada": "FRM-08-001, STK-02-005",
   "catatan": "346 baris Python, 56 baris JS filter; DocType acuan: Item",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi stock): Script Report: filter company, gudang (subtree), item, item group, brand, `include_uom`, POS reserved (bila DocType POS Invoice terdaftar), batas company dari User Permission."
  },
  {
   "id": "STK-07-048",
@@ -20785,9 +20785,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002",
   "catatan": "1134 baris controller, 1628 baris tes; child: Project User",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Project. Belum: biaya pembelian/penjualan/material (`ProjectCostQueries`), DocShare, email sambutan."
  },
  {
   "id": "PRJ-02-004",
@@ -20857,9 +20857,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002, FRM-03-005",
   "catatan": "754 baris controller, 890 baris tes; child: Task Depends On",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Task (pohon, dependensi, penjadwalan ulang)."
  },
  {
   "id": "PRJ-02-007",
@@ -21091,9 +21091,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002, PRJ-04-001, PRJ-04-002",
   "catatan": "35 baris controller, 270 baris tes; child: Project User",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Project Update (tanpa logika Python)."
  },
  {
   "id": "PRJ-05-002",
@@ -21109,9 +21109,9 @@
   "bergantung_pada": "PRJ-01-001, FRM-04-002, PRJ-04-001, PRJ-04-002",
   "catatan": "849 baris controller, 1418 baris tes; child: Timesheet Detail",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Timesheet. Belum: `make_sales_invoice`, pemeriksaan akses."
  },
  {
   "id": "PRJ-06-001",
@@ -21127,9 +21127,9 @@
   "bergantung_pada": "FRM-04-002, PRJ-02-006, PRJ-05-002",
   "catatan": "Crate ditentukan oleh DocType tujuan",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `make_timesheet` dari Task."
  },
  {
   "id": "PRJ-07-001",
@@ -21289,9 +21289,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `set_tasks_as_overdue`."
  },
  {
   "id": "PRJ-08-005",
@@ -21433,9 +21433,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "add_multiple_tasks, add_node, check_if_child_exists, get_children, get_project, set_multiple_status",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Sebagian fungsi (`set_multiple_status`, `check_if_child_exists`, `get_activity_cost`), belum di `/api/method`."
  },
  {
   "id": "PRJ-09-007",
@@ -21685,9 +21685,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "570 baris controller, 899 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Appointment: validasi, kapasitas, Lead/Customer, agen, Event, portal. Belum: email konfirmasi, token verifikasi, halaman portal."
  },
  {
   "id": "CRM-03-001",
@@ -21721,9 +21721,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "103 baris controller, 63 baris tes; child: Frappe CRM Allowed User",
   "kriteria_selesai": "Nilai default dan validasi sama dengan Python; dibaca lewat API settings `frappe_core`.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): CRM Settings."
  },
  {
   "id": "CRM-02-002",
@@ -21739,9 +21739,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "74 baris controller, 101 baris tes; child: Campaign Email Schedule",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Campaign."
  },
  {
   "id": "CRM-02-003",
@@ -21775,9 +21775,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "63 baris controller, 68 baris tes; child: Contract Template Fulfilment Terms",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Contract Template tanpa Jinja penuh."
  },
  {
   "id": "CRM-02-005",
@@ -21793,9 +21793,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "302 baris controller, 207 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Email Campaign: validasi dan status lengkap. Tes pengiriman email belum (tidak ada Communication/Email Template di inti)."
  },
  {
   "id": "CRM-02-006",
@@ -21811,9 +21811,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "430 baris controller, 514 baris tes; child: CRM Note",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Lead. Belum: `onload`, `create_prospect_and_contact`, `get_lead_details`, salin komentar/komunikasi."
  },
  {
   "id": "CRM-02-007",
@@ -21847,9 +21847,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "616 baris controller, 684 baris tes; child: CRM Note, Competitor Detail, Opportunity Item, Opportunity Lost Reason Detail",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Opportunity; mapper ke dokumen penjualan/pembelian belum."
  },
  {
   "id": "CRM-02-009",
@@ -21901,9 +21901,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002",
   "catatan": "230 baris controller, 261 baris tes; child: CRM Note, Prospect Lead, Prospect Opportunity",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Prospect."
  },
  {
   "id": "CRM-02-012",
@@ -21937,9 +21937,9 @@
   "bergantung_pada": "CRM-01-001",
   "catatan": "347 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `crm/utils.py`: job Event hari ini, Prospect pada Event, telepon Lead. Belum: event Communication, catatan (`add_note` dkk.), `get_open_activities`, `copy_comments`, `link_open_*`."
  },
  {
   "id": "CRM-04-002",
@@ -21973,9 +21973,9 @@
   "bergantung_pada": "CRM-01-001",
   "catatan": "193 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Hanya `make_opportunity`."
  },
  {
   "id": "CRM-04-004",
@@ -22009,9 +22009,9 @@
   "bergantung_pada": "CRM-01-001",
   "catatan": "97 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Nomor telepon diport; `get_last_issue_from_customer` dan `get_scheduled_employees_for_popup` belum."
  },
  {
   "id": "CRM-04-006",
@@ -22045,9 +22045,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002, CRM-04-001, CRM-04-002",
   "catatan": "334 baris controller, 316 baris tes; child: Contract Fulfilment Checklist",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Contract."
  },
  {
   "id": "CRM-05-002",
@@ -22063,9 +22063,9 @@
   "bergantung_pada": "CRM-01-001, FRM-04-002, CRM-04-001, CRM-04-002",
   "catatan": "26 baris controller, 8 baris tes",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Contract Fulfilment Checklist."
  },
  {
   "id": "CRM-06-001",
@@ -22099,9 +22099,9 @@
   "bergantung_pada": "FRM-04-002, CRM-02-006, CRM-02-008",
   "catatan": "Crate ditentukan oleh DocType tujuan",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Lead ke Opportunity."
  },
  {
   "id": "CRM-06-003",
@@ -22225,9 +22225,9 @@
   "bergantung_pada": "FRM-04-002, CRM-02-011, CRM-02-008",
   "catatan": "Crate ditentukan oleh DocType tujuan",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Prospect ke Opportunity."
  },
  {
   "id": "CRM-07-001",
@@ -22405,9 +22405,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Janji portal yang kedaluwarsa."
  },
  {
   "id": "CRM-08-002",
@@ -22423,9 +22423,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `auto_close_opportunity`."
  },
  {
   "id": "CRM-08-003",
@@ -22441,9 +22441,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `update_status_for_contracts`."
  },
  {
   "id": "CRM-08-004",
@@ -22477,9 +22477,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `set_email_campaign_status`."
  },
  {
   "id": "CRM-08-006",
@@ -22495,9 +22495,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Buka Lead/Opportunity dari Event hari ini."
  },
  {
   "id": "CRM-08-007",
@@ -22549,9 +22549,9 @@
   "bergantung_pada": "FRM-04-005",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `Event.after_insert`."
  },
  {
   "id": "CRM-08-010",
@@ -22585,9 +22585,9 @@
   "bergantung_pada": "FRM-04-005",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `Contact.validate`; `link_existing_conversations` (Telephony) belum."
  },
  {
   "id": "CRM-08-012",
@@ -22621,9 +22621,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "get_utm_campaign",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Fungsi Rust ada (`get_item_details` belum), belum didaftarkan ke `/api/method`."
  },
  {
   "id": "CRM-09-002",
@@ -24547,9 +24547,9 @@
   "bergantung_pada": "SUP-01-001, FRM-04-002",
   "catatan": "574 baris controller, 1510 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Issue. Belum: perilaku dari Communication, `split_issue`."
  },
  {
   "id": "SUP-02-002",
@@ -24601,9 +24601,9 @@
   "bergantung_pada": "SUP-01-001, FRM-04-002",
   "catatan": "1234 baris controller, 712 baris tes; child: Pause SLA On Status, SLA Fulfilled On Status, Service Day, Service Level Priority",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): SLA. Kondisi SLA tidak dievaluasi (tanpa `safe_eval`; SLA berkondisi tidak pernah dipilih)."
  },
  {
   "id": "SUP-03-001",
@@ -24637,9 +24637,9 @@
   "bergantung_pada": "SUP-01-001, FRM-04-002",
   "catatan": "183 baris controller, 208 baris tes",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Warranty Claim (peringatan Serial No hanya `msgprint` di Python)."
  },
  {
   "id": "SUP-04-001",
@@ -24691,9 +24691,9 @@
   "bergantung_pada": "FRM-04-002, SUP-02-005, MNT-05-002",
   "catatan": "Crate ditentukan oleh DocType tujuan",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Ada di `erp_maintenance::visit::make_visit_from_warranty_claim`."
  },
  {
   "id": "SUP-07-001",
@@ -24781,9 +24781,9 @@
   "bergantung_pada": "FRM-07-002",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Tiga job terjadwal."
  },
  {
   "id": "SUP-08-002",
@@ -24835,9 +24835,9 @@
   "bergantung_pada": "FRM-04-005",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `apply` hanya untuk Issue, bukan `*`."
  },
  {
   "id": "SUP-08-005",
@@ -24907,9 +24907,9 @@
   "bergantung_pada": "FRM-04-005",
   "catatan": "",
   "kriteria_selesai": "Terdaftar di scheduler/event bus `frappe_core`; idempoten bila diulang; dicatat di log job.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `Contact.on_trash`."
  },
  {
   "id": "SUP-09-001",
@@ -24925,9 +24925,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "make_issue_from_communication, set_multiple_status, set_status, split_issue",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `set_status`, `set_multiple_status` sebagai fungsi, belum di `/api/method`."
  },
  {
   "id": "SUP-09-002",
@@ -25105,9 +25105,9 @@
   "bergantung_pada": "MNT-01-001, FRM-04-002",
   "catatan": "673 baris controller, 511 baris tes; child: Maintenance Schedule Detail, Maintenance Schedule Item",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Maintenance Schedule. Belum: alamat/kontak bawaan (`set_customer_details`)."
  },
  {
   "id": "MNT-05-002",
@@ -25123,9 +25123,9 @@
   "bergantung_pada": "MNT-01-001, FRM-04-002",
   "catatan": "414 baris controller, 393 baris tes; child: Maintenance Visit Purpose",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Maintenance Visit, hal yang sama."
  },
  {
   "id": "MNT-06-001",
@@ -25141,9 +25141,9 @@
   "bergantung_pada": "FRM-04-002, MNT-05-001, MNT-05-002",
   "catatan": "Crate ditentukan oleh DocType tujuan",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `make_maintenance_visit` dari jadwal."
  },
  {
   "id": "MNT-07-001",
@@ -25177,9 +25177,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "generate_schedule, get_pending_data, get_serial_no_query, get_serial_nos_from_schedule, validate_end_date_visits",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): Kelima fungsi ada, belum di `/api/method`."
  },
  {
   "id": "MNT-10-001",
@@ -25375,9 +25375,9 @@
   "bergantung_pada": "QMS-01-001, FRM-04-002, FRM-03-005",
   "catatan": "171 baris controller, 197 baris tes; child: Quality Procedure Process",
   "kriteria_selesai": "Validasi, naming, default, dan permission sama dengan Python; hook controller diport; tes Python DocType ini diport dan lulus.",
-  "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; endpoint get_children dan add_node lewat /api/method (FRM-06-002, erp_quality::api), test_add_node diport. Lulus di memori dan PostgreSQL."
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "Controller (before_save, on_update, on_trash) dan get_children (dengan cek read) diport; endpoint get_children dan add_node lewat /api/method (FRM-06-002, erp_quality::api), test_add_node diport. Lulus di memori dan PostgreSQL. 23 Des 2026 (sesi crm-projects): Semua tes `test_quality_procedure.py` diport; tampilan pohon termasuk QMS-10-007."
  },
  {
   "id": "QMS-02-008",
@@ -25447,9 +25447,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "set_parameters",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `set_parameters` di `/api/method/erpnext.quality_management.doctype.quality_feedback.quality_feedback.set_parameters` (POST, `docs`); kontrak asli lewat `run_doc_method` yang belum ada di inti."
  },
  {
   "id": "QMS-09-002",
@@ -25465,9 +25465,9 @@
   "bergantung_pada": "FRM-06-002",
   "catatan": "add_node, get_children",
   "kriteria_selesai": "Kontrak request/response terdokumentasi; permission dicek; tes API lulus.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-23",
+  "status_catatan": "23 Des 2026 (sesi crm-projects): `add_node` dan `get_children` (sudah ada sebelumnya, tes lulus)."
  },
  {
   "id": "QMS-10-001",

@@ -5,7 +5,7 @@ Crate: `erp_maintenance` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 9  
-**Selesai:** 1 tugas, 1 dari 22 poin  
+**Selesai:** 2 tugas, 2 dari 22 poin  
 **Total poin relatif:** 22  
 **Sebaran ukuran:** S 5, M 3, L 1
 
@@ -33,8 +33,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| MNT-05-001 | - | Transaksi: Maintenance Schedule | L | 5 | `erp_maintenance` | MNT-01-001, FRM-04-002 | 673 baris controller, 511 baris tes; child: Maintenance Schedule Detail, Maintenance Schedule Item |
-| MNT-05-002 | - | Transaksi: Maintenance Visit | M | 5 | `erp_maintenance` | MNT-01-001, FRM-04-002 | 414 baris controller, 393 baris tes; child: Maintenance Visit Purpose |
+| MNT-05-001 | dikerjakan | Transaksi: Maintenance Schedule | L | 5 | `erp_maintenance` | MNT-01-001, FRM-04-002 | 23 Des 2026 (sesi crm-projects): Maintenance Schedule. Belum: alamat/kontak bawaan (`set_customer_details`). |
+| MNT-05-002 | dikerjakan | Transaksi: Maintenance Visit | M | 5 | `erp_maintenance` | MNT-01-001, FRM-04-002 | 23 Des 2026 (sesi crm-projects): Maintenance Visit, hal yang sama. |
 
 ## MNT-06 Pemetaan antar dokumen
 
@@ -42,7 +42,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| MNT-06-001 | - | `make_maintenance_visit`: Maintenance Schedule -> Maintenance Visit | S | 5 | `erp_maintenance` | FRM-04-002, MNT-05-001, MNT-05-002 | Crate ditentukan oleh DocType tujuan |
+| MNT-06-001 | selesai | `make_maintenance_visit`: Maintenance Schedule -> Maintenance Visit | S | 5 | `erp_maintenance` | FRM-04-002, MNT-05-001, MNT-05-002 | 23 Des 2026 (sesi crm-projects): `make_maintenance_visit` dari jadwal. |
 
 ## MNT-07 Laporan
 
@@ -58,7 +58,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| MNT-09-001 | - | Endpoint API di `maintenance/doctype/maintenance_schedule/maintenance_schedule.py` (5) | S | 5 | `erp_maintenance` | FRM-06-002 | generate_schedule, get_pending_data, get_serial_no_query, get_serial_nos_from_schedule, validate_end_date_visits |
+| MNT-09-001 | dikerjakan | Endpoint API di `maintenance/doctype/maintenance_schedule/maintenance_schedule.py` (5) | S | 5 | `erp_maintenance` | FRM-06-002 | 23 Des 2026 (sesi crm-projects): Kelima fungsi ada, belum di `/api/method`. |
 
 ## MNT-10 UI (bergantung keputusan frontend)
 

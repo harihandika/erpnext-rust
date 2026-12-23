@@ -5,7 +5,7 @@ Crate: `erp_accounts_core` (fase 1), `erp_setup` (fase 1), `erp_party` (fase 2),
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_transactions`.
 
 **Jumlah tugas:** 380  
-**Selesai:** 27 tugas, 63 dari 1250 poin  
+**Selesai:** 46 tugas, 131 dari 1250 poin  
 **Total poin relatif:** 1250  
 **Sebaran ukuran:** S 202, M 116, L 45, XL 17
 
@@ -46,7 +46,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-02-002 | dikerjakan | Master: Account Category | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller Account Category dan pembuatan otomatis dari bagan. Belum: pembaruan formula Financial Report Row saat rename. |
 | ACC-02-003 | - | Master: Accounting Dimension | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | 486 baris controller, 257 baris tes; child: Accounting Dimension Detail |
 | ACC-02-004 | dikerjakan | Master: Accounting Dimension Filter | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi akun dan fieldname: masters.rs; tests/ledger.rs (memory+PG). Belum: penerapan filter saat posting GL. |
-| ACC-02-005 | dikerjakan | Master: Accounting Period | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). |
+| ACC-02-005 | selesai | Master: Accounting Period | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname, overlap, tanggal; dipakai posting GL: controllers.rs, tests/ledger.rs (memory+PG). Belum: bootstrap closed_documents otomatis (before_insert). 23 D... |
 | ACC-02-006 | dikerjakan | Master: Bank | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Controller terdaftar. Belum: hapus contact/address, uji khusus. |
 | ACC-02-007 | dikerjakan | Master: Bank Account | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Autoname, validasi akun company, default tunggal, hapus saldo: masters.rs, tests/ledger.rs (memory+PG). Belum: hapus contact/address, helper party bank account. |
 | ACC-02-008 | selesai | Master: Bank Account Balance | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi rekening company dan tanggal unik: masters.rs, tests/ledger.rs (memory+PG). Catatan: index unik DB belum dibuat (on_doctype_update). |
@@ -98,15 +98,15 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | ACC-03-001 | dikerjakan | Settings: Accounts Settings | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002 | Validasi Accounts Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: property setter penyembunyi form, jadwal auto reconcile. |
-| ACC-03-002 | - | Settings: Bank Clearance | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 456 baris controller, 204 baris tes; child: Bank Clearance Detail |
-| ACC-03-003 | - | Settings: Bank Reconciliation Tool | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 1774 baris controller, 1001 baris tes |
+| ACC-03-002 | selesai | Settings: Bank Clearance | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 23 Des 2026 (sesi accounts): `get_payment_entries` dan `update_clearance_date`, kini diekspos sebagai metode dengan `docs`/`doc`. Tes: `tests/banking.rs`. |
+| ACC-03-003 | dikerjakan | Settings: Bank Reconciliation Tool | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 23 Des 2026 (sesi accounts): Pencocokan voucher, rekonsiliasi, auto reconcile, buat Journal/Payment Entry dan internal transfer (satuan dan massal), pencaria... |
 | ACC-03-004 | - | Settings: Bisect Accounting Statements | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 227 baris controller, 64 baris tes |
 | ACC-03-005 | - | Settings: Chart of Accounts Importer | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 550 baris controller, 112 baris tes |
 | ACC-03-006 | - | Settings: Currency Exchange Settings | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 207 baris controller, 183 baris tes; child: Currency Exchange Settings Details, Currency Exchange Settings Result |
 | ACC-03-007 | selesai | Settings: Ledger Health Monitor | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG). |
 | ACC-03-008 | - | Settings: Opening Invoice Creation Tool | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 397 baris controller, 533 baris tes; child: Opening Invoice Creation Tool Item |
 | ACC-03-009 | - | Settings: POS Settings | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 199 baris controller, 293 baris tes; child: POS Field, POS Search Fields |
-| ACC-03-010 | - | Settings: Payment Reconciliation | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 1012 baris controller, 3928 baris tes; child: Payment Reconciliation Allocation, Payment Reconciliation Invoice, Payment Reconciliation Payment |
+| ACC-03-010 | dikerjakan | Settings: Payment Reconciliation | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | 23 Des 2026 (sesi accounts): Payment Entry terhadap Sales/Purchase Invoice: ambil data, alokasi, validasi, rekonsiliasi (referensi ditambahkan, Payment Ledge... |
 | ACC-03-011 | selesai | Settings: Pegged Currencies | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG). |
 | ACC-03-012 | selesai | Settings: Subscription Settings | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002 | Tanpa logika di Python; simpan dan baca diuji: crates/erp_accounts/tests/settings.rs (memory+PG). |
 
@@ -170,15 +170,15 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| ACC-05-001 | - | Transaksi: Account Closing Balance | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | 221 baris controller, 123 baris tes |
+| ACC-05-001 | selesai | Transaksi: Account Closing Balance | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | 23 Des 2026 (sesi accounts): Controller (kosong, seperti Python) dan pembuatan baris saat PCV submit: digabung dengan saldo PCV sebelumnya, kunci (akun, mata... |
 | ACC-05-002 | - | Transaksi: Advance Payment Ledger Entry | S | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | 50 baris controller, 225 baris tes |
 | ACC-05-003 | - | Transaksi: Bank Guarantee | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 86 baris controller, 76 baris tes |
-| ACC-05-004 | - | Transaksi: Bank Transaction | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 588 baris controller, 747 baris tes; child: Bank Transaction Payments |
-| ACC-05-005 | - | Transaksi: Budget | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 973 baris controller, 1118 baris tes; child: Budget Distribution |
+| ACC-05-004 | dikerjakan | Transaksi: Bank Transaction | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 23 Des 2026 (sesi accounts): Controller: alokasi, fee, status, validasi duplikat/mata uang, lepas saat voucher dibatalkan. **Belum:** pencocokan pihak fuzzy ... |
+| ACC-05-005 | selesai | Transaksi: Budget | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 23 Des 2026 (sesi accounts): Validasi (budget against, jumlah, tahun buku/company, tanggal, duplikat, akun, applicable_for, pengeluaran yang sudah ada), alok... |
 | ACC-05-006 | - | Transaksi: Cashier Closing | S | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 73 baris controller, 76 baris tes; child: Cashier Closing Payments |
-| ACC-05-007 | - | Transaksi: Cost Center Allocation | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 228 baris controller, 434 baris tes; child: Cost Center Allocation Percentage |
-| ACC-05-008 | - | Transaksi: Dunning | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 743 baris controller, 1000 baris tes; child: Overdue Payment |
-| ACC-05-009 | - | Transaksi: Exchange Rate Revaluation | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 754 baris controller, 494 baris tes; child: Exchange Rate Revaluation Account |
+| ACC-05-007 | selesai | Transaksi: Cost Center Allocation | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 23 Des 2026 (sesi accounts): Semua validasi Python; pembagian GL per persentase (pembulatan kumulatif) di `process_gl_map` untuk voucher selain PCV. Tes: `te... |
+| ACC-05-008 | dikerjakan | Transaksi: Dunning | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 23 Des 2026 (sesi accounts): Controller (validasi, bunga, biaya, total, status, superseded), pembaruan status saat Payment Entry. **Belum:** `set_party_detai... |
+| ACC-05-009 | dikerjakan | Transaksi: Exchange Rate Revaluation | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 23 Des 2026 (sesi accounts): Saldo akun valuta asing dari GL, dokumen (submit/cancel), jurnal revaluasi, jurnal saldo nol, jurnal pembalik. **Beda dari Pytho... |
 | ACC-05-010 | dikerjakan | Transaksi: GL Entry | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | Controller GL Entry (validasi akun, party, cost center, mata uang, saldo, beku, tahun buku) di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, o... |
 | ACC-05-011 | - | Transaksi: Invoice Discounting | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 395 baris controller, 333 baris tes; posting GL; child: Discounted Invoice |
 | ACC-05-012 | dikerjakan | Transaksi: Journal Entry | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | erp_accounts::journal_entry: validasi, multi mata uang, submit ke GL/Payment Ledger, cancel, amend; tests/journal_entry.rs (memory+PG). Belum: referensi invo... |
@@ -190,7 +190,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-05-018 | dikerjakan | Transaksi: Payment Ledger Entry | M | 1 | `erp_accounts_core` | ACC-01-001, FRM-04-002, ACC-04-001, ACC-04-002 | Controller Payment Ledger Entry dan pembuatan/delink di general_ledger.rs; tests/ledger.rs. Belum: validasi dimensi, party frozen, on_update outstanding per ... |
 | ACC-05-019 | - | Transaksi: Payment Order | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 611 baris controller, 469 baris tes; child: Payment Order Reference |
 | ACC-05-020 | - | Transaksi: Payment Request | XL | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 2228 baris controller, 3796 baris tes; child: Payment Reference, Subscription Plan Detail |
-| ACC-05-021 | - | Transaksi: Period Closing Voucher | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 1056 baris controller, 1095 baris tes; posting GL |
+| ACC-05-021 | selesai | Transaksi: Period Closing Voucher | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 23 Des 2026 (sesi accounts): Validasi tanggal, PCV sebelumnya, tanggal masa depan, akun penutup (root type, company, grup, nonaktif, beku, mata uang), freezi... |
 | ACC-05-022 | - | Transaksi: Process Deferred Accounting | M | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 68 baris controller, 509 baris tes; posting GL |
 | ACC-05-023 | - | Transaksi: Process Payment Reconciliation | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005 | 578 baris controller, 256 baris tes |
 | ACC-05-024 | - | Transaksi: Process Period Closing Voucher | L | 3 | `erp_accounts` | ACC-01-004, FRM-04-002, ACC-04-004, ACC-04-005, TRX-04-001 | 670 baris controller, 462 baris tes; posting GL; child: Process Period Closing Voucher Detail |
@@ -208,7 +208,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| ACC-06-001 | - | `create_dunning`: ? -> ? | S | 3 | `erp_accounts` | FRM-04-002 | Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya |
+| ACC-06-001 | selesai | `create_dunning`: ? -> ? | S | 3 | `erp_accounts` | FRM-04-002 | 23 Des 2026 (sesi accounts): Mapper Sales Invoice ke Dunning (hanya termin yang lewat jatuh tempo), endpoint whitelist dengan cek read invoice dan create Dun... |
 | ACC-06-002 | - | `make_inter_company_transaction`: ? -> ? | S | 3 | `erp_accounts` | FRM-04-002 | Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya |
 | ACC-06-003 | - | `map_reverse_journal_entry`: Journal Entry -> Journal Entry | S | 3 | `erp_accounts` | FRM-04-002, ACC-05-012 | Crate ditentukan oleh DocType tujuan |
 | ACC-06-004 | - | `make_payment_order`: Payment Entry -> Payment Order | S | 3 | `erp_accounts` | FRM-04-002, ACC-05-017, ACC-05-019 | Crate ditentukan oleh DocType tujuan |
@@ -224,16 +224,16 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| ACC-07-001 | - | Laporan (Script Report): Account Balance | S | 3 | `erp_accounts` | FRM-08-001, ACC-02-007 | 91 baris Python, 11 baris JS filter; DocType acuan: Bank Account |
-| ACC-07-002 | - | Laporan (Script Report): Accounts Payable | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 13 baris Python, 413 baris JS filter; DocType acuan: Purchase Invoice |
-| ACC-07-003 | - | Laporan (Script Report): Accounts Payable Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 15 baris Python, 152 baris JS filter; DocType acuan: Purchase Invoice |
-| ACC-07-004 | - | Laporan (Script Report): Accounts Receivable | XL | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 1445 baris Python, 230 baris JS filter; DocType acuan: Sales Invoice |
-| ACC-07-005 | - | Laporan (Script Report): Accounts Receivable Summary | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 239 baris Python, 175 baris JS filter; DocType acuan: Sales Invoice |
+| ACC-07-001 | dikerjakan | Laporan (Script Report): Account Balance | S | 3 | `erp_accounts` | FRM-08-001, ACC-02-007 | 23 Des 2026 (sesi accounts): `get_balance_on` per akun (akun grup menjumlahkan turunan, akun laba rugi sejak awal tahun buku). Belum golden test. |
+| ACC-07-002 | dikerjakan | Laporan (Script Report): Accounts Payable | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 23 Des 2026 (sesi accounts): Memakai inti yang sama dengan Accounts Receivable; golden test kini mencakup sisi Payable. Batasan sama dengan Receivable. |
+| ACC-07-003 | dikerjakan | Laporan (Script Report): Accounts Payable Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 23 Des 2026 (sesi accounts): Sama, sisi Payable. Belum golden test dan belum ada tes skenario sendiri. |
+| ACC-07-004 | dikerjakan | Laporan (Script Report): Accounts Receivable | XL | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 23 Des 2026 (sesi accounts): Inti dari Payment Ledger Entry, retur dilipat ke faktur asal, umur per rentang, payment terms (dari Payment Schedule), group by ... |
+| ACC-07-005 | dikerjakan | Laporan (Script Report): Accounts Receivable Summary | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 23 Des 2026 (sesi accounts): Di atas laporan rinci: total per pihak, uang muka, saldo GL dan selisih, future payments, umur. Batasan sama dengan Accounts Rec... |
 | ACC-07-006 | - | Laporan (Script Report): Asset Depreciation Ledger | M | 4 | `erp_assets` | FRM-08-001, AST-05-001 | 303 baris Python, 26 baris JS filter; DocType acuan: Asset |
 | ACC-07-007 | - | Laporan (Script Report): Asset Depreciations and Balances | L | 4 | `erp_assets` | FRM-08-001, AST-05-001 | 901 baris Python, 23 baris JS filter; DocType acuan: Asset |
-| ACC-07-008 | - | Laporan (Script Report): Balance Sheet | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 493 baris Python, 64 baris JS filter; DocType acuan: GL Entry |
-| ACC-07-009 | - | Laporan (Script Report): Bank Clearance Summary | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 206 baris Python, 31 baris JS filter; DocType acuan: Journal Entry |
-| ACC-07-010 | - | Laporan (Script Report): Bank Reconciliation Statement | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 405 baris Python, 46 baris JS filter; DocType acuan: Journal Entry |
+| ACC-07-008 | selesai | Laporan (Script Report): Balance Sheet | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Periode (Yearly/Half-Yearly/Quarterly/Monthly, Fiscal Year atau Date Range), saldo dari ACB PCV terakhir, provisional P/L, Total... |
+| ACC-07-009 | dikerjakan | Laporan (Script Report): Bank Clearance Summary | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 23 Des 2026 (sesi accounts): Port lengkap (Journal Entry, Payment Entry, Purchase Invoice tunai, pembayaran POS). Belum dibandingkan dengan Python (golden). |
+| ACC-07-010 | selesai | Laporan (Script Report): Bank Reconciliation Statement | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 23 Des 2026 (sesi accounts): Entri belum clearance dan saldo rekening koran. Tes: `tests/banking.rs`. |
 | ACC-07-011 | - | Laporan (Script Report): Billed Items To Be Received | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 251 baris Python, 11 baris JS filter; DocType acuan: Purchase Invoice |
 | ACC-07-012 | - | Laporan (Script Report): Budget Variance Report | M | 3 | `erp_accounts` | FRM-08-001, ACC-02-016 | 491 baris Python, 117 baris JS filter; DocType acuan: Cost Center |
 | ACC-07-013 | - | Laporan (Script Report): Calculated Discount Mismatch | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 194 baris Python, 13 baris JS filter; DocType acuan: Sales Invoice |
@@ -247,23 +247,23 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-07-021 | - | Laporan (Script Report): Consolidated Trial Balance | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 472 baris Python, 107 baris JS filter; DocType acuan: GL Entry |
 | ACC-07-022 | - | Laporan (Script Report): Custom Financial Statement | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 12 baris Python, 35 baris JS filter; DocType acuan: GL Entry |
 | ACC-07-023 | - | Laporan (Script Report): Customer Ledger Summary | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 537 baris Python, 126 baris JS filter; DocType acuan: Sales Invoice |
-| ACC-07-024 | - | Laporan (Script Report): Day Book | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 143 baris Python, 49 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-024 | dikerjakan | Laporan (Script Report): Day Book | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Port lengkap, termasuk baris anak `detailed`. Belum golden test. Tes: `tests/banking.rs`. |
 | ACC-07-025 | - | Laporan (Script Report): Deferred Revenue and Expense | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 513 baris Python, 121 baris JS filter; DocType acuan: GL Entry |
 | ACC-07-026 | - | Laporan (Script Report): Delivered Items To Be Billed | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 91 baris Python, 28 baris JS filter; DocType acuan: Sales Invoice |
 | ACC-07-027 | - | Laporan (Script Report): Dimension-wise Accounts Balance Report | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 233 baris Python, 85 baris JS filter; DocType acuan: GL Entry |
 | ACC-07-028 | - | Laporan (Script Report): Financial Ratios | M | 3 | `erp_accounts` | FRM-08-001, ACC-02-001 | 415 baris Python, 71 baris JS filter; DocType acuan: Account |
-| ACC-07-029 | - | Laporan (Script Report): General Ledger | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 1179 baris Python, 274 baris JS filter; DocType acuan: GL Entry |
-| ACC-07-030 | - | Laporan (Script Report): General and Payment Ledger Comparison | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 427 baris Python, 66 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-029 | selesai | Laporan (Script Report): General Ledger | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Port `general_ledger.py`: pembuka/total/penutup per kelompok (akun, pihak, voucher, voucher digabung), saldo berjalan, filter ak... |
+| ACC-07-030 | dikerjakan | Laporan (Script Report): General and Payment Ledger Comparison | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Port lengkap, termasuk pelipatan alokasi hasil rekonsiliasi dan pembatasan pihak. Belum golden test. |
 | ACC-07-031 | - | Laporan (Script Report): Gross Profit | XL | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 1584 baris Python, 121 baris JS filter; DocType acuan: Sales Invoice |
 | ACC-07-032 | - | Laporan (Script Report): Gross and Net Profit Report | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 252 baris Python, 14 baris JS filter; DocType acuan: GL Entry |
 | ACC-07-033 | - | Laporan (Script Report): Inactive Sales Items | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 185 baris Python, 41 baris JS filter; DocType acuan: Sales Invoice |
-| ACC-07-034 | - | Laporan (Script Report): Invalid Ledger Entries | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 129 baris Python, 51 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-034 | dikerjakan | Laporan (Script Report): Invalid Ledger Entries | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Port lengkap; voucher dari DocType yang tidak terdaftar dilewati (Python gagal). Belum golden test. |
 | ACC-07-035 | - | Laporan (Script Report): Item-wise Purchase Register | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 389 baris Python, 73 baris JS filter; DocType acuan: Purchase Invoice |
 | ACC-07-036 | - | Laporan (Script Report): Item-wise Sales Register | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-029 | 834 baris Python, 105 baris JS filter; DocType acuan: Sales Invoice |
 | ACC-07-037 | - | Laporan (Script Report): POS Register | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-014 | 284 baris Python, 74 baris JS filter; DocType acuan: POS Invoice |
-| ACC-07-038 | - | Laporan (Script Report): Payment Ledger | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-018 | 281 baris Python, 101 baris JS filter; DocType acuan: Payment Ledger Entry |
+| ACC-07-038 | dikerjakan | Laporan (Script Report): Payment Ledger | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-018 | 23 Des 2026 (sesi accounts): Port lengkap, termasuk pembatasan User Permission atas pihak. Belum golden test. |
 | ACC-07-039 | - | Laporan (Script Report): Payment Period Based On Invoice Date | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-012 | 276 baris Python, 58 baris JS filter; DocType acuan: Journal Entry |
-| ACC-07-040 | - | Laporan (Script Report): Profit and Loss Statement | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 350 baris Python, 65 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-040 | selesai | Laporan (Script Report): Profit and Loss Statement | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Pendapatan/beban tahun berjalan, "Profit for the year" per periode. Batasan sama dengan Balance Sheet. Tes: `tests/reports.rs`. |
 | ACC-07-041 | - | Laporan (Script Report): Profitability Analysis | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 292 baris Python, 137 baris JS filter; DocType acuan: GL Entry |
 | ACC-07-042 | - | Laporan (Script Report): Purchase Invoice Trends | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 15 baris Python, 18 baris JS filter; DocType acuan: Purchase Invoice |
 | ACC-07-043 | - | Laporan (Script Report): Purchase Register | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 679 baris Python, 79 baris JS filter; DocType acuan: Purchase Invoice |
@@ -277,10 +277,10 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-07-051 | - | Laporan (Script Report): Supplier Ledger Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 15 baris Python, 102 baris JS filter; DocType acuan: Purchase Invoice |
 | ACC-07-052 | - | Laporan (Script Report): TDS Computation Summary | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 95 baris Python, 61 baris JS filter; DocType acuan: Purchase Invoice |
 | ACC-07-053 | - | Laporan (Script Report): Tax Withholding Details | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-026 | 310 baris Python, 60 baris JS filter; DocType acuan: Purchase Invoice |
-| ACC-07-054 | - | Laporan (Script Report): Trial Balance | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 855 baris Python, 130 baris JS filter; DocType acuan: GL Entry |
-| ACC-07-055 | - | Laporan (Query Report): Trial Balance (Simple) | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 0 baris Python, 0 baris JS filter; DocType acuan: GL Entry |
-| ACC-07-056 | - | Laporan (Script Report): Trial Balance for Party | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 311 baris Python, 103 baris JS filter; DocType acuan: GL Entry |
-| ACC-07-057 | - | Laporan (Script Report): Voucher-wise Balance | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 83 baris Python, 29 baris JS filter; DocType acuan: GL Entry |
+| ACC-07-054 | selesai | Laporan (Script Report): Trial Balance | L | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Saldo pembuka dari Account Closing Balance PCV terakhir (+GL sesudahnya) atau GL; `show_net_values`, akun grup, total, saringan ... |
+| ACC-07-055 | dikerjakan | Laporan (Query Report): Trial Balance (Simple) | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Query Report diport sebagai Script Report. Belum golden test. |
+| ACC-07-056 | dikerjakan | Laporan (Script Report): Trial Balance for Party | M | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Port lengkap kecuali pembatasan Company Restriction master. Belum golden test. |
+| ACC-07-057 | dikerjakan | Laporan (Script Report): Voucher-wise Balance | S | 3 | `erp_accounts` | FRM-08-001, ACC-05-010 | 23 Des 2026 (sesi accounts): Port lengkap. Belum golden test. |
 
 ## ACC-08 Job terjadwal dan event
 
@@ -297,7 +297,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-08-007 | - | Job weekly: `erpnext.accounts.utils.auto_create_exchange_rate_revaluation_weekly` | S | 3 | `erp_accounts` | FRM-07-002 | - |
 | ACC-08-008 | - | Job monthly_long: `erpnext.accounts.deferred_revenue.process_deferred_accounting` | S | 3 | `erp_accounts` | FRM-07-002 | - |
 | ACC-08-009 | - | Job monthly_long: `erpnext.accounts.utils.auto_create_exchange_rate_revaluation_monthly` | S | 3 | `erp_accounts` | FRM-07-002 | - |
-| ACC-08-010 | - | Event `tuple(period_closing_doctypes)`.validate -> `erpnext.accounts.doctype.accounting_period.accounting_period.validate_accounting_period_on_doc_save` | S | 3 | `erp_accounts` | FRM-04-005 | - |
+| ACC-08-010 | dikerjakan | Event `tuple(period_closing_doctypes)`.validate -> `erpnext.accounts.doctype.accounting_period.accounting_period.validate_accounting_period_on_doc_save` | S | 3 | `erp_accounts` | FRM-04-005 | 23 Des 2026 (sesi accounts): `validate_accounting_period_on_doc_save` dipanggil dari `validate` Sales/Purchase Invoice, Journal Entry, Payment Entry, Dunning... |
 | ACC-08-011 | - | Event `Integration Request`.validate -> `erpnext.accounts.doctype.payment_request.payment_request.validate_payment` | S | 3 | `erp_accounts` | FRM-04-005 | - |
 
 ## ACC-09 Endpoint API
@@ -313,15 +313,15 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-09-005 | - | Endpoint API di `accounts/doctype/account/account.py` (6) | S | 1 | `erp_accounts_core` | FRM-06-002 | convert_group_to_ledger, convert_ledger_to_group, get_parent_account, get_root_company, merge_account, update_account_number |
 | ACC-09-006 | - | Endpoint API di `accounts/doctype/account/chart_of_accounts/chart_of_accounts.py` (4) | S | 1 | `erp_accounts_core` | FRM-06-002 | build_tree_from_json, get_chart, get_charts_for_country, validate_bank_account |
 | ACC-09-007 | - | Endpoint API di `accounts/doctype/accounting_dimension/accounting_dimension.py` (2) | S | 1 | `erp_accounts_core` | FRM-06-002 | disable_dimension, get_dimensions_for_user |
-| ACC-09-008 | - | Endpoint API di `accounts/doctype/accounting_period/accounting_period.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_doctypes_for_closing |
+| ACC-09-008 | selesai | Endpoint API di `accounts/doctype/accounting_period/accounting_period.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | 23 Des 2026 (sesi accounts): `get_doctypes_for_closing`. |
 | ACC-09-009 | - | Endpoint API di `accounts/doctype/accounts_settings/accounts_settings.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_posting_date_confirmation |
-| ACC-09-010 | - | Endpoint API di `accounts/doctype/bank_account/bank_account.py` (4) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_bank_account_details, get_closing_balance_as_per_statement, get_list, set_closing_balance_as_per_statement |
-| ACC-09-011 | - | Endpoint API di `accounts/doctype/bank_clearance/bank_clearance.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | get_payment_entries, update_clearance_date |
+| ACC-09-010 | selesai | Endpoint API di `accounts/doctype/bank_account/bank_account.py` (4) | S | 1 | `erp_accounts_core` | FRM-06-002 | 23 Des 2026 (sesi accounts): Keempat endpoint, ada di `erp_accounts` (bukan `erp_accounts_core`); `get_list` belum disaring User Permission per baris. |
+| ACC-09-011 | selesai | Endpoint API di `accounts/doctype/bank_clearance/bank_clearance.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | 23 Des 2026 (sesi accounts): 2 dari 2, dengan cek permission. |
 | ACC-09-012 | - | Endpoint API di `accounts/doctype/bank_guarantee/bank_guarantee.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get_voucher_details |
-| ACC-09-013 | - | Endpoint API di `accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.py` (19) | M | 3 | `erp_accounts` | FRM-06-002 | auto_reconcile_vouchers, clear_clearing_date, create_bank_entry_and_reconcile, create_bulk_bank_entry_and_reconcile, create_bulk_internal_transfer, create_bu... |
+| ACC-09-013 | selesai | Endpoint API di `accounts/doctype/bank_reconciliation_tool/bank_reconciliation_tool.py` (19) | M | 3 | `erp_accounts` | FRM-06-002 | 23 Des 2026 (sesi accounts): 19 dari 19 dengan cek permission. |
 | ACC-09-014 | - | Endpoint API di `accounts/doctype/bank_statement_import/bank_statement_import.py` (8) | M | 1 | `erp_accounts_core` | FRM-06-002 | convert_mt940_to_csv, download_errored_template, download_import_log, form_start_import, get_import_logs, get_import_status, get_preview_from_template, uploa... |
 | ACC-09-015 | - | Endpoint API di `accounts/doctype/bank_statement_import_log/bank_statement_import_log.py` (7) | M | 1 | `erp_accounts_core` | FRM-06-002 | get_statement_details, insert_transactions, reextract_pdf_table, set_header_index, set_pdf_table_header, update_column_mapping, update_pdf_tables |
-| ACC-09-016 | - | Endpoint API di `accounts/doctype/bank_transaction/bank_transaction.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | get_doctypes_for_bank_reconciliation, remove_payment_entries, unreconcile_transaction, unreconcile_transaction_entry |
+| ACC-09-016 | selesai | Endpoint API di `accounts/doctype/bank_transaction/bank_transaction.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | 23 Des 2026 (sesi accounts): 4 dari 4, termasuk `remove_payment_entries` (metode dokumen didaftarkan sebagai metode biasa). |
 | ACC-09-017 | - | Endpoint API di `accounts/doctype/bank_transaction/bank_transaction_upload.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | create_bank_entries, upload_bank_statement |
 | ACC-09-018 | - | Endpoint API di `accounts/doctype/bank_transaction_rule/bank_transaction_rule.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | run_rule_evaluation |
 | ACC-09-019 | - | Endpoint API di `accounts/doctype/bisect_accounting_statements/bisect_accounting_statements.py` (4) | S | 3 | `erp_accounts` | FRM-06-002 | bisect_left, bisect_right, build_tree, move_up |
@@ -330,8 +330,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-09-022 | - | Endpoint API di `accounts/doctype/cheque_print_template/cheque_print_template.py` (1) | S | 1 | `erp_accounts_core` | FRM-06-002 | create_or_update_cheque_print_format |
 | ACC-09-023 | - | Endpoint API di `accounts/doctype/cost_center/cost_center.py` (2) | S | 1 | `erp_accounts_core` | FRM-06-002 | convert_group_to_ledger, convert_ledger_to_group |
 | ACC-09-024 | - | Endpoint API di `accounts/doctype/currency_exchange_settings/currency_exchange_settings.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get_api_endpoint |
-| ACC-09-025 | - | Endpoint API di `accounts/doctype/dunning/dunning.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | get_dunning_letter_text |
-| ACC-09-026 | - | Endpoint API di `accounts/doctype/exchange_rate_revaluation/exchange_rate_revaluation.py` (5) | S | 3 | `erp_accounts` | FRM-06-002 | check_journal_and_reversal, get_account_details, get_accounts_data, make_jv_entries, make_reverse_journal |
+| ACC-09-025 | selesai | Endpoint API di `accounts/doctype/dunning/dunning.py` (1) | S | 3 | `erp_accounts` | FRM-06-002 | 23 Des 2026 (sesi accounts): `get_dunning_letter_text` diekspos dengan cek permission; bahasa diisi dan body/closing dikosongkan bila teks tidak ada. Render ... |
+| ACC-09-026 | selesai | Endpoint API di `accounts/doctype/exchange_rate_revaluation/exchange_rate_revaluation.py` (5) | S | 3 | `erp_accounts` | FRM-06-002 | 23 Des 2026 (sesi accounts): 5 dari 5 dengan cek permission. Tes: `tests/revaluation.rs`. |
 | ACC-09-027 | - | Endpoint API di `accounts/doctype/financial_report_template/financial_report_engine.py` (2) | S | 1 | `erp_accounts_core` | FRM-06-002 | get_children_accounts, get_filtered_accounts |
 | ACC-09-028 | - | Endpoint API di `accounts/doctype/invoice_discounting/invoice_discounting.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | close_loan, create_disbursement_entry, get_invoices |
 | ACC-09-029 | - | Endpoint API di `accounts/doctype/journal_entry/journal_entry.py` (9) | M | 3 | `erp_accounts` | FRM-06-002 | get_account_details_and_party_type, get_against_jv, get_balance, get_balance_for_periodic_accounting, get_default_bank_cash_account, get_exchange_rate, get_o... |
@@ -345,7 +345,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_stock_core`, `erp_trans
 | ACC-09-037 | - | Endpoint API di `accounts/doctype/payment_entry/payment_entry.py` (10) | M | 3 | `erp_accounts` | FRM-06-002 | allocate_amount_to_references, get_account_details, get_company_defaults, get_linked_bank_transactions, get_outstanding_reference_documents, get_party_balanc... |
 | ACC-09-038 | - | Endpoint API di `accounts/doctype/payment_entry/record_payment.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | get_payment_entry_for, get_unapplied_credit, record_payment |
 | ACC-09-039 | - | Endpoint API di `accounts/doctype/payment_order/payment_order.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | get_mop_query, get_supplier_query, make_payment_records |
-| ACC-09-040 | - | Endpoint API di `accounts/doctype/payment_reconciliation/payment_reconciliation.py` (6) | S | 3 | `erp_accounts` | FRM-06-002 | allocate_entries, calculate_difference_on_allocation_change, get_queries_for_dimension_filters, get_unreconciled_entries, is_auto_process_enabled, reconcile |
+| ACC-09-040 | dikerjakan | Endpoint API di `accounts/doctype/payment_reconciliation/payment_reconciliation.py` (6) | S | 3 | `erp_accounts` | FRM-06-002 | 23 Des 2026 (sesi accounts): 4 dari 6. Belum: `calculate_difference_on_allocation_change` dan `get_queries_for_dimension_filters` (menunggu multi mata uang d... |
 | ACC-09-041 | - | Endpoint API di `accounts/doctype/payment_request/payment_request.py` (10) | M | 3 | `erp_accounts` | FRM-06-002 | get_available_payment_schedules, get_bank_account_query, get_default_message, get_open_payment_requests_query, get_payment_account, get_subscription_details,... |
 | ACC-09-042 | - | Endpoint API di `accounts/doctype/period_closing_voucher/period_closing_voucher.py` (2) | S | 3 | `erp_accounts` | FRM-06-002 | get_period_start_end_date, get_stock_value_difference |
 | ACC-09-043 | - | Endpoint API di `accounts/doctype/pos_closing_entry/pos_closing_entry.py` (3) | S | 3 | `erp_accounts` | FRM-06-002 | get_cashiers, get_invoices, retry |

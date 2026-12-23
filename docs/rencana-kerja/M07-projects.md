@@ -5,7 +5,7 @@ Crate: `erp_projects` (fase 4).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_party`.
 
 **Jumlah tugas:** 52  
-**Selesai:** 7 tugas, 9 dari 124 poin  
+**Selesai:** 10 tugas, 12 dari 124 poin  
 **Total poin relatif:** 124  
 **Sebaran ukuran:** S 32, M 16, L 3, XL 1
 
@@ -39,10 +39,10 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 |---|---|---|---|---|---|---|---|
 | PRJ-02-001 | selesai | Master: Activity Cost | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
 | PRJ-02-002 | selesai | Master: Activity Type | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG). |
-| PRJ-02-003 | - | Master: Project | XL | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | 1134 baris controller, 1628 baris tes; child: Project User |
+| PRJ-02-003 | dikerjakan | Master: Project | XL | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | 23 Des 2026 (sesi crm-projects): Project. Belum: biaya pembelian/penjualan/material (`ProjectCostQueries`), DocShare, email sambutan. |
 | PRJ-02-004 | selesai | Master: Project Template | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
 | PRJ-02-005 | selesai | Master: Project Type | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Logika controller Python diport penuh: crates/erp_projects/src/masters.rs; test tests/masters.rs (memory+PG). |
-| PRJ-02-006 | - | Master (pohon): Task | L | 4 | `erp_projects` | PRJ-01-001, FRM-04-002, FRM-03-005 | 754 baris controller, 890 baris tes; child: Task Depends On |
+| PRJ-02-006 | dikerjakan | Master (pohon): Task | L | 4 | `erp_projects` | PRJ-01-001, FRM-04-002, FRM-03-005 | 23 Des 2026 (sesi crm-projects): Task (pohon, dependensi, penjadwalan ulang). |
 | PRJ-02-007 | selesai | Master: Task Type | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_projects/tests/plain.rs (memory+PG). |
 
 ## PRJ-03 Settings
@@ -77,8 +77,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| PRJ-05-001 | - | Transaksi: Project Update | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002, PRJ-04-001, PRJ-04-002 | 35 baris controller, 270 baris tes; child: Project User |
-| PRJ-05-002 | - | Transaksi: Timesheet | L | 4 | `erp_projects` | PRJ-01-001, FRM-04-002, PRJ-04-001, PRJ-04-002 | 849 baris controller, 1418 baris tes; child: Timesheet Detail |
+| PRJ-05-001 | selesai | Transaksi: Project Update | S | 4 | `erp_projects` | PRJ-01-001, FRM-04-002, PRJ-04-001, PRJ-04-002 | 23 Des 2026 (sesi crm-projects): Project Update (tanpa logika Python). |
+| PRJ-05-002 | dikerjakan | Transaksi: Timesheet | L | 4 | `erp_projects` | PRJ-01-001, FRM-04-002, PRJ-04-001, PRJ-04-002 | 23 Des 2026 (sesi crm-projects): Timesheet. Belum: `make_sales_invoice`, pemeriksaan akses. |
 
 ## PRJ-06 Pemetaan antar dokumen
 
@@ -86,7 +86,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| PRJ-06-001 | - | `make_timesheet`: Task -> Timesheet | S | 4 | `erp_projects` | FRM-04-002, PRJ-02-006, PRJ-05-002 | Crate ditentukan oleh DocType tujuan |
+| PRJ-06-001 | selesai | `make_timesheet`: Task -> Timesheet | S | 4 | `erp_projects` | FRM-04-002, PRJ-02-006, PRJ-05-002 | 23 Des 2026 (sesi crm-projects): `make_timesheet` dari Task. |
 
 ## PRJ-07 Laporan
 
@@ -109,7 +109,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | PRJ-08-001 | - | Job hourly: `erpnext.projects.doctype.project.project.hourly_reminder` | S | 4 | `erp_projects` | FRM-07-002 | - |
 | PRJ-08-002 | - | Job hourly_maintenance: `erpnext.projects.doctype.project.project.collect_project_status` | S | 4 | `erp_projects` | FRM-07-002 | - |
 | PRJ-08-003 | - | Job hourly_maintenance: `erpnext.projects.doctype.project.project.project_status_update_reminder` | S | 4 | `erp_projects` | FRM-07-002 | - |
-| PRJ-08-004 | - | Job daily_maintenance: `erpnext.projects.doctype.task.task.set_tasks_as_overdue` | S | 4 | `erp_projects` | FRM-07-002 | - |
+| PRJ-08-004 | selesai | Job daily_maintenance: `erpnext.projects.doctype.task.task.set_tasks_as_overdue` | S | 4 | `erp_projects` | FRM-07-002 | 23 Des 2026 (sesi crm-projects): `set_tasks_as_overdue`. |
 | PRJ-08-005 | - | Job daily_maintenance: `erpnext.projects.doctype.project.project.update_project_sales_billing` | S | 4 | `erp_projects` | FRM-07-002 | - |
 | PRJ-08-006 | - | Job daily_maintenance: `erpnext.projects.doctype.project.project.send_project_status_email_to_users` | S | 4 | `erp_projects` | FRM-07-002 | - |
 
@@ -124,7 +124,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | PRJ-09-003 | - | Endpoint API di `projects/doctype/project/costing/project_costing.py` (2) | S | 4 | `erp_projects` | FRM-06-002 | get_project_costing, get_project_invoices |
 | PRJ-09-004 | - | Endpoint API di `projects/doctype/project/project.py` (7) | M | 4 | `erp_projects` | FRM-06-002 | create_duplicate_project, create_kanban_board_if_not_exists, get_cost_center_name, get_project_tasks, get_users_for_project, set_project_status, update_costi... |
 | PRJ-09-005 | - | Endpoint API di `projects/doctype/project/project_overview.py` (1) | S | 4 | `erp_projects` | FRM-06-002 | get_project_overview |
-| PRJ-09-006 | - | Endpoint API di `projects/doctype/task/task.py` (6) | S | 4 | `erp_projects` | FRM-06-002 | add_multiple_tasks, add_node, check_if_child_exists, get_children, get_project, set_multiple_status |
+| PRJ-09-006 | dikerjakan | Endpoint API di `projects/doctype/task/task.py` (6) | S | 4 | `erp_projects` | FRM-06-002 | 23 Des 2026 (sesi crm-projects): Sebagian fungsi (`set_multiple_status`, `check_if_child_exists`, `get_activity_cost`), belum di `/api/method`. |
 | PRJ-09-007 | - | Endpoint API di `projects/doctype/timesheet/timesheet.py` (7) | M | 4 | `erp_projects` | FRM-06-002 | get_activity_cost, get_events, get_projectwise_timesheet_data, get_timesheet, get_timesheet_data, get_timesheet_detail_rate, make_sales_invoice |
 | PRJ-09-008 | - | Endpoint API di `projects/utils.py` (1) | S | 4 | `erp_projects` | FRM-06-002 | query_task |
 

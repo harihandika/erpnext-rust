@@ -1,8 +1,28 @@
 # Serah terima: ERPNext -> Rust, fase 0
 
-**Tanggal:** 22 Des 2026  
+**Tanggal:** 23 Des 2026  
 **Lokasi:** `C:\Users\danar\Project\2026\erpnext-rust`, repo GitHub privat [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust) (branch `main`). Di laptop lain: `gh repo clone harihandika/erpnext-rust`.  
 **Sumber acuan:** `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`). Kode Frappe acuan diambil dari frappe/frappe `develop`.
+
+## Sesi paralel 23 Des 2026 (4 sesi lokal, digabung ke `main`)
+
+Empat sesi bekerja di worktree dan branch sendiri, lalu digabung ke `main` tanpa konflik. Catatan rinci per tugas
+(yang ada, yang belum, sha CI) ada di [docs/sesi/](sesi/); statusnya sudah dipindahkan ke
+[status.json](rencana-kerja/status.json) (115 tugas diperbarui; total 191 selesai, 143 dikerjakan, 1182 belum).
+
+| Sesi | Crate | Isi utama | Catatan |
+|---|---|---|---|
+| trx-engine | `erp_transactions` | dasar `accounts_controller`, `stock_controller`, `selling/buying_controller`, `get_item_details`, Pricing Rule, GL persediaan, `set_missing_values`, sebagian endpoint TRX-09 | golden test untuk jadwal pembayaran, valuasi, komisi, Pricing Rule, GL persediaan; [trx-engine.md](sesi/trx-engine.md) |
+| accounts | `erp_accounts`, `erp_accounts_core` | PCV, Budget, Cost Center Allocation, Dunning, Bank Reconciliation, Accounting Period, Exchange Rate Revaluation, Payment Reconciliation (sebagian), laporan GL/TB/BS/P&L/AR/AP + 10 laporan lain | sebagian laporan golden vs Python; [accounts.md](sesi/accounts.md) |
+| stock | `erp_stock`, `erp_stock_core` | Item, Batch, Serial No, repost Material Transfer, Quality Inspection, Material Request, Stock Balance, Pick List | Serial and Batch Bundle belum; [stock.md](sesi/stock.md) |
+| crm-projects | `erp_crm`, `erp_projects`, `erp_support`, `erp_maintenance`, `erp_quality` | Lead, Opportunity, Prospect, Contract, Campaign, Appointment, Project/Task, Issue, SLA, Warranty Claim, Maintenance Schedule/Visit | laporan, email, mapper belum; [crm-projects.md](sesi/crm-projects.md) |
+
+Perlu ditindaklanjuti:
+- Crate modul (Accounts, Stock, Selling, Buying) belum memanggil controller di `erp_transactions`; ini langkah berikutnya yang paling penting.
+- `erp_crm` mengosongkan `autoname` CRM Note dan Prospect Opportunity sebagai workaround: inti memberi baris anak nama hash pada kolom bigint di PostgreSQL. Perbaikan yang benar di `frappe_core`.
+- Permintaan ke `frappe_core` dari sesi: `run_doc_method`, `msgprint`, DocType email (Communication, Email Template), evaluator kondisi dan Jinja.
+- `erp_transactions::register` belum dipanggil di `erpnext_server::registry()` (server baru mendaftarkan Quality).
+- `tools/golden/__pycache__` dikeluarkan dari git dan masuk `.gitignore`.
 
 ## Sesi malam 22-23 Des 2026 (cloud, tanpa pengawasan)
 
@@ -206,8 +226,9 @@ Aturan:
 
 ## Langkah berikutnya (urut)
 
-1. Differential test ujung ke ujung (FRM-11-001): jalankan skenario invoice/pembayaran/stok yang sama di bench ERPNext dan Rust, bandingkan GL, SLE, dan outstanding.
-2. Repost antar gudang (Material Transfer dan barang jadi).
-3. Mesin transaksi: `accounts_controller`, `stock_controller`, `get_item_details`, `selling/buying_controller`; lalu `update_stock` di invoice, retur, Quotation/Material Request, dan `reserved_qty`/`ordered_qty` di Bin.
-4. Stock: sisa STK-02 (Item, Batch, Serial No, Putaway Rule), Stock Settings, serial/batch bundle.
-5. Uji `erpnext-server` di salinan database produksi (butuh pemilik), dan keputusan frontend (FRM-01-003).
+1. Sambungkan controller `erp_transactions` ke dokumen di crate modul: Sales/Purchase Invoice, Sales/Purchase Order, Delivery Note, Purchase Receipt, Stock Entry (validasi, `set_missing_values`, Pricing Rule, GL persediaan), lalu cek anggaran, jadwal pembayaran dari Order, dan `update_stock` di invoice.
+2. Fungsi inti yang diminta sesi modul: `run_doc_method`, `msgprint`, nama baris anak untuk kolom bigint, Communication/Email Template.
+3. Stock: Serial and Batch Bundle (STK-05-011), Putaway Rule, `reserved_qty`/`ordered_qty` di Bin.
+4. Selling dan Buying (Quotation, Supplier Quotation, retur) setelah langkah 1; lalu Manufacturing dan Subcontracting.
+5. Differential test ujung ke ujung (FRM-11-001) di bench ERPNext dan Rust: GL, SLE, outstanding.
+6. Uji `erpnext-server` di salinan database produksi (butuh pemilik), dan keputusan frontend (FRM-01-003).

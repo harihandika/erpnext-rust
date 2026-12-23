@@ -5,7 +5,7 @@ Crate: `erp_setup` (fase 1), `erp_stock_core` (fase 1), `erp_party` (fase 2), `e
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_crm`.
 
 **Jumlah tugas:** 294  
-**Selesai:** 18 tugas, 40 dari 1012 poin  
+**Selesai:** 23 tugas, 51 dari 1012 poin  
 **Total poin relatif:** 1012  
 **Sebaran ukuran:** S 146, M 102, L 30, XL 16
 
@@ -40,11 +40,11 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| STK-02-001 | - | Master: Batch | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 562 baris controller, 1285 baris tes |
+| STK-02-001 | dikerjakan | Master: Batch | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 23 Des 2026 (sesi stock): `erp_stock_core::batch`: nomor batch unik per Item (tanpa beda huruf besar/kecil), penamaan (series Item, Stock Settings, atau hash... |
 | STK-02-002 | dikerjakan | Master: Bin | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Bin: get_or_make_bin, projected_qty, saldo dari ledger. Belum: reserved qty dari order/produksi/subkontrak. |
 | STK-02-003 | selesai | Master: Customs Tariff Number | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-004 | - | Master: Inventory Dimension | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 594 baris controller, 1295 baris tes |
-| STK-02-005 | - | Master: Item | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 2170 baris controller, 2486 baris tes; child: Company Restriction, Item Barcode, Item Customer Detail, Item Default, Item Reorder, Item Supplier, Item Tax, I... |
+| STK-02-005 | dikerjakan | Master: Item | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 23 Des 2026 (sesi stock): `erp_stock_core::item`: autoname (naming series/Item Code), validasi UOM dan faktor konversi, tipe item, naming series serial/batch... |
 | STK-02-006 | selesai | Master: Item Alternative | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Item Alternative: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-007 | dikerjakan | Master: Item Attribute | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi numeric/duplikat, propagasi disabled: masters.rs, tests/masters.rs (memory+PG). Belum: dampak ke item varian. |
 | STK-02-008 | selesai | Master: Item Lead Time | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Kapasitas per hari dan supplier: masters.rs, tests/masters.rs (memory+PG). |
@@ -52,11 +52,11 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-02-010 | selesai | Master: Item Price | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi, detail price list/item, duplikat: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-011 | dikerjakan | Master: Manufacturer | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | CRUD diuji: masters.rs, tests/masters.rs (memory+PG). Belum: onload address/contact. |
 | STK-02-012 | selesai | Master: Price List | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi, default di Settings (bila ada), sinkron Item Price: masters.rs, tests/masters.rs (memory+PG). |
-| STK-02-013 | - | Master: Putaway Rule | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 573 baris controller, 880 baris tes |
+| STK-02-013 | dikerjakan | Master: Putaway Rule | L | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 23 Des 2026 (sesi stock): Validasi duplikat, gudang, item stok, company, kapasitas (UOM ke stock UOM) vs saldo, prioritas; `available_capacity`. Belum: `appl... |
 | STK-02-014 | selesai | Master: Quality Inspection Parameter | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-015 | selesai | Master: Quality Inspection Parameter Group | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; CRUD diuji: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-016 | selesai | Master: Quality Inspection Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Parameter ganda dan kriteria: masters.rs, tests/masters.rs (memory+PG). |
-| STK-02-017 | - | Master: Serial No | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 327 baris controller, 578 baris tes |
+| STK-02-017 | dikerjakan | Master: Serial No | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | 23 Des 2026 (sesi stock): Nomor seri unik per Item, gudang hanya lewat transaksi (`via_stock_ledger`), status pemeliharaan, field stok terkunci, cek pemakaia... |
 | STK-02-018 | selesai | Master: Shipment Parcel Template | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Dimensi harus > 0: masters.rs, tests/masters.rs (memory+PG). |
 | STK-02-019 | selesai | Master: Stock Closing Balance | S | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_stock_core/tests/plain.rs (memory+PG). |
 | STK-02-020 | dikerjakan | Master: Stock Entry Type | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Stock Entry Type: masters.rs, tests/masters.rs (memory+PG). Belum: ManufactureEntry (bersama Stock Entry). |
@@ -70,11 +70,11 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| STK-03-001 | - | Settings: Delivery Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 36 baris controller, 19 baris tes |
+| STK-03-001 | selesai | Settings: Delivery Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 23 Des 2026 (sesi stock): Lampiran dispatch harus Print Format Delivery Note. |
 | STK-03-002 | dikerjakan | Settings: Item Variant Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | Validasi: crates/erp_stock/src/settings.rs, tests/settings.rs (memory+PG). Belum: pengisian daftar field bawaan varian. |
-| STK-03-003 | - | Settings: Quick Stock Balance | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 102 baris controller, 111 baris tes |
+| STK-03-003 | selesai | Settings: Quick Stock Balance | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | 23 Des 2026 (sesi stock): Whitelist `get_stock_item_details` (permission, barcode, qty dan nilai per tanggal, gudang grup). |
 | STK-03-004 | dikerjakan | Settings: Stock Reposting Settings | S | 3 | `erp_stock` | STK-01-004, FRM-04-002 | Validasi: crates/erp_stock/src/settings.rs, tests/settings.rs (memory+PG). Belum: konversi ke reposting per item-gudang. |
-| STK-03-005 | dikerjakan | Settings: Stock Settings | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Stock Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: naming series Item, property setter, cek repost/reservasi. |
+| STK-03-005 | selesai | Settings: Stock Settings | M | 1 | `erp_stock_core` | STK-01-001, FRM-04-002 | Validasi Stock Settings: settings.rs, tests/ledger.rs (memory+PG). Belum: naming series Item, property setter, cek repost/reservasi. 23 Des 2026 (sesi stock)... |
 
 ## STK-04 Logika inti (engine)
 
@@ -86,7 +86,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-04-002 | - | Port `stock/doctype/stock_entry/services/manufacturing.py` | XL | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 2246 baris Python |
 | STK-04-003 | - | Port `stock/expected_valuation.py` | L | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 1095 baris Python |
 | STK-04-004 | - | Port `stock/valuation_adjustment.py` | L | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 1026 baris Python |
-| STK-04-005 | - | Port `stock/utils.py` | L | 1 | `erp_stock_core` | STK-01-001 | 928 baris Python |
+| STK-04-005 | dikerjakan | Port `stock/utils.py` | L | 1 | `erp_stock_core` | STK-01-001 | 23 Des 2026 (sesi stock): `child_warehouses`, `leaf_warehouses`, `stock_value_on`, `balance_qty_on`; laporan memakai `include_uom` dan pesan reposting di `er... |
 | STK-04-006 | - | Port `stock/doctype/stock_entry/services/disassemble.py` | L | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 883 baris Python |
 | STK-04-007 | - | Port `stock/doctype/stock_entry/services/material_transfer.py` | L | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 833 baris Python |
 | STK-04-008 | - | Port `stock/doctype/delivery_note/services/billing_status.py` | L | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 809 baris Python |
@@ -134,7 +134,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-04-050 | - | Port `stock/services/quality_inspection_service.py` | M | 1 | `erp_stock_core` | STK-01-001 | 210 baris Python |
 | STK-04-051 | - | Port `stock/doctype/stock_entry/stock_entry_utils.py` | M | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 209 baris Python |
 | STK-04-052 | - | Port `stock/page/valuation_rate_breakdown/ledger_checks.py` | M | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 177 baris Python |
-| STK-04-053 | - | Port `stock/doctype/item/item_series.py` | M | 1 | `erp_stock_core` | STK-01-001 | 172 baris Python |
+| STK-04-053 | selesai | Port `stock/doctype/item/item_series.py` | M | 1 | `erp_stock_core` | STK-01-001 | 23 Des 2026 (sesi stock): `erp_stock_core::item_series`; golden 600 kasus vs Python (`tools/golden/item_series.py`). |
 | STK-04-054 | - | Port `stock/stock_ledger_audit.py` | M | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 167 baris Python |
 | STK-04-055 | - | Port `stock/page/valuation_rate_breakdown/legacy.py` | M | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 163 baris Python |
 | STK-04-056 | - | Port `stock/dashboard/item_dashboard.py` | M | 3 | `erp_stock` | STK-01-004, TRX-04-001 | 154 baris Python |
@@ -159,11 +159,11 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-05-002 | - | Transaksi: Delivery Trip | L | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 624 baris controller, 603 baris tes; child: Delivery Stop |
 | STK-05-003 | - | Transaksi: Item Standard Cost | L | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 494 baris controller, 1450 baris tes |
 | STK-05-004 | - | Transaksi: Landed Cost Voucher | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | 953 baris controller, 2292 baris tes; posting GL, posting stok; child: Landed Cost Item, Landed Cost Purchase Receipt, Landed Cost Taxes and Charges, Landed ... |
-| STK-05-005 | - | Transaksi: Material Request | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 836 baris controller, 2388 baris tes; update status dokumen sumber; child: Material Request Item |
+| STK-05-005 | dikerjakan | Transaksi: Material Request | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 23 Des 2026 (sesi stock): Validasi, status, stop/lanjut, `indented_qty` Bin, `requested_qty` Sales Order, `ordered_qty`/`per_ordered` dari Stock Entry dengan... |
 | STK-05-006 | - | Transaksi: Packing Slip | M | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 317 baris controller, 273 baris tes; update status dokumen sumber; child: Packing Slip Item |
-| STK-05-007 | - | Transaksi: Pick List | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 2364 baris controller, 5510 baris tes; update status dokumen sumber; child: Pick List Item |
+| STK-05-007 | dikerjakan | Transaksi: Pick List | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 23 Des 2026 (sesi stock): Lokasi dari saldo Bin dikurangi pegangan Pick List lain, cek stok bebas, `picked_qty`/`per_picked` Sales Order, `picked_qty` Materi... |
 | STK-05-008 | dikerjakan | Transaksi: Purchase Receipt | XL | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003, TRX-04-005 | erp_stock::trade: penerimaan barang tanpa pajak/diskon/retur, Stock Ledger, GL persediaan vs Stock Received But Not Billed, cancel; erp_accounts/tests/buy_se... |
-| STK-05-009 | - | Transaksi: Quality Inspection | L | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 740 baris controller, 969 baris tes; child: Quality Inspection Reading |
+| STK-05-009 | dikerjakan | Transaksi: Quality Inspection | L | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 23 Des 2026 (sesi stock): Controller lengkap dengan formula (pengganti `safe_eval`); golden 750 reading dan 1500 formula (`tools/golden/quality_inspection.py... |
 | STK-05-010 | - | Transaksi: Repost Item Valuation | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | 1358 baris controller, 1771 baris tes; posting stok |
 | STK-05-011 | - | Transaksi: Serial and Batch Bundle | XL | 1 | `erp_stock_core` | STK-01-001, FRM-04-002, STK-04-001, STK-04-005 | 409 baris controller, 5026 baris tes; child: Serial and Batch Entry |
 | STK-05-012 | - | Transaksi: Shipment | M | 3 | `erp_stock` | STK-01-004, FRM-04-002, STK-04-002, STK-04-003 | 248 baris controller, 384 baris tes; child: Shipment Delivery Note, Shipment Parcel |
@@ -242,12 +242,12 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_cr
 | STK-07-039 | - | Laporan (Script Report): Serial and Batch Wise Stock Balance | M | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 214 baris Python, 36 baris JS filter; DocType acuan: Stock Ledger Entry |
 | STK-07-040 | - | Laporan (Script Report): Stock Ageing | XL | 3 | `erp_stock` | FRM-08-001, STK-02-005 | 1450 baris Python, 75 baris JS filter; DocType acuan: Item |
 | STK-07-041 | - | Laporan (Script Report): Stock Analytics | M | 3 | `erp_stock` | FRM-08-001, STK-05-014 | 408 baris Python, 140 baris JS filter; DocType acuan: Stock Entry |
-| STK-07-042 | - | Laporan (Script Report): Stock Balance | L | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 1031 baris Python, 6 baris JS filter; DocType acuan: Stock Ledger Entry |
-| STK-07-043 | - | Laporan (Script Report): Stock Ledger | L | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 1000 baris Python, 173 baris JS filter; DocType acuan: Stock Ledger Entry |
+| STK-07-042 | dikerjakan | Laporan (Script Report): Stock Balance | L | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 23 Des 2026 (sesi stock): Script Report inti: saldo awal/masuk/keluar/akhir per item-gudang, filter company, tanggal, item, item group, brand, gudang, wareho... |
+| STK-07-043 | dikerjakan | Laporan (Script Report): Stock Ledger | L | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 23 Des 2026 (sesi stock): Script Report: rentang tanggal, filter item/brand/item group/gudang/voucher/project/company, User Permission gudang, baris `'Openin... |
 | STK-07-044 | - | Laporan (Script Report): Stock Ledger Entries of Cancelled Vouchers | M | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 325 baris Python, 81 baris JS filter; DocType acuan: Stock Ledger Entry |
 | STK-07-045 | - | Laporan (Script Report): Stock Ledger Invariant Check | M | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 376 baris Python, 90 baris JS filter; DocType acuan: Stock Ledger Entry |
 | STK-07-046 | - | Laporan (Script Report): Stock Ledger Variance | M | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 297 baris Python, 123 baris JS filter; DocType acuan: Stock Ledger Entry |
-| STK-07-047 | - | Laporan (Script Report): Stock Projected Qty | M | 3 | `erp_stock` | FRM-08-001, STK-02-005 | 346 baris Python, 56 baris JS filter; DocType acuan: Item |
+| STK-07-047 | selesai | Laporan (Script Report): Stock Projected Qty | M | 3 | `erp_stock` | FRM-08-001, STK-02-005 | 23 Des 2026 (sesi stock): Script Report: filter company, gudang (subtree), item, item group, brand, `include_uom`, POS reserved (bila DocType POS Invoice ter... |
 | STK-07-048 | - | Laporan (Script Report): Stock Qty vs Batch Qty | M | 3 | `erp_stock` | FRM-08-001, STK-02-005 | 131 baris Python, 74 baris JS filter; DocType acuan: Item |
 | STK-07-049 | - | Laporan (Script Report): Stock Qty vs Serial No Count | M | 3 | `erp_stock` | FRM-08-001, STK-02-005 | 344 baris Python, 69 baris JS filter; DocType acuan: Item |
 | STK-07-050 | - | Laporan (Script Report): Stock Valuation Comparison | L | 3 | `erp_stock` | FRM-08-001, STK-05-015 | 564 baris Python, 283 baris JS filter; DocType acuan: Stock Ledger Entry |

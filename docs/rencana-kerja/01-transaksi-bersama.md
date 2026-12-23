@@ -3,7 +3,7 @@
 Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada di [../01-mesin-transaksi-bersama.md](../01-mesin-transaksi-bersama.md).
 
 **Jumlah tugas:** 40  
-**Selesai:** 0 tugas, 0 dari 275 poin  
+**Selesai:** 6 tugas, 13 dari 275 poin  
 **Total poin relatif:** 275  
 **Sebaran ukuran:** S 19, M 4, L 8, XL 9
 
@@ -21,12 +21,12 @@ Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| TRX-04-001 | - | Port `accounts_controller.py`: AccountsController: mata uang, kurs, pihak, jadwal pembayaran, uang muka, pembulatan | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 2285 baris Python |
+| TRX-04-001 | dikerjakan | Port `accounts_controller.py`: AccountsController: mata uang, kurs, pihak, jadwal pembayaran, uang muka, pembulatan | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 23 Des 2026 (sesi trx-engine): Ada: mata uang dan kurs price list, `get_exchange_rate`, jadwal pembayaran dan jatuh tempo (golden 600 kasus), validasi pihak,... |
 | TRX-04-002 | - | Port `subcontracting_controller.py`: SubcontractingController: bahan dikirim/diterima subkontraktor | XL | 4 | `erp_subcontracting` | FRM-04-002, FRM-02-005 | 2278 baris Python |
-| TRX-04-003 | - | Port `buying_controller.py`: BuyingController: validasi pembelian, landed cost, valuasi item masuk, aset dari pembelian | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005, TRX-04-005 | 2277 baris Python |
+| TRX-04-003 | dikerjakan | Port `buying_controller.py`: BuyingController: validasi pembelian, landed cost, valuasi item masuk, aset dari pembelian | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005, TRX-04-005 | 23 Des 2026 (sesi trx-engine): Ada: `update_valuation_rate` dan aturan barang ditolak (golden 500 kasus). Belum: transfer internal, retur barang ditolak, ser... |
 | TRX-04-004 | - | Port `sales_and_purchase_return.py`: Retur penjualan/pembelian, credit/debit note | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 2066 baris Python |
-| TRX-04-005 | - | Port `stock_controller.py`: StockController: posting SLE, GL perpetual inventory, serial/batch, Quality Inspection | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 1821 baris Python |
-| TRX-04-006 | - | Port `selling_controller.py`: SellingController: validasi penjualan, harga di bawah valuasi, Sales Team | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005, TRX-04-005 | 1692 baris Python |
+| TRX-04-005 | dikerjakan | Port `stock_controller.py`: StockController: posting SLE, GL perpetual inventory, serial/batch, Quality Inspection | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 23 Des 2026 (sesi trx-engine): Ada: item harus ada, faktor konversi, rate per satuan stok, item dari customer, peringatan rate nol, validasi gudang, status C... |
+| TRX-04-006 | dikerjakan | Port `selling_controller.py`: SellingController: validasi penjualan, harga di bawah valuasi, Sales Team | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005, TRX-04-005 | 23 Des 2026 (sesi trx-engine): Ada: komisi dan kontribusi tim sales (golden 400 kasus), batas diskon, harga jual minimum, item ganda, gudang customer, custom... |
 | TRX-04-007 | dikerjakan | Port `taxes_and_totals.py`: Hitung baris, diskon, pajak berantai, pembulatan, grand total (juga dipakai frontend) | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | erp_transactions::taxes_and_totals: port calculate_taxes_and_totals (baris, margin/diskon, pajak berantai dan inklusif, diskon tambahan, pembulatan, grand to... |
 | TRX-04-008 | - | Port `queries.py`: Query pencarian Link field (item, customer, batch, akun, dll.) | XL | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 1566 baris Python |
 | TRX-04-009 | - | Port `subcontracting_inward_controller.py`: Subkontrak masuk (bahan dari pelanggan) | L | 4 | `erp_subcontracting` | FRM-04-002, FRM-02-005 | 1441 baris Python |
@@ -42,8 +42,8 @@ Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada
 | TRX-04-019 | - | Port `draft_links.py`: logika transaksi bersama | S | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 56 baris Python |
 | TRX-04-020 | - | Port `print_settings.py`: logika transaksi bersama | S | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 54 baris Python |
 | TRX-04-021 | - | Port `mapper.py`: logika transaksi bersama | S | 2 | `erp_transactions` | FRM-04-002, FRM-02-005 | 25 baris Python |
-| TRX-04-022 | - | Port `get_item_details.py`: get_item_details: default item, harga, UOM, gudang, pajak per baris | XL | 2 | `erp_transactions` | TRX-04-001 | 2275 baris Python |
-| TRX-04-023 | - | Port `utils.py`: Pricing Rule dan Promotional Scheme | L | 2 | `erp_transactions` | TRX-04-001 | 985 baris Python |
+| TRX-04-022 | dikerjakan | Port `get_item_details.py`: get_item_details: default item, harga, UOM, gudang, pajak per baris | XL | 2 | `erp_transactions` | TRX-04-001 | 23 Des 2026 (sesi trx-engine): Ada: default item/grup/brand, akun, cost center, gudang, UOM, template pajak item dan `item_tax_rate`, kode item pihak, harga ... |
+| TRX-04-023 | dikerjakan | Port `utils.py`: Pricing Rule dan Promotional Scheme | L | 2 | `erp_transactions` | TRX-04-001 | 23 Des 2026 (sesi trx-engine): Ada: cari, saring, dan terapkan Pricing Rule per item (diskon, rate, margin, barang gratis), dipakai `get_item_details`; atura... |
 
 ## TRX-06 Pemetaan antar dokumen
 
@@ -61,7 +61,7 @@ Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| TRX-08-001 | - | Job daily_maintenance: `erpnext.controllers.accounts_controller.update_invoice_status` | S | 2 | `erp_transactions` | FRM-07-002 | - |
+| TRX-08-001 | selesai | Job daily_maintenance: `erpnext.controllers.accounts_controller.update_invoice_status` | S | 2 | `erp_transactions` | FRM-07-002 | 23 Des 2026 (sesi trx-engine): Terdaftar lewat `erp_transactions::register`, diuji (termasuk diulang). Log job ditulis scheduler `frappe_core`. |
 
 ## TRX-09 Endpoint API
 
@@ -70,17 +70,17 @@ Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | TRX-09-001 | - | Endpoint API di `accounts_controller.py` (4) | S | 2 | `erp_transactions` | FRM-06-002 | apply_shipping_rule, get_missing_company_details, set_advances, update_company_master_and_address |
-| TRX-09-002 | - | Endpoint API di `draft_links.py` (1) | S | 2 | `erp_transactions` | FRM-06-002 | get_existing_drafts |
+| TRX-09-002 | selesai | Endpoint API di `draft_links.py` (1) | S | 2 | `erp_transactions` | FRM-06-002 | 23 Des 2026 (sesi trx-engine): `get_existing_drafts` di `api`, izin dicek. |
 | TRX-09-003 | - | Endpoint API di `item_close.py` (1) | S | 2 | `erp_transactions` | FRM-06-002 | update_closed_status |
 | TRX-09-004 | - | Endpoint API di `item_variant.py` (4) | S | 2 | `erp_transactions` | FRM-06-002 | create_variant, create_variant_doc_for_quick_entry, enqueue_multiple_variant_creation, get_variant |
-| TRX-09-005 | - | Endpoint API di `queries.py` (28) | L | 2 | `erp_transactions` | FRM-06-002 | bom, employee_query, get_account_list, get_batch_no, get_batch_numbers, get_blanket_orders, get_delivery_notes_to_be_billed, get_delivery_notes_to_be_receive... |
-| TRX-09-006 | - | Endpoint API di `sales_and_purchase_return.py` (3) | S | 2 | `erp_transactions` | FRM-06-002 | get_invoice_item_returned_qty, get_payment_data, is_invoice_returnable |
+| TRX-09-005 | selesai | Endpoint API di `queries.py` (28) | L | 2 | `erp_transactions` | FRM-06-002 | 23 Des 2026 (sesi trx-engine): Ke-28 query di `queries`, terdaftar sebagai search query field Link dan fungsi whitelist; semuanya diuji. Urutan dan halaman d... |
+| TRX-09-006 | selesai | Endpoint API di `sales_and_purchase_return.py` (3) | S | 2 | `erp_transactions` | FRM-06-002 | 23 Des 2026 (sesi trx-engine): `get_payment_data`, `get_invoice_item_returned_qty`, `is_invoice_returnable`. |
 | TRX-09-007 | - | Endpoint API di `selling_controller.py` (1) | S | 2 | `erp_transactions` | FRM-06-002 | process_item_selection |
-| TRX-09-008 | - | Endpoint API di `stock_controller.py` (5) | S | 2 | `erp_transactions` | FRM-06-002 | check_item_quality_inspection, make_quality_inspections, show_accounting_ledger_preview, show_payment_ledger_preview, show_stock_ledger_preview |
+| TRX-09-008 | dikerjakan | Endpoint API di `stock_controller.py` (5) | S | 2 | `erp_transactions` | FRM-06-002 | 23 Des 2026 (sesi trx-engine): Ada: `check_item_quality_inspection`. Belum: `make_quality_inspections` (membuat dokumen) dan tiga preview ledger (butuh forma... |
 | TRX-09-009 | - | Endpoint API di `subcontracting_controller.py` (2) | S | 4 | `erp_subcontracting` | FRM-06-002 | get_current_stock, get_materials_from_supplier |
 | TRX-09-010 | - | Endpoint API di `subcontracting_inward_controller.py` (1) | S | 4 | `erp_subcontracting` | FRM-06-002 | get_fg_reference_names |
-| TRX-09-011 | - | Endpoint API di `taxes_and_totals.py` (2) | S | 2 | `erp_transactions` | FRM-06-002 | get_round_off_applicable_accounts, get_rounding_tax_settings |
-| TRX-09-012 | - | Endpoint API di `trends.py` (1) | S | 2 | `erp_transactions` | FRM-06-002 | get_period_date_ranges |
+| TRX-09-011 | selesai | Endpoint API di `taxes_and_totals.py` (2) | S | 2 | `erp_transactions` | FRM-06-002 | 23 Des 2026 (sesi trx-engine): `get_round_off_applicable_accounts`, `get_rounding_tax_settings` di `api`; kontrak di dokumentasi modul, butuh login, diuji le... |
+| TRX-09-012 | selesai | Endpoint API di `trends.py` (1) | S | 2 | `erp_transactions` | FRM-06-002 | 23 Des 2026 (sesi trx-engine): `get_period_date_ranges`, sama seperti di atas. |
 
 ## TRX-11 Uji integrasi dan penerimaan modul
 
@@ -88,4 +88,4 @@ Port `erpnext/controllers` dan fungsi transaksi lintas modul. Latar belakang ada
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| TRX-11-001 | dikerjakan | Golden test taxes_and_totals dan pricing: skenario diskon, pajak inklusif, multi-mata uang, pembulatan | L | 2 | `erp_transactions` | TRX-04-007, TRX-04-001, TRX-04-005, TRX-04-023 | Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023. |
+| TRX-11-001 | dikerjakan | Golden test taxes_and_totals dan pricing: skenario diskon, pajak inklusif, multi-mata uang, pembulatan | L | 2 | `erp_transactions` | TRX-04-007, TRX-04-001, TRX-04-005, TRX-04-023 | Golden test taxes_and_totals (diskon, pajak inklusif, multi mata uang, pembulatan) ada; pricing menunggu TRX-04-023. 23 Des 2026 (sesi trx-engine): Bagian pr... |
