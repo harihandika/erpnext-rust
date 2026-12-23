@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): `55a299f` (run 51337713538).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): `a941cdf` (run 51342450415).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -24,6 +24,11 @@ ambil versi barunya.
 | `1c922e6` | POS pada Sales Invoice: POS Profile, pembayaran, kembalian, write off, GL, sesi kasir wajib | bagian ACC-05-029: dikerjakan |
 | `e7a1a33` | ACC-05-016 POS Opening Entry, ACC-05-013 POS Closing Entry (mode Sales Invoice); `get_invoices`, `get_cashiers` (bagian ACC-09-043) | dikerjakan |
 | `d271eaf` | ACC-07-023 Customer Ledger Summary, ACC-07-051 Supplier Ledger Summary (belum golden test) | dikerjakan |
+| `ea532d5`, `a66202b` | ACC-07-014 Cash Flow (belum golden test) | dikerjakan |
+| `e660b07` | ACC-07-028 Financial Ratios (belum golden test) | dikerjakan |
+| `be139d9` | ACC-07-048 Sales Register, ACC-07-043 Purchase Register (belum `include_payments`, belum golden test) | dikerjakan |
+| `75beae0` | ACC-09-029 `journal_entry.py` (8 dari 9; `get_balance_for_periodic_accounting` ditolak), ACC-09-030 mapper (3 dari 4; antar company belum) | dikerjakan |
+| `0b40af8`, `8af3e19` | ACC-09-059 `subscription.py` (4 dari 6; heatmap dan plan dimensions belum), ACC-09-012 `bank_guarantee.py` | 059 dikerjakan, 012 selesai |
 
 Catatan untuk tugas di atas:
 
@@ -112,8 +117,8 @@ Catatan untuk tugas di atas:
 
 ## Belum dikerjakan
 
-- Laporan: Cash Flow, Financial Ratios, Dimension-wise Accounts Balance, Budget Variance, Consolidated Trial
-  Balance/Financial Statement, Sales/Purchase Register.
+- Laporan: Dimension-wise Accounts Balance, Budget Variance, Consolidated Trial Balance/Financial Statement,
+  item-wise register, POS Register, Sales Payment Summary.
 - Endpoint master data ACC-09 (account, chart of accounts, cost center, journal entry template, dan lain-lain);
   sebagian milik `erp_accounts_core`.
 - Job terjadwal ACC-08 (fiscal year otomatis, revaluasi otomatis, ledger health).
