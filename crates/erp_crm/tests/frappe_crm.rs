@@ -28,7 +28,8 @@ fn prospect_from_crm_deal() -> Result<()> {
     let mut ctx = Ctx::new(&mut *store_box, &reg, "Administrator");
     ctx.flags.ignore_links = true;
     users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
-    let deal = json!({"organization": "PT Uji", "contacts": [{"full_name": "Ani", "email": "ani@uji.test"}]});
+    let deal = json!({"organization": "PT Uji", "erpnext_company": "_Test Company",
+        "contacts": [{"full_name": "Ani", "email": "ani@uji.test"}]});
     assert!(call(&mut ctx, deal.clone()).is_err());
 
     single::set_value(
