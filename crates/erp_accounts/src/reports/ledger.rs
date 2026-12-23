@@ -20,7 +20,7 @@ use crate::common::{Money, permitted};
 const GL: &str = "GL Entry";
 const PLE: &str = "Payment Ledger Entry";
 
-fn column(fieldname: &str, label: &str, fieldtype: &str, options: &str, width: u32) -> Column {
+pub(super) fn column(fieldname: &str, label: &str, fieldtype: &str, options: &str, width: u32) -> Column {
     Column {
         fieldname: fieldname.into(),
         label: label.into(),
@@ -31,11 +31,11 @@ fn column(fieldname: &str, label: &str, fieldtype: &str, options: &str, width: u
     }
 }
 
-fn row<const N: usize>(cells: [(&str, Value); N]) -> Row {
+pub(super) fn row<const N: usize>(cells: [(&str, Value); N]) -> Row {
     cells.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
-fn day(value: Option<NaiveDate>) -> Value {
+pub(super) fn day(value: Option<NaiveDate>) -> Value {
     value.map_or(Value::Null, |d| Value::from(d.to_string()))
 }
 
@@ -47,7 +47,7 @@ fn mandatory_company(filters: &Row) -> Result<String> {
 }
 
 /// `validate_company_permission`: role pada Company dan User Permission atas Company saja.
-fn company_permitted(ctx: &mut Ctx<'_>, company: &str) -> Result<()> {
+pub(super) fn company_permitted(ctx: &mut Ctx<'_>, company: &str) -> Result<()> {
     let denied = || {
         Err(Error::PermissionDenied(format!(
             "You are not permitted to view {company}"
@@ -75,7 +75,7 @@ fn company_permitted(ctx: &mut Ctx<'_>, company: &str) -> Result<()> {
 }
 
 /// Baris yang boleh dilihat pengguna (User Permission pada Link-nya).
-fn visible(ctx: &mut Ctx<'_>, doctype: &str, rows: Vec<Row>) -> Result<Vec<Row>> {
+pub(super) fn visible(ctx: &mut Ctx<'_>, doctype: &str, rows: Vec<Row>) -> Result<Vec<Row>> {
     if ctx.flags.ignore_permissions || permissions::user_permissions(ctx)?.is_empty() {
         return Ok(rows);
     }
@@ -89,7 +89,7 @@ fn visible(ctx: &mut Ctx<'_>, doctype: &str, rows: Vec<Row>) -> Result<Vec<Row>>
 }
 
 /// GL Entry aktif satu Company.
-fn gl_rows(ctx: &mut Ctx<'_>, company: &str) -> Result<Vec<Row>> {
+pub(super) fn gl_rows(ctx: &mut Ctx<'_>, company: &str) -> Result<Vec<Row>> {
     let rows = ctx.store.find(GL, &[("company", Value::from(company))])?;
     let rows = rows.into_iter().filter(|r| !on(r, "is_cancelled")).collect();
     visible(ctx, GL, rows)

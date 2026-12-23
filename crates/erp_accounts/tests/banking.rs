@@ -890,3 +890,96 @@ fn ledger_reports_from_invoice_and_payment() -> Result<()> {
     assert_eq!(amount(&out.result[0], "closing_debit"), 60_000);
     Ok(())
 }
+
+#[test]
+fn summary_and_integrity_reports() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi Santoso", "docstatus": 0}))?,
+    )?;
+    let si = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    pay(&mut ctx, &si.base.name, 40_000)?;
+    let run = |ctx: &mut Ctx<'_>, name: &str, filters: Value| report::run(ctx, name, &row(filters)?);
+    let amount = |r: &Row, k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0).round() as i64;
+
+    let out = run(
+        &mut ctx,
+        "Accounts Receivable Summary",
+        json!({"company": "_C", "report_date": "2026-12-22", "show_gl_balance": 1}),
+    )?;
+    let party = &out.result[0];
+    assert_eq!(party["party"], json!("Budi"));
+    assert_eq!(amount(party, "invoiced"), 100_000);
+    assert_eq!(amount(party, "paid"), 40_000);
+    assert_eq!(amount(party, "outstanding"), 60_000);
+    assert_eq!(amount(party, "range1"), 60_000);
+    assert_eq!(amount(party, "gl_balance"), 60_000);
+    assert_eq!(amount(party, "diff"), 0);
+    assert_eq!(out.result.len(), 2, "baris total ditambahkan kerangka");
+
+    let out = run(
+        &mut ctx,
+        "Account Balance",
+        json!({"company": "_C", "report_date": "2026-12-22"}),
+    )?;
+    let balance = |name: &str| {
+        out.result
+            .iter()
+            .find(|r| r.get("account") == Some(&json!(name)))
+            .map(|r| amount(r, "balance"))
+    };
+    assert_eq!(balance("Piutang - C"), Some(60_000));
+    assert_eq!(balance("Kas - C"), Some(40_000));
+    assert_eq!(balance("Penjualan - C"), Some(-100_000));
+
+    let out = run(&mut ctx, "Trial Balance (Simple)", json!({"company": "_C"}))?;
+    let total = out
+        .result
+        .last()
+        .map(|r| (amount(r, "Debit"), amount(r, "Credit")));
+    assert_eq!(total, Some((140_000, 140_000)));
+
+    let period = json!({"company": "_C", "from_date": "2026-01-01", "to_date": "2026-12-31"});
+    let out = run(&mut ctx, "Invalid Ledger Entries", period.clone())?;
+    assert!(out.result.is_empty(), "{:?}", out.result);
+    let out = run(
+        &mut ctx,
+        "General and Payment Ledger Comparison",
+        json!({"company": "_C"}),
+    )?;
+    assert!(out.result.is_empty(), "{:?}", out.result);
+
+    // Payment Ledger yang dilepas tanpa membatalkan GL muncul sebagai selisih
+    let entries = ctx.store.find(
+        "Payment Ledger Entry",
+        &[("voucher_type", Value::from("Payment Entry"))],
+    )?;
+    let name = entries[0]["name"].as_str().unwrap_or("").to_string();
+    frappe_core::store::set_value(
+        ctx.store,
+        "Payment Ledger Entry",
+        &name,
+        &[("delinked", Value::from(1))],
+    )?;
+    let out = run(
+        &mut ctx,
+        "General and Payment Ledger Comparison",
+        json!({"company": "_C"}),
+    )?;
+    assert_eq!(out.result.len(), 1);
+    assert_eq!(amount(&out.result[0], "gl_balance"), -40_000);
+    assert_eq!(out.result[0]["pl_balance"], Value::Null);
+
+    // voucher yang dibuat draft lagi masih meninggalkan baris buku besar
+    frappe_core::store::set_value(
+        ctx.store,
+        "Sales Invoice",
+        &si.base.name,
+        &[("docstatus", Value::from(0))],
+    )?;
+    let out = run(&mut ctx, "Invalid Ledger Entries", period)?;
+    assert_eq!(out.result.len(), 1);
+    assert_eq!(out.result[0]["voucher_no"], json!(si.base.name));
+    Ok(())
+}

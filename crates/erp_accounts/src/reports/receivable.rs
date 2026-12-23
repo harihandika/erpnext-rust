@@ -68,7 +68,7 @@ struct Future {
 type Futures = HashMap<(String, String), Vec<Future>>;
 
 /// Rentang umur dari teks filter `range` (`"30, 60, 90, 120"`).
-fn ranges(filters: &Row) -> Vec<String> {
+pub(crate) fn ranges(filters: &Row) -> Vec<String> {
     let text = match get(filters, "range") {
         "" => "30, 60, 90, 120",
         t => t,
@@ -78,6 +78,19 @@ fn ranges(filters: &Row) -> Vec<String> {
         .filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
         .map(str::to_string)
         .collect()
+}
+
+/// Judul kolom umur (`setup_ageing_columns`): `<0`, `0-30`, ..., `121-Above`; indeksnya nomor `range`.
+pub(crate) fn ageing_labels(ranges: &[String]) -> Vec<String> {
+    let mut labels = vec!["<0".to_string()];
+    let mut previous = 0i64;
+    for current in ranges.iter().map(String::as_str).chain(["Above"]) {
+        labels.push(format!("{previous}-{current}"));
+        if let Ok(value) = current.parse::<i64>() {
+            previous = value + 1;
+        }
+    }
+    labels
 }
 
 /// Nilai umur per rentang (`set_ageing` dan `get_ageing_data`).
@@ -1072,21 +1085,8 @@ fn columns(account_type: &str, ranges: &[String], filters: &Row) -> Vec<Column> 
     add(note, "credit_note", "Currency", None, 120);
     add("Outstanding Amount", "outstanding", "Currency", None, 120);
     add("Age (Days)", "age", "Int", None, 80);
-    // setup_ageing_columns
-    add("<0", "range0", "Currency", None, 120);
-    let mut previous = 0i64;
-    let labels: Vec<String> = ranges.iter().cloned().chain(["Above".to_string()]).collect();
-    for (i, current) in labels.iter().enumerate() {
-        add(
-            &format!("{previous}-{current}"),
-            &format!("range{}", i + 1),
-            "Currency",
-            None,
-            120,
-        );
-        if let Ok(value) = current.parse::<i64>() {
-            previous = value + 1;
-        }
+    for (i, range) in ageing_labels(ranges).iter().enumerate() {
+        add(range, &format!("range{i}"), "Currency", None, 120);
     }
     add("Currency", "currency", "Link", Some("Currency"), 80);
     if on(filters, "show_future_payments") {

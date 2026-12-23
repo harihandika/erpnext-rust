@@ -16,8 +16,10 @@ pub mod bank_clearance_summary;
 pub mod bank_reconciliation_statement;
 pub mod financial_statements;
 pub mod general_ledger;
+pub mod integrity;
 pub mod ledger;
 pub mod receivable;
+pub mod summary;
 pub mod trial_balance;
 
 pub(crate) const ACCOUNTS_ROLES: &[&str] = &["Accounts User", "Accounts Manager", "Auditor"];
@@ -108,6 +110,48 @@ pub fn register(reg: &mut Registry) {
             roles: ACCOUNTS_ROLES,
             add_total_row: false,
             execute: ledger::trial_balance_for_party,
+        },
+        Report {
+            name: "Accounts Receivable Summary",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: true,
+            execute: summary::receivable_summary,
+        },
+        Report {
+            name: "Accounts Payable Summary",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
+            add_total_row: true,
+            execute: summary::payable_summary,
+        },
+        Report {
+            name: "Account Balance",
+            ref_doctype: "Bank Account",
+            roles: &[],
+            add_total_row: false,
+            execute: summary::account_balance,
+        },
+        Report {
+            name: "Trial Balance (Simple)",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: true,
+            execute: summary::trial_balance_simple,
+        },
+        Report {
+            name: "Invalid Ledger Entries",
+            ref_doctype: "GL Entry",
+            roles: &[],
+            add_total_row: false,
+            execute: integrity::invalid_ledger_entries,
+        },
+        Report {
+            name: "General and Payment Ledger Comparison",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: integrity::ledger_comparison,
         },
     ] {
         reg.report(report);
