@@ -774,3 +774,64 @@ fn closed_accounting_period_blocks_documents() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn payment_reconciliation_allocates_unused_payment() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let second = invoice(&mut ctx, "2026-12-02", "2026-12-31", None)?;
+    let paid = movement(&mut ctx, "BA - C", "deposit", "MUKA", 150_000)?;
+    let made = tool(
+        &mut ctx,
+        "create_bulk_payment_entry_and_reconcile",
+        json!({"bank_transaction_names": [paid], "party_type": "Customer", "party": "Budi",
+            "account": "Piutang - C"}),
+    )?;
+    let payment = made[0]["payment_entry"]["name"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+
+    let path = "erpnext.accounts.doctype.payment_reconciliation.payment_reconciliation";
+    let step = |ctx: &mut Ctx<'_>, name: &str, doc: &Value| {
+        call(ctx, &format!("{path}.{name}"), "POST", json!({"docs": doc}))
+    };
+    let filters = json!({"company": "_C", "party_type": "Customer", "party": "Budi",
+        "receivable_payable_account": "Piutang - C"});
+    let doc = step(&mut ctx, "get_unreconciled_entries", &filters)?;
+    assert_eq!(doc["payments"][0]["reference_name"], json!(payment));
+    assert_eq!(doc["invoices"].as_array().map(Vec::len), Some(2));
+    let doc = step(&mut ctx, "allocate_entries", &doc)?;
+    assert_eq!(doc["allocation"].as_array().map(Vec::len), Some(2));
+    let after = step(&mut ctx, "reconcile", &doc)?;
+    // 150.000 melunasi faktur pertama dan separuh faktur kedua
+    assert_eq!(after["payments"].as_array().map(Vec::len), Some(0));
+    assert_eq!(after["invoices"].as_array().map(Vec::len), Some(1));
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 0);
+    assert_eq!(outstanding(&mut ctx, &second.base.name)?, 50_000);
+    assert!(
+        message(step(&mut ctx, "reconcile", &doc)).contains("modified after you pulled it"),
+        "alokasi lama ditolak"
+    );
+
+    // membatalkan pembayaran mengembalikan outstanding
+    let mut entry: PaymentEntry = document::get(&mut ctx, &payment)?;
+    document::cancel(&mut ctx, &mut entry)?;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+    assert_eq!(outstanding(&mut ctx, &second.base.name)?, 100_000);
+    Ok(())
+}
+
+fn outstanding(ctx: &mut Ctx<'_>, invoice: &str) -> Result<i64> {
+    let si: SalesInvoice = document::get(ctx, invoice)?;
+    Ok(si
+        .outstanding_amount
+        .normalize()
+        .to_string()
+        .parse()
+        .unwrap_or(-1))
+}

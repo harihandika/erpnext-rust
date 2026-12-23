@@ -198,20 +198,21 @@ pub fn revalued_accounts(
     let mut out = Vec::new();
     for zero in [false, true] {
         for d in balances.iter().filter(|d| d.zero_balance == zero) {
-            let (mut current, mut new, mut new_base, mut gain_loss) = (0.0, 0.0, 0.0, 0.0);
-            if !zero {
-                if d.balance_in_account_currency != 0.0 {
-                    current = d.balance / d.balance_in_account_currency;
-                }
-                new = current_rate(ctx, &d.account_currency, company, posting_date)?;
-                new_base = d.balance_in_account_currency * new;
-                gain_loss = money.flt(new_base) - money.flt(d.balance);
+            let (current, new, new_base, gain_loss) = if !zero {
+                let current = if d.balance_in_account_currency == 0.0 {
+                    0.0
+                } else {
+                    d.balance / d.balance_in_account_currency
+                };
+                let new = current_rate(ctx, &d.account_currency, company, posting_date)?;
+                let new_base = d.balance_in_account_currency * new;
+                (current, new, new_base, money.flt(new_base) - money.flt(d.balance))
             } else if d.balance != 0.0 {
-                gain_loss = -money.flt(d.balance);
+                (0.0, 0.0, 0.0, -money.flt(d.balance))
             } else {
-                current = rate_of_last_entry(ctx, company, d)?;
-                gain_loss = -(current * d.balance_in_account_currency);
-            }
+                let current = rate_of_last_entry(ctx, company, d)?;
+                (current, 0.0, 0.0, -(current * d.balance_in_account_currency))
+            };
             let new_own = if zero { 0.0 } else { d.balance_in_account_currency };
             out.push(ExchangeRateRevaluationAccount {
                 account: optional(&d.account),

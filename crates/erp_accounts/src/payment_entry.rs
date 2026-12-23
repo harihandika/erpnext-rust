@@ -6,7 +6,9 @@
 //! terpisah, referensi Sales/Purchase Order dan Journal Entry, payment term, rekonsiliasi.
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
-use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{
+    Posting, PostingOptions, delink_payment_ledger, make_gl_entries, reverse_gl_entries,
+};
 use erp_accounts_core::masters::validate_account_head;
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
@@ -374,6 +376,7 @@ impl Controller for PaymentEntry {
         remove_from_bank_transaction(ctx, "Payment Entry", &self.base.name)?;
         let before = outstanding_snapshot(ctx, &self.sales_invoices())?;
         reverse_gl_entries(ctx, "Payment Entry", &self.base.name, PostingOptions::default())?;
+        delink_payment_ledger(ctx, "Payment Entry", &self.base.name)?;
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
         store::set_value(

@@ -18,6 +18,7 @@ pub mod dunning;
 pub mod exchange_rate_revaluation;
 pub mod journal_entry;
 pub mod payment_entry;
+pub mod payment_reconciliation;
 mod payment_schedule;
 pub mod period_closing;
 pub mod purchase_invoice;
@@ -52,6 +53,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     bank_reconciliation::register(reg);
     dunning::register(reg);
     exchange_rate_revaluation::register(reg);
+    payment_reconciliation::register(reg);
     Ok(reg)
 }
 

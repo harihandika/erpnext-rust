@@ -740,6 +740,65 @@ fn payment_ledger(ctx: &mut Ctx<'_>, gl_map: &[GlEntry], cancel: bool) -> Result
     Ok(())
 }
 
+/// Ganti Payment Ledger satu voucher dengan hasil `gl_map` terbarunya (rekonsiliasi: referensi voucher berubah
+/// setelah submit, GL tetap).
+pub fn repost_payment_ledger(
+    ctx: &mut Ctx<'_>,
+    voucher_type: &str,
+    voucher_no: &str,
+    gl_map: Vec<Posting>,
+) -> Result<()> {
+    ctx.transaction(|ctx| {
+        // `_delete_pl_entries`
+        ctx.store.delete(
+            PaymentLedgerEntry::DOCTYPE,
+            &[
+                ("voucher_type", Value::from(voucher_type)),
+                ("voucher_no", Value::from(voucher_no)),
+            ],
+        )?;
+        let entries: Vec<GlEntry> = gl_map.iter().map(|p| p.entry.clone()).collect();
+        payment_ledger(ctx, &entries, false)?;
+        update_outstanding(ctx, &entries, PostingOptions::default())
+    })
+}
+
+/// Lepas sisa Payment Ledger satu voucher yang dibatalkan dan hitung ulang outstanding voucher lawannya. Entri
+/// hasil rekonsiliasi tidak ditemukan lewat GL Entry, yang masih menunjuk voucher lawan lama.
+pub fn delink_payment_ledger(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<()> {
+    if !ctx.registry.has(PaymentLedgerEntry::DOCTYPE) {
+        return Ok(());
+    }
+    ctx.transaction(|ctx| {
+        let rows = ctx.store.find(
+            PaymentLedgerEntry::DOCTYPE,
+            &[
+                ("voucher_type", Value::from(voucher_type)),
+                ("voucher_no", Value::from(voucher_no)),
+                ("delinked", Value::from(0)),
+            ],
+        )?;
+        let optional = |row: &Row, key: &str| Some(text(row, key).to_string()).filter(|v| !v.is_empty());
+        let mut entries = Vec::new();
+        for row in rows {
+            store::set_value(
+                ctx.store,
+                PaymentLedgerEntry::DOCTYPE,
+                text(&row, "name"),
+                &[("delinked", Value::from(1))],
+            )?;
+            entries.push(GlEntry {
+                account: optional(&row, "account"),
+                party: optional(&row, "party"),
+                against_voucher_type: optional(&row, "against_voucher_type"),
+                against_voucher: optional(&row, "against_voucher_no"),
+                ..GlEntry::default()
+            });
+        }
+        update_outstanding(ctx, &entries, PostingOptions::default())
+    })
+}
+
 /// `make_entry`: satu GL Entry dibuat dan langsung submit.
 fn make_entry(ctx: &mut Ctx<'_>, entry: &GlEntry) -> Result<()> {
     let mut gle = entry.clone();
