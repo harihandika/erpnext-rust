@@ -449,21 +449,16 @@ impl Billing {
             invoice["apply_discount_on"] =
                 json!(set(&self.0.apply_additional_discount).unwrap_or("Grand Total"));
         }
-        if sales {
-            let mut doc: SalesInvoice = serde_json::from_value(invoice)?;
-            document::insert(ctx, &mut doc)?;
-            if self.0.submit_invoice {
-                document::submit(ctx, &mut doc)?;
-            }
-            Ok(doc.base.name)
+        // `invoice.flags.ignore_mandatory`: subscription tidak selalu punya price list dan sejenisnya
+        let kept = ctx.flags.ignore_mandatory;
+        ctx.flags.ignore_mandatory = true;
+        let name = if sales {
+            save_invoice::<SalesInvoice>(ctx, invoice, self.0.submit_invoice)
         } else {
-            let mut doc: PurchaseInvoice = serde_json::from_value(invoice)?;
-            document::insert(ctx, &mut doc)?;
-            if self.0.submit_invoice {
-                document::submit(ctx, &mut doc)?;
-            }
-            Ok(doc.base.name)
-        }
+            save_invoice::<PurchaseInvoice>(ctx, invoice, self.0.submit_invoice)
+        };
+        ctx.flags.ignore_mandatory = kept;
+        name
     }
 
     /// `process`: tagih bila sudah waktunya, geser periode, dan perbarui status.
@@ -641,6 +636,15 @@ impl Controller for Billing {
         }
         Ok(())
     }
+}
+
+fn save_invoice<T: Controller>(ctx: &mut Ctx<'_>, invoice: Value, submit: bool) -> Result<String> {
+    let mut doc: T = serde_json::from_value(invoice)?;
+    document::insert(ctx, &mut doc)?;
+    if submit {
+        document::submit(ctx, &mut doc)?;
+    }
+    Ok(doc.base().name.clone())
 }
 
 /// `get_plan_rate`.
