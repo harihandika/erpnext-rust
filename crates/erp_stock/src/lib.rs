@@ -13,6 +13,7 @@ pub mod bin_qty;
 mod common;
 pub mod company_restriction;
 pub mod delivery_trip;
+pub mod endpoints;
 mod inspection;
 pub mod landed_cost;
 pub mod mappers;
@@ -63,6 +64,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     delivery_trip::register(reg);
     shipment::register(reg);
     reorder::register(reg);
+    endpoints::register(reg);
     quick_stock_balance::register(reg);
     reports::register(reg);
     Ok(reg)
