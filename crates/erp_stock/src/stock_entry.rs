@@ -6,7 +6,7 @@
 //! membalikkannya.
 //!
 //! Belum: manufaktur/repack/subkontrak/disassemble, serial/batch, biaya tambahan dan landed cost, work order,
-//! material request, pick list, reservasi stok, putaway, dan transit.
+//! pick list, reservasi stok, putaway, dan transit.
 
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
@@ -24,6 +24,7 @@ use crate::StockEntry;
 use crate::common::{
     Line, Precision, Voucher, decimal, flag, float, number, row_of, s, set, stock_gl_map, text, throw,
 };
+use crate::material_request::update_from_stock_entry;
 use crate::repost::repost;
 
 impl StockEntry {
@@ -36,6 +37,20 @@ impl StockEntry {
             return throw("Posting Date is required");
         };
         Ok(posting_datetime(date, self.posting_time))
+    }
+
+    /// `validate_material_request`: item baris harus sama dengan baris Material Request yang dirujuk.
+    fn check_material_requests(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        for (i, row) in self.items.iter().enumerate() {
+            let Some(request) = set(&row.material_request) else {
+                continue;
+            };
+            let detail = row_of(ctx, "Material Request Item", s(&row.material_request_item))?;
+            if text(&detail, "parent") != request || text(&detail, "item_code") != s(&row.item_code) {
+                return throw(format!("Item for row {} does not match Material Request", i + 1));
+            }
+        }
+        Ok(())
     }
 
     fn set_warehouses(&mut self) -> Result<()> {
@@ -349,20 +364,16 @@ impl Controller for StockEntry {
             || set(&self.subcontracting_order).is_some()
             || set(&self.outgoing_stock_entry).is_some()
             || self.add_to_transit
-            || self
-                .items
-                .iter()
-                .any(|r| set(&r.material_request).is_some() || set(&r.against_stock_entry).is_some())
+            || self.items.iter().any(|r| set(&r.against_stock_entry).is_some())
         {
-            return throw(
-                "Stock Entry linked to Work Order, order, transit, or Material Request is not supported yet",
-            );
+            return throw("Stock Entry linked to Work Order, order, or transit is not supported yet");
         }
         if !self.additional_costs.is_empty() {
             return throw("Additional costs are not supported yet");
         }
         self.set_warehouses()?;
         self.set_item_details(ctx)?;
+        self.check_material_requests(ctx)?;
         self.set_rates(ctx)
     }
 
@@ -372,7 +383,7 @@ impl Controller for StockEntry {
             let gl_map = self.gl_map(ctx)?;
             make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         }
-        Ok(())
+        update_from_stock_entry(ctx, &self.base.name, true)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -381,6 +392,7 @@ impl Controller for StockEntry {
         entries.reverse();
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
-        reverse_gl_entries(ctx, "Stock Entry", &self.base.name, PostingOptions::default())
+        reverse_gl_entries(ctx, "Stock Entry", &self.base.name, PostingOptions::default())?;
+        update_from_stock_entry(ctx, &self.base.name, false)
     }
 }

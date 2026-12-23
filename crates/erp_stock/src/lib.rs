@@ -10,6 +10,7 @@ pub mod doctypes {
 }
 
 mod common;
+pub mod material_request;
 pub mod quality_inspection;
 pub mod quick_stock_balance;
 pub mod reports;
@@ -32,6 +33,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<DeliverySettings>()
         .controller::<ItemVariantSettings>()
+        .controller::<MaterialRequest>()
         .controller::<QualityInspection>()
         .controller::<QuickStockBalance>()
         .controller::<StockRepostingSettings>()
@@ -39,6 +41,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PurchaseReceipt>()
         .controller::<StockEntry>()
         .controller::<StockReconciliation>();
+    material_request::register(reg);
     quick_stock_balance::register(reg);
     reports::register(reg);
     Ok(reg)

@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use erp_stock::StockEntry;
+use erp_stock::{MaterialRequest, StockEntry};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -448,5 +448,142 @@ fn stock_projected_qty_report() -> Result<()> {
 
     let out = report::run(&mut ctx, "Stock Projected Qty", &row(json!({"brand": "Lain"}))?)?;
     assert!(out.result.is_empty());
+    Ok(())
+}
+
+fn request(kind: &str, item: Value) -> Result<MaterialRequest> {
+    Ok(serde_json::from_value(
+        json!({"material_request_type": kind, "company": "_C", "naming_series": "MAT-MR-.YYYY.-",
+        "transaction_date": "2026-12-22", "items": [item]}),
+    )?)
+}
+
+/// (status, per_ordered) tersimpan dan (indented_qty, projected_qty) Bin.
+fn request_state(
+    ctx: &mut Ctx<'_>,
+    name: &str,
+    warehouse: &str,
+) -> Result<(String, Decimal, Decimal, Decimal)> {
+    let doc: MaterialRequest = document::get(ctx, name)?;
+    let rows = ctx.store.find("Bin", &[("warehouse", Value::from(warehouse))])?;
+    Ok((
+        doc.status.unwrap_or_default(),
+        doc.per_ordered.normalize(),
+        number(&rows[0], "indented_qty"),
+        number(&rows[0], "projected_qty"),
+    ))
+}
+
+#[test]
+fn material_request_lifecycle() -> Result<()> {
+    setup!(ctx);
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 20, "basic_rate": 10, "t_warehouse": "Gudang - C"}),
+    )?;
+    let wanted = json!({"item_code": "A", "qty": 10, "schedule_date": "2026-12-25",
+        "warehouse": "Cabang - C", "from_warehouse": "Gudang - C"});
+    let mut doc = request("Material Transfer", wanted.clone())?;
+    document::insert(&mut ctx, &mut doc)?;
+    assert_eq!(doc.base.name, "MAT-MR-2026-00001");
+    assert_eq!(doc.status.as_deref(), Some("Draft"));
+    assert_eq!(
+        doc.title.as_deref(),
+        Some("Material Transfer Request for Barang A")
+    );
+    assert_eq!(doc.items[0].stock_qty, dec(10));
+    assert_eq!(doc.schedule_date, NaiveDate::from_ymd_opt(2026, 12, 25));
+    document::submit(&mut ctx, &mut doc)?;
+    let name = doc.base.name.clone();
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Pending".into(), dec(0), dec(10), dec(10))
+    );
+
+    let line = |qty: i64| {
+        json!({"item_code": "A", "qty": qty, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C",
+        "material_request": name, "material_request_item": doc.items[0].base.name})
+    };
+    submit(&mut ctx, "Material Transfer", line(4))?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Partially Received".into(), dec(40), dec(6), dec(10))
+    );
+
+    let error = submit(&mut ctx, "Material Transfer", line(7)).expect_err("melebihi permintaan");
+    assert!(
+        error
+            .to_string()
+            .contains("cannot be greater than requested quantity"),
+        "{error}"
+    );
+
+    let mut rest = submit(&mut ctx, "Material Transfer", line(6))?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Transferred".into(), dec(100), dec(0), dec(10))
+    );
+    document::cancel(&mut ctx, &mut rest)?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Partially Received".into(), dec(40), dec(6), dec(10))
+    );
+
+    MaterialRequest::update_status(&mut ctx, &name, "Stopped")?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Stopped".into(), dec(40), dec(0), dec(4))
+    );
+    let error = submit(&mut ctx, "Material Transfer", line(1)).expect_err("sudah dihentikan");
+    assert!(error.to_string().contains("cancelled or stopped"), "{error}");
+    MaterialRequest::update_status(&mut ctx, &name, "Pending")?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Partially Received".into(), dec(40), dec(6), dec(10))
+    );
+
+    // Material Issue mengurangi qty diminta; cancel mengembalikannya
+    let mut issue = request(
+        "Material Issue",
+        json!({"item_code": "A", "qty": 5, "schedule_date": "2026-12-25", "warehouse": "Gudang - C"}),
+    )?;
+    document::insert(&mut ctx, &mut issue)?;
+    document::submit(&mut ctx, &mut issue)?;
+    let indented = |ctx: &mut Ctx<'_>| erp_stock::material_request::indented_qty(ctx, "A", "Gudang - C");
+    assert_eq!(indented(&mut ctx)?, -5.0);
+    document::cancel(&mut ctx, &mut issue)?;
+    assert_eq!(indented(&mut ctx)?, 0.0);
+    let cancelled: MaterialRequest = document::get(&mut ctx, &issue.base.name)?;
+    assert_eq!(cancelled.status.as_deref(), Some("Cancelled"));
+
+    // validasi
+    for (item, message) in [
+        (
+            json!({"item_code": "A", "qty": 1, "warehouse": "Gudang - C"}),
+            "Please enter the Required By",
+        ),
+        (
+            json!({"item_code": "A", "qty": 1, "schedule_date": "2026-12-01", "warehouse": "Gudang - C"}),
+            "cannot be before",
+        ),
+        (
+            json!({"item_code": "A", "qty": 1, "schedule_date": "2026-12-25"}),
+            "Warehouse is mandatory",
+        ),
+        (
+            json!({"item_code": "A", "qty": 1, "schedule_date": "2026-12-25",
+                "warehouse": "Gudang - C", "from_warehouse": "Gudang - C"}),
+            "cannot be same",
+        ),
+    ] {
+        let mut bad = request("Material Transfer", item)?;
+        let error = document::insert(&mut ctx, &mut bad).expect_err(message);
+        assert!(error.to_string().contains(message), "{error}");
+    }
+    let mut twice = request("Material Transfer", wanted.clone())?;
+    twice.items.push(serde_json::from_value(wanted)?);
+    let error = document::insert(&mut ctx, &mut twice).expect_err("baris ganda");
+    assert!(error.to_string().contains("multiple times"), "{error}");
     Ok(())
 }
