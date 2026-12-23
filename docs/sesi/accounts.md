@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): `a941cdf` (run 51342450415).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): `4213564` (run 51346629911).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -29,8 +29,14 @@ ambil versi barunya.
 | `be139d9` | ACC-07-048 Sales Register, ACC-07-043 Purchase Register (belum `include_payments`, belum golden test) | dikerjakan |
 | `75beae0` | ACC-09-029 `journal_entry.py` (8 dari 9; `get_balance_for_periodic_accounting` ditolak), ACC-09-030 mapper (3 dari 4; antar company belum) | dikerjakan |
 | `0b40af8`, `8af3e19` | ACC-09-059 `subscription.py` (4 dari 6; heatmap dan plan dimensions belum), ACC-09-012 `bank_guarantee.py` | 059 dikerjakan, 012 selesai |
+| `078c8e3` | Endpoint: ACC-09-005 `account.py` (konversi, nomor akun, root company, parent; merge belum), ACC-09-023 `cost_center.py`, ACC-09-031, ACC-09-034, ACC-09-036, ACC-09-058, ACC-09-060, ACC-09-065, ACC-09-066, hold invoice ACC-09-052, sebagian ACC-09-067 `utils.py` | 023/031/034/036/058/060/065/066 selesai; 005/052/067 dikerjakan |
+| `272a994`…`4213564` | ACC-05-031 Unreconcile Payment + ACC-09-062; ACC-05-028 Repost Payment Ledger + ACC-09-054; ACC-05-027 Repost Accounting Ledger + ACC-09-053 (tanpa preview); termin Payment Schedule ikut outstanding saat rekonsiliasi | dikerjakan; 062/054 selesai |
+| `c2a4041` | ACC-07-037 POS Register, ACC-07-039 Payment Period Based On Invoice Date, ACC-07-032 Gross and Net Profit, ACC-07-041 Profitability Analysis, ACC-07-027 Dimension-wise Accounts Balance, ACC-07-012 Budget Variance (belum golden test) | dikerjakan |
 
 Catatan untuk tugas di atas:
+
+- Unreconcile Payment: jurnal selisih kurs lama untuk retur (data warisan) dan Advance Payment Ledger belum.
+- Repost berjalan sinkron saat submit (Python memakai antrean).
 
 - `run_ledger_health_checks` (ACC-08-005) belum bisa: Ledger Health memakai penamaan `autoincrement` yang belum
   didukung `frappe_core`.
@@ -117,10 +123,11 @@ Catatan untuk tugas di atas:
 
 ## Belum dikerjakan
 
-- Laporan: Dimension-wise Accounts Balance, Budget Variance, Consolidated Trial Balance/Financial Statement,
-  item-wise register, POS Register, Sales Payment Summary.
-- Endpoint master data ACC-09 (account, chart of accounts, cost center, journal entry template, dan lain-lain);
-  sebagian milik `erp_accounts_core`.
+- Laporan: Consolidated Trial Balance/Financial Statement/AR, item-wise register, Sales Payment Summary,
+  Gross Profit, Calculated Discount Mismatch, Inactive Sales Items, laporan stok-ke-tagihan, tren, deferred,
+  pajak potong.
+- Endpoint ACC-09 sisa: chart of accounts, party.py, default accounts, sales/purchase invoice dan mapper-nya,
+  payment order, PCV, POS, tools.
 - Job terjadwal ACC-08 (fiscal year otomatis, revaluasi otomatis, ledger health).
 
 ## Catatan teknis
