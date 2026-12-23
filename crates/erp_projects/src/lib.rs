@@ -11,6 +11,7 @@ pub mod doctypes {
 
 mod plain;
 
+pub mod api;
 pub mod costing;
 pub mod overview;
 pub mod project;
@@ -49,6 +50,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
             task::OVERDUE_JOB,
             task::set_tasks_as_overdue,
         );
+    api::register(reg);
     Ok(reports::register(reg))
 }
 
