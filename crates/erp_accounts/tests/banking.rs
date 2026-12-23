@@ -1221,3 +1221,52 @@ fn invoice_discounting_follows_loan() -> Result<()> {
     assert_eq!(open, json!([]));
     Ok(())
 }
+
+#[test]
+fn opening_invoices_are_submitted_with_their_numbers() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Account",
+        row(
+            json!({"name": "Pembukaan - C", "account_name": "Pembukaan", "company": "_C", "is_group": 0,
+            "report_type": "Balance Sheet", "account_type": "Temporary", "account_currency": "IDR",
+            "docstatus": 0, "lft": 0, "rgt": 0}),
+        )?,
+    )?;
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    const PATH: &str = "erpnext.accounts.doctype.opening_invoice_creation_tool.opening_invoice_creation_tool";
+    let account = call(
+        &mut ctx,
+        &format!("{PATH}.get_temporary_opening_account"),
+        "GET",
+        json!({"company": "_C"}),
+    )?;
+    assert_eq!(account, json!("Pembukaan - C"));
+
+    let names = call(
+        &mut ctx,
+        &format!("{PATH}.make_invoices"),
+        "POST",
+        json!({"docs": {"company": "_C", "invoice_type": "Sales", "invoices": [
+            {"party": "Budi", "outstanding_amount": 50_000, "invoice_number": "SALDO-1",
+             "posting_date": "2026-12-01", "due_date": "2027-01-01"}]}}),
+    )?;
+    assert_eq!(names, json!(["SALDO-1"]));
+    let si: SalesInvoice = document::get(&mut ctx, "SALDO-1")?;
+    assert_eq!(si.outstanding_amount, dec("50000"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, 50_000);
+    assert_eq!(balance(&mut ctx, "Pembukaan - C")?, -50_000);
+
+    let missing = message(call(
+        &mut ctx,
+        &format!("{PATH}.make_invoices"),
+        "POST",
+        json!({"docs": {"company": "_C", "invoice_type": "Sales",
+            "invoices": [{"party": "Tidak Ada", "outstanding_amount": 1}]}}),
+    ));
+    assert!(missing.contains("does not exist"), "{missing}");
+    Ok(())
+}

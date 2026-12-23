@@ -22,6 +22,7 @@ pub mod journal_entry;
 pub mod loyalty;
 pub mod master_api;
 pub mod minor;
+pub mod opening_invoices;
 pub mod payment_entry;
 pub mod payment_mapper;
 pub mod payment_order;
@@ -87,6 +88,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     pos_session::register(reg);
     journal_entry::register(reg);
     invoice_discounting::register(reg);
+    opening_invoices::register(reg);
     master_api::register(reg);
     tools_api::register(reg);
     repost::register(reg);
