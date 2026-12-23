@@ -6,7 +6,9 @@ use erp_accounts::exchange_rate_revaluation::{
 use erp_accounts::{ExchangeRateRevaluation, JournalEntry};
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::{self, Value, json};
-use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, test_store};
+use frappe_core::{
+    CORE_DOCTYPE_JSON, Ctx, Error, Registry, Result, Row, builtin, document, method, test_store,
+};
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -159,5 +161,43 @@ fn revaluation_books_unrealized_gain() -> Result<()> {
     assert_eq!(drafts.len(), 2);
     let posted = check_journal_and_reversal(&mut ctx, &doc.base.name)?;
     assert_eq!(posted, (true, false));
+    Ok(())
+}
+
+#[test]
+fn revaluation_endpoints_and_permissions() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    fixtures(&mut ctx)?;
+    ctx.flags.ignore_links = true;
+    move_usd(&mut ctx, "Kas USD - C", 100, 15_000)?;
+    let path = "erpnext.accounts.doctype.exchange_rate_revaluation.exchange_rate_revaluation";
+    let call = |ctx: &mut Ctx<'_>, name: &str, args: Value| {
+        method::execute(ctx, &format!("{path}.{name}"), "POST", row(args)?)
+    };
+    let docs = json!({"docs": {"company": "_C", "posting_date": "2026-12-22"}});
+    let accounts = call(&mut ctx, "get_accounts_data", docs.clone())?;
+    assert_eq!(accounts[0]["account"], json!("Kas USD - C"));
+    let details = json!({"company": "_C", "posting_date": "2026-12-22", "account": "Kas USD - C"});
+    call(&mut ctx, "get_account_details", details.clone())?;
+    assert!(
+        call(&mut ctx, "get_account_details", json!({"account": "Kas USD - C"})).is_err(),
+        "company dan tanggal wajib"
+    );
+
+    ctx.user = "staf@example.com".into();
+    for (name, args) in [
+        ("get_accounts_data", docs),
+        ("get_account_details", details),
+        ("make_jv_entries", json!({"name": "tidak-ada"})),
+        ("make_reverse_journal", json!({"name": "tidak-ada"})),
+    ] {
+        let result = call(&mut ctx, name, args);
+        assert!(
+            matches!(result, Err(Error::PermissionDenied(_))),
+            "{name}: {result:?}"
+        );
+    }
     Ok(())
 }
