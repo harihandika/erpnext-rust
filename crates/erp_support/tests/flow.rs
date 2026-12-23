@@ -428,14 +428,26 @@ fn warranty_claim_rules() -> Result<()> {
     Ok(())
 }
 
+/// DocType Customer tiruan: erp_party bukan dependensi Support.
+const CUSTOMER: &str = r#"{"name": "Customer", "module": "Selling", "fields": [
+    {"fieldname": "customer_name", "fieldtype": "Data"},
+    {"fieldname": "territory", "fieldtype": "Data"},
+    {"fieldname": "customer_group", "fieldtype": "Data"}]}"#;
+
 /// `set_customer_details`: kontak utama pelanggan mengisi field kontak klaim garansi.
 #[test]
 fn warranty_claim_takes_customer_contact() -> Result<()> {
-    let reg = registry()?;
+    let mut reg = registry()?;
+    reg.load_json(&[CUSTOMER])?;
     let _db = lock_db();
     let mut boxed = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *boxed, &reg, "Administrator");
     setup(&mut ctx)?;
+    let customer = json!({"name": "PT Uji", "customer_name": "PT Uji", "territory": "Indonesia",
+        "docstatus": 0, "idx": 0, "owner": "Administrator", "modified_by": "Administrator",
+        "creation": "2026-01-01 00:00:00", "modified": "2026-01-01 00:00:00"});
+    ctx.store
+        .insert("Customer", customer.as_object().cloned().unwrap_or_default())?;
     let contact: Contact = insert(
         &mut ctx,
         json!({"first_name": "Ani", "is_primary_contact": 1,
@@ -447,6 +459,7 @@ fn warranty_claim_takes_customer_contact() -> Result<()> {
         json!({"customer": "PT Uji", "status": "Open", "complaint_date": "2026-01-05",
             "complaint": "Mati", "company": "_Test Company"}),
     )?;
+    assert_eq!(claim.territory.as_deref(), Some("Indonesia"));
     assert_eq!(claim.contact_person, Some(contact.base.name));
     assert_eq!(claim.contact_email.as_deref(), Some("ani@example.com"));
     Ok(())
