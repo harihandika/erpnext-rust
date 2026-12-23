@@ -955,3 +955,72 @@ fn master_endpoints() -> Result<()> {
     assert_eq!(roots.as_array().map(Vec::len), Some(9));
     Ok(())
 }
+
+/// Endpoint alat: bulk payment dua invoice satu supplier, akun pihak, jatuh tempo, dan merge akun.
+#[test]
+fn tool_endpoints() -> Result<()> {
+    setup!(ctx);
+    let call = |ctx: &mut Ctx<'_>, path: &str, args: Value| -> Result<Value> {
+        let path = format!("erpnext.accounts.{path}");
+        frappe_core::method::execute(ctx, &path, "POST", row(args)?)
+    };
+    let mut names = Vec::new();
+    for bill in ["F-1", "F-2"] {
+        let mut pi: PurchaseInvoice = serde_json::from_value(json!({"company": "_C",
+            "supplier": "PT Sumber", "naming_series": "ACC-PINV-.YYYY.-",
+            "buying_price_list": "Standard Buying", "bill_no": bill,
+            "items": [{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000}]}))?;
+        document::insert(&mut ctx, &mut pi)?;
+        document::submit(&mut ctx, &mut pi)?;
+        names.push(json!({"voucher_no": pi.base.name}));
+    }
+    names.push(json!({"voucher_no": "ACC-PINV-TIDAK-ADA"}));
+    let payable = call(
+        &mut ctx,
+        "bulk_payment.get_payable_invoices",
+        json!({"invoices": names}),
+    )?;
+    assert_eq!(payable["payable"].as_array().map(Vec::len), Some(2));
+    assert_eq!(payable["excluded"][0]["reason"], json!("Not available"));
+    let done = call(
+        &mut ctx,
+        "bulk_payment.create_payment_entries",
+        json!({"invoices": names}),
+    )?;
+    assert_eq!((&done["created"], &done["failed"]), (&json!(1), &json!(0)));
+
+    let account = call(
+        &mut ctx,
+        "party.get_party_account",
+        json!({"party_type": "Supplier", "party": "PT Sumber", "company": "_C"}),
+    )?;
+    assert_eq!(account, json!("Hutang - C"));
+    let due = call(
+        &mut ctx,
+        "party.get_due_date",
+        json!({"posting_date": "2026-03-01", "party_type": "Supplier", "party": "PT Sumber", "company": "_C"}),
+    )?;
+    assert_eq!(due, json!("2026-03-01"));
+
+    ctx.store.insert(
+        "Account",
+        row(
+            json!({"name": "Beban Lain - C", "account_name": "Beban Lain", "company": "_C", "is_group": 0,
+            "report_type": "Profit and Loss", "account_type": "Expense Account", "account_currency": "IDR",
+            "docstatus": 0, "lft": 0, "rgt": 0}),
+        )?,
+    )?;
+    let merged = call(
+        &mut ctx,
+        "doctype.account.account.merge_account",
+        json!({"old": "Beban Lain - C", "new": "Beban - C"}),
+    )?;
+    assert_eq!(merged, json!("Beban - C"));
+    let wrong = message(call(
+        &mut ctx,
+        "doctype.account.account.merge_account",
+        json!({"old": "Kas - C", "new": "Beban - C"}),
+    ));
+    assert!(wrong.starts_with("Merging is only possible"), "{wrong}");
+    Ok(())
+}

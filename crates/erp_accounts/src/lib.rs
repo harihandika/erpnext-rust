@@ -35,6 +35,7 @@ pub mod repost;
 pub mod sales_invoice;
 pub mod share_transfer;
 pub mod subscription;
+pub mod tools_api;
 pub mod unreconcile;
 
 mod settings;
@@ -84,6 +85,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     pos_session::register(reg);
     journal_entry::register(reg);
     master_api::register(reg);
+    tools_api::register(reg);
     repost::register(reg);
     unreconcile::register(reg);
     bank::register(reg);

@@ -4,7 +4,7 @@
 //! `payment_schedule.py` (ACC-09-065), aksi hold `purchase_invoice.py` (ACC-09-052), dan sebagian `utils.py`
 //! (ACC-09-067).
 //!
-//! Belum: merge account, sinkron nomor akun ke company anak, `get_coa`, `get_account_balances`.
+//! Belum: sinkron nomor akun ke company anak, `get_coa`, `get_account_balances`.
 
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::{Account, CostCenter, MonthlyDistribution, PartyLink};
