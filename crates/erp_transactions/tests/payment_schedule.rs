@@ -62,6 +62,15 @@ fn diff(expected: &Value, actual: &Value) -> Vec<String> {
         .collect()
 }
 
+const TEXT_TERM_FIELDS: &[&str] = &[
+    "description",
+    "discount_type",
+    "mode_of_payment",
+    "due_date_based_on",
+    "discount_validity_based_on",
+    "payment_term",
+];
+
 fn insert_template(ctx: &mut Ctx<'_>, name: &str, terms: &[Value], allocate: i64) -> Result<()> {
     ctx.store.insert(
         "Payment Terms Template",
@@ -73,7 +82,8 @@ fn insert_template(ctx: &mut Ctx<'_>, name: &str, terms: &[Value], allocate: i64
             .as_object()
             .into_iter()
             .flatten()
-            .filter(|(_, v)| !v.is_null())
+            // kolom teks tetap diisi null agar default kolom PostgreSQL tidak menggantikannya
+            .filter(|(k, v)| !v.is_null() || TEXT_TERM_FIELDS.contains(&k.as_str()))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         detail.extend(row(json!({"name": format!("{name}-{i}"), "parent": name,

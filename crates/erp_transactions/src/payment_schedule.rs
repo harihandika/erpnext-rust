@@ -16,7 +16,7 @@ use frappe_core::{Ctx, Error, Result};
 use crate::party::{get_party, party_account_currency};
 use crate::value::{
     append, date, date_value, flag, float, int, precision, put, record, round, rows, rows_mut, set, setting,
-    setting_int, text, throw,
+    setting_int, text, throw, to_float,
 };
 
 const SCHEDULE: &str = "Payment Schedule";
@@ -78,7 +78,13 @@ pub fn get_payment_term_details(
     }
     for field in TERM_FIELDS {
         if let Some(v) = term.get(*field).filter(|v| !v.is_null()) {
-            out.insert((*field).to_string(), v.clone());
+            // kolom Float/Percent dari PostgreSQL datang sebagai teks desimal; Python memegang float
+            let v = if matches!(*field, "invoice_portion" | "discount") {
+                Value::from(to_float(v))
+            } else {
+                v.clone()
+            };
+            out.insert((*field).to_string(), v);
         }
     }
     let portion = float(term, "invoice_portion");

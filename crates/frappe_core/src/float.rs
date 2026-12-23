@@ -115,6 +115,52 @@ pub fn remainder(numerator: f64, denominator: f64, precision: u32, method: Round
     rounded(value, precision, method)
 }
 
+/// `repr(x)` Python untuk float (juga dipakai `json.dumps`): digit terpendek yang kembali ke nilai yang sama,
+/// notasi ilmiah bila eksponen < -4 atau >= 16 (`1e-05`, `1e+16`), dan `.0` untuk bilangan bulat.
+pub fn py_repr(x: f64) -> String {
+    if x.is_nan() {
+        return "nan".into();
+    }
+    if x.is_infinite() {
+        return if x > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    if x == 0.0 {
+        return if x.is_sign_negative() {
+            "-0.0".into()
+        } else {
+            "0.0".into()
+        };
+    }
+    let sci = format!("{:e}", x.abs());
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((sci.as_str(), "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let sign = if x < 0.0 { "-" } else { "" };
+    if (-4..16).contains(&exp) {
+        let n = i32::try_from(digits.len()).unwrap_or(i32::MAX);
+        let body = if exp < 0 {
+            format!("0.{}{digits}", "0".repeat(usize::try_from(-exp - 1).unwrap_or(0)))
+        } else if exp + 1 >= n {
+            format!(
+                "{digits}{}.0",
+                "0".repeat(usize::try_from(exp + 1 - n).unwrap_or(0))
+            )
+        } else {
+            let point = usize::try_from(exp + 1).unwrap_or(0);
+            format!("{}.{}", &digits[..point], &digits[point..])
+        };
+        format!("{sign}{body}")
+    } else {
+        let tail = if digits.len() > 1 {
+            format!(".{}", &digits[1..])
+        } else {
+            String::new()
+        };
+        let esign = if exp < 0 { '-' } else { '+' };
+        format!("{sign}{}{tail}e{esign}{:02}", &digits[..1], exp.abs())
+    }
+}
+
 /// `sum()` Python (3.12+) atas float: penjumlahan terkompensasi Neumaier.
 pub fn py_sum(values: impl IntoIterator<Item = f64>) -> f64 {
     let (mut total, mut compensation) = (0.0f64, 0.0f64);
@@ -131,5 +177,32 @@ pub fn py_sum(values: impl IntoIterator<Item = f64>) -> f64 {
         total + compensation
     } else {
         total
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::py_repr;
+
+    #[test]
+    fn repr_matches_python() {
+        let cases = [
+            (10.0, "10.0"),
+            (0.1, "0.1"),
+            (-2.5, "-2.5"),
+            (12.345, "12.345"),
+            (1e-4, "0.0001"),
+            (1e-5, "1e-05"),
+            (1.5e-7, "1.5e-07"),
+            (123456789012345.0, "123456789012345.0"),
+            (1e16, "1e+16"),
+            (1.25e20, "1.25e+20"),
+            (0.0, "0.0"),
+            (100.0, "100.0"),
+            (1.0 / 3.0, "0.3333333333333333"),
+        ];
+        for (x, want) in cases {
+            assert_eq!(py_repr(x), want, "{x}");
+        }
     }
 }
