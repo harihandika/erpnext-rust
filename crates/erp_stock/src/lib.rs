@@ -9,6 +9,7 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod bin_qty;
 mod common;
 mod inspection;
 pub mod material_request;
@@ -45,6 +46,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<StockEntry>()
         .controller::<StockReconciliation>();
     material_request::register(reg);
+    bin_qty::register(reg);
     quick_stock_balance::register(reg);
     reports::register(reg);
     Ok(reg)
