@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::report::ReportResult;
 use frappe_core::store::Row;
@@ -264,6 +265,15 @@ fn to_bill(ctx: &mut Ctx<'_>, filters: &Row, links: &Links) -> Result<ReportResu
 }
 
 /// Qty retur per baris invoice (`get_returned_as_on`): semua, yang ikut stok, dan yang hanya tagihan.
+/// Klaim satu baris invoice atas satu baris penerimaan; urutan field = urutan pembagian.
+struct Claim {
+    posting: Option<NaiveDate>,
+    invoice: String,
+    idx: i64,
+    item: String,
+    billed: f64,
+}
+
 #[derive(Default, Clone, Copy)]
 struct Returned {
     qty: f64,
@@ -350,7 +360,7 @@ pub fn billed_to_receive(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResul
     }
 
     // penerimaan lebih dulu: qty satu baris penerimaan dibagikan ke invoice sesuai urutan posting
-    let mut claims: BTreeMap<String, Vec<(Option<_>, String, i64, String, f64)>> = BTreeMap::new();
+    let mut claims: BTreeMap<String, Vec<Claim>> = BTreeMap::new();
     for item in &invoice_items {
         let Some(invoice) = invoices.get(get(item, "parent")) else {
             continue;
@@ -369,26 +379,26 @@ pub fn billed_to_receive(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResul
         claims
             .entry(get(receipt_row, "name").to_string())
             .or_default()
-            .push((
-                date(invoice, "posting_date"),
-                get(invoice, "name").to_string(),
-                num(item, "idx") as i64,
-                name,
+            .push(Claim {
+                posting: date(invoice, "posting_date"),
+                invoice: get(invoice, "name").to_string(),
+                idx: num(item, "idx") as i64,
+                item: name,
                 billed,
-            ));
+            });
     }
     let mut receipt_first: HashMap<String, f64> = HashMap::new();
     for (receipt_row, mut list) in claims {
-        list.sort_by(|a, b| (a.0, &a.1, a.2).cmp(&(b.0, &b.1, b.2)));
+        list.sort_by(|a, b| (a.posting, &a.invoice, a.idx).cmp(&(b.posting, &b.invoice, b.idx)));
         let total = receipt_rows
             .get(&receipt_row)
             .map_or(0.0, |r| num(r, "received_qty"))
             - receipt_back.get(&receipt_row).copied().unwrap_or(0.0);
         let mut used = 0.0;
-        for (_, _, _, name, billed) in list {
+        for claim in list {
             let free = total - used;
-            used += billed;
-            receipt_first.insert(name, billed.min(free.max(0.0)));
+            used += claim.billed;
+            receipt_first.insert(claim.item, claim.billed.min(free.max(0.0)));
         }
     }
 
