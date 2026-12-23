@@ -18,6 +18,8 @@ fn registry() -> Result<Registry> {
     erp_setup::register(&mut reg)?;
     erp_accounts_core::register(&mut reg)?;
     erp_stock_core::register(&mut reg)?;
+    // child table "Company Restriction" milik Item ada di erp_party
+    erp_party::register(&mut reg)?;
     reg.load_json(
         &[r#"{"name": "Stock Entry", "module": "Test", "autoname": "Prompt",
         "is_submittable": 1, "fields": [{"fieldname": "company", "fieldtype": "Data"}]}"#],
