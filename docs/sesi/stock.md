@@ -3,6 +3,15 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus (memori dan PostgreSQL):
 `b1a76ab` (run 51236529716).
 
+**CI terhenti (2026-12-23):** GitHub menolak job karena pembayaran akun gagal atau batas belanja habis (run
+51289579647). Commit kode sesudah `b1a76ab` **belum lulus CI**:
+
+- Run 51288486866: Format dan Clippy lulus; tes memori lulus semua kecuali satu tes baru di
+  `crates/erp_stock/tests/trade.rs` (termasuk `erp_accounts/tests/buy_sell_cycle.rs` yang lulus).
+- Tes itu diperbaiki di commit "Tes trade: Delivery Note butuh price list", belum dijalankan.
+- Tes PostgreSQL belum pernah jalan untuk perubahan mesin transaksi.
+- Setelah billing beres: `gh run rerun 51289579647`.
+
 | Tugas | Status | Catatan |
 |---|---|---|
 | STK-02-005 Item | dikerjakan | `erp_stock_core::item`: autoname (naming series/Item Code), validasi UOM dan faktor konversi, tipe item, naming series serial/batch, stok awal, shelf life, BOM, kode pelanggan, pajak, barcode, reorder, varian (atribut, rentang numerik, duplikat), aset tetap, sampel, default per company, kunci field setelah ada transaksi/SLE, valuasi; `on_update` menyalin nama/deskripsi/brand ke Item Price; `on_trash` menghapus Bin, Item Price, dan varian. Belum: Stock Reconciliation stok awal, Item Price otomatis dari `standard_rate`, `update_variants`, kode varian otomatis, varian manufacturer, rename/merge, checksum barcode. |
@@ -22,7 +31,20 @@ Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI 
 | STK-07-042 Stock Balance | dikerjakan | Script Report inti: saldo awal/masuk/keluar/akhir per item-gudang, filter company, tanggal, item, item group, brand, gudang, warehouse type, `include_uom`, baris nol. Commit `5d3517e`. Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry, reserved stock, umur stok, atribut varian, UOM alternatif. |
 | STK-05-007 Pick List | dikerjakan | Lokasi dari saldo Bin dikurangi pegangan Pick List lain, cek stok bebas, `picked_qty`/`per_picked` Sales Order, `picked_qty` Material Request, `transferred_qty` dan status dari Stock Entry. Commit `844d816`, `6f7aa71`, `b1a76ab`. Belum: batch/serial, Product Bundle, Work Order, Stock Reservation, Delivery Note, pemotongan pegangan melebihi sisa pesanan, mapper. |
 
+## Sambungan ke mesin transaksi (belum lulus CI)
+
+| Tugas | Status | Catatan |
+|---|---|---|
+| STK-05-008 Purchase Receipt | dikerjakan | Nilai bawaan pihak/item dan Pricing Rule (bila Supplier ada), pajak dan diskon, `update_valuation_rate`, GL dari `purchase_receipt_gl` (persediaan, RBNB, pajak valuasi, selisih, beban pembelian), Quality Inspection wajib, repost GL. Belum: retur, barang ditolak, subkontrak, transfer internal, aset, akuntansi provisional, landed cost, serial/batch. |
+| STK-05-001 Delivery Note | dikerjakan | Seperti di atas untuk penjualan, plus komisi dan tim sales; GL memakai `erp_transactions::stock_gl`. Belum: retur, transfer internal, product bundle, serial/batch. |
+| STK-05-014 Stock Entry | dikerjakan | GL memakai `stock_gl`, cek tahun buku, Quality Inspection wajib. |
+| STK-05-016 Stock Reconciliation | dikerjakan | GL memakai `stock_gl`, item dari customer bernilai nol. |
+
 ## Catatan untuk sesi utama
+
+- Permintaan untuk `erp_transactions`: (1) `apply::calculate_value` belum menulis `item_wise_tax_details`, sehingga
+  pajak valuasi yang dibagi per item (On Item Quantity) ditolak di Purchase Receipt; (2) `stock_gl::gl_dict` dibuat
+  publik, supaya composer Purchase Receipt tidak membangun GL Entry sendiri.
 
 - DocType `Company Restriction` (tabel anak `Item.allowed_companies`, modul Stock) ada di crate `erp_party`, sehingga
   tes `erp_stock_core` memuat JSON-nya dari `crates/erp_party/doctypes/`. Sebaiknya dipindah ke `erp_stock_core`
