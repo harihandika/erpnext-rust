@@ -409,6 +409,52 @@ fn remove_parent_from_old_child() -> Result<()> {
     Ok(())
 }
 
+// Python: `remove_child_from_old_parent` (tanpa awalan `test_`, jadi tidak pernah dijalankan di sana).
+#[test]
+fn remove_child_from_old_parent() -> Result<()> {
+    let (reg, mut store) = setup()?;
+    let mut ctx = ctx(&mut store, &reg);
+    let child = procedure(
+        &mut ctx,
+        json!({"quality_procedure_name": "Test Child 1", "is_group": 0}),
+    )?;
+    let group = procedure(
+        &mut ctx,
+        json!({"quality_procedure_name": "Test Group", "is_group": 1,
+               "processes": [{"procedure": child.base.name}]}),
+    )?;
+    assert!(has_child(&reload(&mut ctx, &group)?, &child.base.name));
+    let mut child = reload(&mut ctx, &child)?;
+    assert_eq!(
+        child.parent_quality_procedure.as_deref(),
+        Some(group.base.name.as_str())
+    );
+    child.parent_quality_procedure = None;
+    document::save(&mut ctx, &mut child)?;
+    assert!(!has_child(&reload(&mut ctx, &group)?, &child.base.name));
+    Ok(())
+}
+
+/// `set_parameters` lewat `/api/method`: parameter diisi dari template tanpa menyimpan dokumen.
+#[test]
+fn set_parameters_like_whitelist() -> Result<()> {
+    let (reg, mut store) = setup()?;
+    let mut ctx = ctx(&mut store, &reg);
+    let t = template(&mut ctx, "Test Template", &["Quality", "Delivery"])?;
+    let docs = json!({"doctype": "Quality Feedback", "template": t.base.name, "__islocal": 1}).to_string();
+    let out = method::execute(&mut ctx, api::SET_PARAMETERS, "POST", row(json!({"docs": docs})))?;
+    let parameters: Vec<&str> = out["parameters"]
+        .as_array()
+        .map(|rows| rows.iter().filter_map(|r| r["parameter"].as_str()).collect())
+        .unwrap_or_default();
+    assert_eq!(parameters, ["Quality", "Delivery"]);
+    assert!(ctx.store.find("Quality Feedback", &[])?.is_empty());
+
+    let get = method::execute(&mut ctx, api::SET_PARAMETERS, "GET", row(json!({"docs": docs})));
+    assert!(matches!(get, Err(Error::PermissionDenied(_))));
+    Ok(())
+}
+
 #[test]
 fn on_trash_clears_referencing_process() -> Result<()> {
     let (reg, mut store) = setup()?;
