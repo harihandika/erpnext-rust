@@ -1175,6 +1175,53 @@ fn source(ctx: &mut Ctx<'_>, filters: &Row, to_date: NaiveDate) -> Result<Source
     })
 }
 
+/// Antrean FIFO/LIFO per (item, gudang) sampai `to_date` untuk Stock Closing Balance
+/// (`get_closing_balance_queues`), sebagai JSON. Item bernomor seri tidak disertakan.
+pub(crate) fn closing_queues(
+    ctx: &mut Ctx<'_>,
+    company: &str,
+    to_date: NaiveDate,
+) -> Result<HashMap<(String, String), String>> {
+    let mut filters = Row::new();
+    filters.insert("company".into(), Value::from(company));
+    let precision = ctx.numbers.float_precision.filter(|p| *p > 0).unwrap_or(3);
+    let rounding = ctx.numbers.rounding;
+    let data = source(ctx, &filters, to_date)?;
+    let queues = FifoSlots::new(
+        precision,
+        rounding,
+        data.lifo,
+        data.moving_average,
+        data.reco_resets,
+    )
+    .generate(&data.entries, true);
+    let text = |date: Option<NaiveDate>| date.map(|d| d.format("%Y-%m-%d").to_string());
+    Ok(queues
+        .into_iter()
+        .filter(|q| !q.has_serial_no)
+        .map(|q| {
+            let slots: Vec<Value> = q
+                .slots
+                .iter()
+                .map(|slot| match slot {
+                    Slot::Qty { qty, date, value } => json!([qty, text(*date), value]),
+                    Slot::Serial { serial, date, value } => json!([serial, text(*date), value]),
+                    Slot::Batch {
+                        batch,
+                        batchwise,
+                        qty,
+                        date,
+                        value,
+                    } => json!([batch, u8::from(*batchwise), qty, text(*date), value]),
+                })
+                .collect();
+            let state = json!({"fifo_queue": slots, "total_qty": q.total_qty,
+                "qty_after_transaction": q.qty_after, "valuation_rate": q.valuation_rate});
+            ((q.item, q.warehouse), state.to_string())
+        })
+        .collect())
+}
+
 fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
     let to_date = filter(filters, "to_date")
         .and_then(day)

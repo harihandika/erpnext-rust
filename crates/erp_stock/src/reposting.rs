@@ -17,6 +17,7 @@ use frappe_core::{Ctx, Error, Registry, Result, single};
 
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_stock_core::RepostItemValuation;
+use erp_stock_core::closing;
 use erp_stock_core::ledger::{posting_datetime, repost_stock};
 
 use crate::common::flag;
@@ -83,6 +84,12 @@ pub fn execute(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
         return Ok(());
     }
     set_status(ctx, name, "In Progress", None)?;
+    if let Some(date) = text(&entry, "posting_date")
+        .get(..10)
+        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+    {
+        closing::mark_outdated(ctx, text(&entry, "company"), date)?;
+    }
     let outcome = ctx.transaction(|ctx| {
         let revalued = if flag(&entry, "repost_only_accounting_ledgers") {
             vec![(

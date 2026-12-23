@@ -12,6 +12,7 @@ pub mod doctypes {
 pub mod balance;
 pub mod batch;
 pub mod bundle;
+pub mod closing;
 pub mod controllers;
 pub mod item;
 pub mod item_series;
@@ -33,6 +34,7 @@ use frappe_core::{Registry, Result};
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<StockClosingBalance>()
+        .controller::<StockClosingEntry>()
         .controller::<Batch>()
         .controller::<Bin>()
         .controller::<CustomsTariffNumber>()

@@ -26,6 +26,7 @@ use frappe_core::{Ctx, Error, Result, single};
 
 use crate::balance::{Balance, Movement, Rules, ValuationMethod, apply, apply_amount};
 use crate::bundle::{self, Running};
+use crate::closing;
 use crate::valuation::{Method, Valuation};
 use crate::{Bin, StockLedgerEntry, StockSettings, Warehouse};
 
@@ -523,7 +524,13 @@ pub fn make_sl_entries(
         s(&first.voucher_type).to_string(),
         s(&first.voucher_no).to_string(),
     );
+    let company = s(&first.company).to_string();
+    let earliest = sl_entries.iter().filter_map(|e| e.posting_date).min();
     ctx.transaction(|ctx| {
+        if let Some(date) = earliest {
+            closing::validate_not_frozen(ctx, &company, date)?;
+            closing::mark_outdated(ctx, &company, date)?;
+        }
         let mut pending: Pending = Vec::new();
         // entri serial/batch: (baris SLE) untuk memperbarui nomor seri dan qty batch setelah posting
         let mut tracked: Vec<Row> = Vec::new();

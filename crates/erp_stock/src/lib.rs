@@ -10,6 +10,7 @@ pub mod doctypes {
 }
 
 pub mod bin_qty;
+pub mod closing;
 mod common;
 pub mod company_restriction;
 pub mod delivery_trip;
@@ -62,6 +63,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<StockReservationEntry>();
     material_request::register(reg);
     bin_qty::register(reg);
+    closing::register(reg);
     mappers::register(reg);
     company_restriction::register(reg);
     delivery_trip::register(reg);
