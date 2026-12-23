@@ -1039,3 +1039,68 @@ fn tool_endpoints() -> Result<()> {
     assert!(wrong.starts_with("Merging is only possible"), "{wrong}");
     Ok(())
 }
+
+/// Laporan selisih kirim/terima terhadap tagihan dan item yang lama tidak terjual.
+#[test]
+fn billing_gap_reports() -> Result<()> {
+    setup!(ctx);
+    for (doctype, value) in [
+        (
+            "Item",
+            json!({"name": "Barang", "item_code": "Barang", "item_name": "Barang",
+            "is_stock_item": 1, "has_variants": 0, "disabled": 0, "docstatus": 0}),
+        ),
+        (
+            "Territory",
+            json!({"name": "Jawa", "lft": 1, "rgt": 2, "docstatus": 0}),
+        ),
+        (
+            "Delivery Note",
+            json!({"name": "DN-1", "company": "_C", "customer": "Budi", "status": "To Bill",
+            "posting_date": "2026-03-01", "conversion_rate": 1, "is_return": 0, "docstatus": 1}),
+        ),
+        (
+            "Delivery Note Item",
+            json!({"name": "DNI-1", "parent": "DN-1", "parenttype": "Delivery Note",
+            "idx": 1, "item_code": "Barang", "qty": 4, "conversion_factor": 1, "amount": 100_000,
+            "base_amount": 100_000, "base_rate": 25_000, "billed_amt": 40_000, "docstatus": 1}),
+        ),
+        (
+            "Purchase Invoice",
+            json!({"name": "PI-1", "company": "_C", "supplier": "PT Sumber",
+            "posting_date": "2026-03-02", "update_stock": 0, "is_return": 0, "is_opening": "No",
+            "docstatus": 1}),
+        ),
+        (
+            "Purchase Invoice Item",
+            json!({"name": "PII-1", "parent": "PI-1", "parenttype": "Purchase Invoice",
+            "idx": 1, "item_code": "Barang", "qty": 5, "conversion_factor": 1, "rate": 10, "amount": 50,
+            "docstatus": 1}),
+        ),
+        (
+            "Purchase Receipt",
+            json!({"name": "PR-1", "company": "_C", "supplier": "PT Sumber",
+            "posting_date": "2026-03-03", "is_return": 0, "docstatus": 1}),
+        ),
+        (
+            "Purchase Receipt Item",
+            json!({"name": "PRI-1", "parent": "PR-1",
+            "parenttype": "Purchase Receipt", "idx": 1, "item_code": "Barang",
+            "purchase_invoice_item": "PII-1", "received_qty": 2, "docstatus": 1}),
+        ),
+    ] {
+        ctx.store.insert(doctype, row(value)?)?;
+    }
+    let filters = row(json!({"company": "_C", "posting_date": "2026-03-31"}))?;
+    let out = frappe_core::report::run(&mut ctx, "Delivered Items To Be Billed", &filters)?;
+    assert_eq!(number(&out.result[0], "pending_amount"), dec("60000"));
+    let out = frappe_core::report::run(&mut ctx, "Billed Items To Be Received", &filters)?;
+    assert_eq!(out.result.len(), 1);
+    assert_eq!(number(&out.result[0], "received_qty"), dec("2"));
+    let out = frappe_core::report::run(&mut ctx, "Received Items To Be Billed", &filters)?;
+    assert!(out.result.is_empty());
+    let filters = row(json!({"based_on": "Sales Invoice", "days": 30}))?;
+    let out = frappe_core::report::run(&mut ctx, "Inactive Sales Items", &filters)?;
+    assert_eq!(out.result.len(), 1);
+    Ok(())
+}

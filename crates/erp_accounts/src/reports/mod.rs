@@ -14,6 +14,7 @@ use frappe_core::{Ctx, Error, Registry, Result};
 
 pub mod bank_clearance_summary;
 pub mod bank_reconciliation_statement;
+pub mod billing_gap;
 pub mod budget_variance;
 pub mod equity;
 pub mod financial_statements;
@@ -291,6 +292,34 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
             add_total_row: true,
             execute: itemwise::purchase_register,
+        },
+        Report {
+            name: "Delivered Items To Be Billed",
+            ref_doctype: "Delivery Note",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: billing_gap::delivered_to_bill,
+        },
+        Report {
+            name: "Received Items To Be Billed",
+            ref_doctype: "Purchase Receipt",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: billing_gap::received_to_bill,
+        },
+        Report {
+            name: "Billed Items To Be Received",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: billing_gap::billed_to_receive,
+        },
+        Report {
+            name: "Inactive Sales Items",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: billing_gap::inactive_sales_items,
         },
     ] {
         reg.report(report);
