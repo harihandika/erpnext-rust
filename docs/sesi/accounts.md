@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): `4213564` (run 51346629911).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): `d1c0ae9` (run 51351151532).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -32,6 +32,8 @@ ambil versi barunya.
 | `078c8e3` | Endpoint: ACC-09-005 `account.py` (konversi, nomor akun, root company, parent; merge belum), ACC-09-023 `cost_center.py`, ACC-09-031, ACC-09-034, ACC-09-036, ACC-09-058, ACC-09-060, ACC-09-065, ACC-09-066, hold invoice ACC-09-052, sebagian ACC-09-067 `utils.py` | 023/031/034/036/058/060/065/066 selesai; 005/052/067 dikerjakan |
 | `272a994`…`4213564` | ACC-05-031 Unreconcile Payment + ACC-09-062; ACC-05-028 Repost Payment Ledger + ACC-09-054; ACC-05-027 Repost Accounting Ledger + ACC-09-053 (tanpa preview); termin Payment Schedule ikut outstanding saat rekonsiliasi | dikerjakan; 062/054 selesai |
 | `c2a4041` | ACC-07-037 POS Register, ACC-07-039 Payment Period Based On Invoice Date, ACC-07-032 Gross and Net Profit, ACC-07-041 Profitability Analysis, ACC-07-027 Dimension-wise Accounts Balance, ACC-07-012 Budget Variance (belum golden test) | dikerjakan |
+| `bf9fb47` | Payment Reconciliation dari baris Journal Entry (baris dipecah); pembatalan jurnal melepas Payment Ledger hasil rekonsiliasi | ACC-03-010 dikerjakan |
+| `eeff3b0`, `d1c0ae9` | Endpoint: merge akun, ACC-09-032 Ledger Merge (sinkron), ACC-09-020, 046, 045, 024, 009, 061, 001; sebagian 007 (`disable_dimension` belum), 039 (query saja), 042 (tanggal periode), 063 (`party.py`: akun, jatuh tempo, pajak, termin) | 001/009/020/024/032/045/046/061 selesai; lainnya dikerjakan |
 
 Catatan untuk tugas di atas:
 
