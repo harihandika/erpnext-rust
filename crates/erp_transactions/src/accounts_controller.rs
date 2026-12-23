@@ -34,6 +34,8 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
             update_invoice_status,
         );
     }
+    crate::linked_company_permission::register(reg);
+    crate::item_close::register(reg);
     crate::api::register(reg)
 }
 
