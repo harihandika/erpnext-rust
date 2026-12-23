@@ -599,8 +599,13 @@ impl Output<'_> {
         Ok(())
     }
 
-    fn set_invoice_details(&self, b: &Balance, row: &mut Row) {
-        if let Some(details) = self.invoice_details.get(&b.voucher_no) {
+    fn set_invoice_details(&mut self, b: &Balance, row: &mut Row) {
+        if let Some(details) = self.invoice_details.get_mut(&b.voucher_no) {
+            // Seperti Python: baris termin membuang `due_date` faktur dari cache, sehingga baris kelebihan bayar
+            // sesudahnya berumur dari tanggal posting.
+            if b.due_date.is_some() {
+                details.remove("due_date");
+            }
             let fields: &[&str] = if self.account_type == "Receivable" && b.voucher_type == "Sales Invoice" {
                 &["due_date", "po_no", "sales_partner", "is_return"]
             } else if b.voucher_type == "Journal Entry" || self.account_type == "Payable" {
@@ -609,9 +614,6 @@ impl Output<'_> {
                 &["due_date", "is_return"]
             };
             for f in fields {
-                if *f == "due_date" && b.due_date.is_some() {
-                    continue;
-                }
                 if let Some(v) = details.get(*f) {
                     row.insert((*f).into(), v.clone());
                 }
