@@ -140,7 +140,7 @@ pub fn rate_gaps(ctx: &mut Ctx<'_>, project: &str, access: &Access) -> Result<Va
     } else {
         (unpriced * 1000.0 / all).round() / 10.0
     };
-    let estimate = (average != 0.0).then(|| unpriced * average);
+    let estimate = (average != 0.0).then_some(unpriced * average);
     Ok(json!({"hours": unpriced, "share": share, "estimate": estimate,
         "understated": share >= UNDERSTATED_LABOUR_SHARE}))
 }
