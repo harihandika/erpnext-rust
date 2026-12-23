@@ -19,6 +19,7 @@ pub mod equity;
 pub mod financial_statements;
 pub mod general_ledger;
 pub mod integrity;
+pub mod itemwise;
 pub mod ledger;
 pub mod party_ledger_summary;
 pub mod pos_payment;
@@ -276,6 +277,20 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts User", "Accounts Manager"],
             add_total_row: false,
             execute: equity::incorrectly_cleared,
+        },
+        Report {
+            name: "Item-wise Sales Register",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: true,
+            execute: itemwise::sales_register,
+        },
+        Report {
+            name: "Item-wise Purchase Register",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
+            add_total_row: true,
+            execute: itemwise::purchase_register,
         },
     ] {
         reg.report(report);

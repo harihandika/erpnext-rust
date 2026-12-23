@@ -21,7 +21,7 @@ use erp_transactions::order_links::{
     SI_DN, SI_SO, apply, refresh, require_fulfilment_link, to_rows, validate,
 };
 use erp_transactions::set_missing::set_missing_values;
-use erp_transactions::taxes_and_totals::{Document, Settings, calculate};
+use erp_transactions::taxes_and_totals::{Document, ItemWiseTax, Settings, calculate};
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
@@ -225,8 +225,15 @@ impl SalesInvoice {
         Ok(company_currency)
     }
 
+    /// Rincian pajak per item (tidak disimpan): dihitung ulang dari salinan dokumen.
+    pub(crate) fn item_wise_taxes(&self, ctx: &mut Ctx<'_>) -> Result<Vec<ItemWiseTax>> {
+        let company = row_of(ctx, "Company", s(&self.company))?;
+        let currency = company.get("default_currency").and_then(Value::as_str);
+        self.clone().calculate(ctx, currency.unwrap_or(""))
+    }
+
     /// Jalankan `calculate_taxes_and_totals` dan salin hasilnya ke dokumen.
-    fn calculate(&mut self, ctx: &mut Ctx<'_>, company_currency: &str) -> Result<()> {
+    fn calculate(&mut self, ctx: &mut Ctx<'_>, company_currency: &str) -> Result<Vec<ItemWiseTax>> {
         let mut settings = Settings {
             company_currency: company_currency.to_string(),
             rounding: ctx.numbers.rounding,
@@ -339,7 +346,7 @@ impl SalesInvoice {
             self.write_off_amount = decimal(document.write_off_amount);
             self.base_write_off_amount = decimal(document.base_write_off_amount);
         }
-        Ok(())
+        Ok(std::mem::take(&mut document.item_wise_tax_details))
     }
 
     /// `build_gl_map`: piutang, pajak, pendapatan per item, dan pembulatan.

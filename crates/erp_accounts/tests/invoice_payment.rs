@@ -883,6 +883,21 @@ fn sales_register_lists_accounts_and_taxes() -> Result<()> {
     assert_eq!(number(line, "outstanding_amount"), dec("111000"));
     let empty = frappe_core::report::run(&mut ctx, "Purchase Register", &filters)?;
     assert!(empty.result.is_empty());
+
+    let detail = frappe_core::report::run(&mut ctx, "Item-wise Sales Register", &filters)?;
+    let line = &detail.result[0];
+    assert_eq!(number(line, "amount"), dec("100000"));
+    assert_eq!(number(line, "ppn_keluaran___c_amount"), dec("11000"));
+    assert_eq!(number(line, "total_tax"), dec("11000"));
+    assert_eq!(number(line, "total"), dec("111000"));
+    let mut grouped = filters.clone();
+    grouped.insert("group_by".into(), Value::from("Customer"));
+    let detail = frappe_core::report::run(&mut ctx, "Item-wise Sales Register", &grouped)?;
+    // baris item, subtotal pihak, pemisah, dan total
+    assert_eq!(detail.result.len(), 4);
+    assert_eq!(number(&detail.result[3], "total"), dec("111000"));
+    let none = frappe_core::report::run(&mut ctx, "Item-wise Purchase Register", &filters)?;
+    assert!(none.result.is_empty());
     Ok(())
 }
 
