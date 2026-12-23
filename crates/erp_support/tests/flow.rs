@@ -10,7 +10,8 @@ use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
-    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, builtin, document, single, store, test_store, users,
+    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, builtin, document, resource, single, store,
+    test_store, users,
 };
 
 thread_local! {
@@ -425,6 +426,43 @@ fn warranty_claim_rules() -> Result<()> {
     document::save(&mut ctx, &mut doc)?;
     assert_eq!(doc.resolution_date, None);
     assert_eq!(doc.resolved_by, None);
+    Ok(())
+}
+
+/// DocType Communication tiruan: belum ada di inti.
+const COMMUNICATION: &str = r#"{"name": "Communication", "module": "Core", "autoname": "hash", "fields": [
+    {"fieldname": "reference_doctype", "fieldtype": "Data"},
+    {"fieldname": "reference_name", "fieldtype": "Data"},
+    {"fieldname": "sent_or_received", "fieldtype": "Data"}],
+    "permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1}]}"#;
+
+/// SUP-08-006: balasan pertama yang terkirim mengisi waktu respons pertama.
+#[test]
+fn first_sent_reply_sets_response_time() -> Result<()> {
+    let mut reg = registry()?;
+    reg.load_json(&[COMMUNICATION])?;
+    let _db = lock_db();
+    let mut boxed = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *boxed, &reg, "Administrator");
+    setup(&mut ctx)?;
+    track(&mut ctx)?;
+    insert::<ServiceLevelAgreement>(
+        &mut ctx,
+        agreement("Standar", json!({"default_service_level_agreement": 1})),
+    )?;
+    set_time(0, 10, 0);
+    let ticket: Issue = insert(&mut ctx, json!({"subject": "Balasan"}))?;
+    assert!(ticket.service_level_agreement.is_some());
+    set_time(0, 11, 0);
+    let reply = json!({"reference_doctype": "Issue", "reference_name": ticket.base.name,
+        "sent_or_received": "Sent"});
+    resource::create_doc(
+        &mut ctx,
+        "Communication",
+        reply.as_object().cloned().unwrap_or_default(),
+    )?;
+    let ticket: Issue = document::get(&mut ctx, &ticket.base.name)?;
+    assert!(ticket.first_response_time.is_some_and(|t| t > Decimal::ZERO));
     Ok(())
 }
 

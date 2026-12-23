@@ -4,7 +4,7 @@
 //! Belum: `onload` (alamat dan kontak untuk form). `make_customer` dan `make_quotation` ada di [`crate::mapper`].
 
 use frappe_core::collab;
-use frappe_core::doctypes::{Contact, ContactEmail, ContactPhone, DynamicLink, Event, EventParticipants};
+use frappe_core::doctypes::{Contact, ContactEmail, ContactPhone, DynamicLink};
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::serde_json::{self, Value};
@@ -13,8 +13,8 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result};
 
 use crate::util::{
-    bold, can, find, get_row, int, map_fields, opt, parse_full_name, s, set_note_authors, single_flag, text,
-    throw, validate_email_address, value,
+    bold, can, copy_comments, find, get_row, int, link_open_events, map_fields, opt, parse_full_name, s,
+    set_note_authors, single_flag, text, throw, validate_email_address, value,
 };
 use crate::{CrmNote, Lead, Opportunity, Prospect, ProspectLead};
 
@@ -487,49 +487,12 @@ pub fn add_lead_to_prospect(ctx: &mut Ctx<'_>, lead: &str, prospect: &str) -> Re
         ..ProspectLead::default()
     });
     document::save(ctx, &mut doc)?;
+    let source = (Lead::DOCTYPE, lead);
+    let target = (Prospect::DOCTYPE, doc.base.name.as_str());
     if single_flag(ctx, "CRM Settings", "carry_forward_communication_and_comments")? {
-        let comments = find(
-            ctx,
-            "Comment",
-            &[
-                ("reference_doctype", Value::from(Lead::DOCTYPE)),
-                ("reference_name", Value::from(lead)),
-                ("comment_type", Value::from("Comment")),
-            ],
-        )?;
-        for comment in comments {
-            collab::add_comment(
-                ctx,
-                Prospect::DOCTYPE,
-                &doc.base.name,
-                "Comment",
-                text(&comment, "content"),
-            )?;
-        }
+        copy_comments(ctx, source, target)?;
     }
-    let participants = find(
-        ctx,
-        "Event Participants",
-        &[
-            ("reference_doctype", Value::from(Lead::DOCTYPE)),
-            ("reference_docname", Value::from(lead)),
-        ],
-    )?;
-    for participant in participants {
-        let name = text(&participant, "parent").to_string();
-        let open = get_row(ctx, "Event", &name)?.is_some_and(|e| text(&e, "status") == "Open");
-        if !open {
-            continue;
-        }
-        let mut event: Event = document::get(ctx, &name)?;
-        event.event_participants.push(EventParticipants {
-            reference_doctype: Some(Prospect::DOCTYPE.into()),
-            reference_docname: Some(doc.base.name.clone()),
-            ..EventParticipants::default()
-        });
-        document::save(ctx, &mut event)?;
-    }
-    Ok(())
+    link_open_events(ctx, source, target)
 }
 
 /// `get_lead_details` untuk form transaksi. Belum: teks alamat (`set_address_details`) dan template pajak

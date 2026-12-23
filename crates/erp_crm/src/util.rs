@@ -1,11 +1,12 @@
 //! Fungsi bantu bersama modul CRM: akses baris, nilai Single, catatan CRM (`CRMNote`), dan kunci nomor telepon
 //! (CRM-04-005, port `crm/doctype/utils.py`).
 
+use frappe_core::doctypes::{Event, EventParticipants, ToDo};
 use frappe_core::meta::chrono::NaiveDateTime;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::num::cint;
 use frappe_core::store::Row;
-use frappe_core::{Ctx, Error, Result, single, store};
+use frappe_core::{Ctx, Error, Result, collab, document, single, store};
 
 use crate::CrmNote;
 
@@ -407,4 +408,94 @@ mod tests {
         assert!(validate_email_address("a@b.co").is_ok());
         assert!(validate_email_address("a@b").is_err());
     }
+}
+
+/// `can_read_source`: Lead/Opportunity asal boleh disalin catatannya.
+fn can_read_source(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<bool> {
+    Ok(ctx.flags.ignore_permissions || can(ctx, doctype, frappe_core::Perm::Read, name)?)
+}
+
+/// `copy_comments`: komentar dokumen asal disalin ke `target`.
+pub(crate) fn copy_comments(
+    ctx: &mut Ctx<'_>,
+    (doctype, name): (&str, &str),
+    (target_doctype, target): (&str, &str),
+) -> Result<()> {
+    if !can_read_source(ctx, doctype, name)? {
+        return Ok(());
+    }
+    let comments = find(
+        ctx,
+        "Comment",
+        &[
+            ("reference_doctype", Value::from(doctype)),
+            ("reference_name", Value::from(name)),
+            ("comment_type", Value::from("Comment")),
+        ],
+    )?;
+    for comment in comments {
+        collab::add_comment(ctx, target_doctype, target, "Comment", text(&comment, "content"))?;
+    }
+    Ok(())
+}
+
+/// `link_open_tasks`: ToDo terbuka dipindahkan ke `target`.
+pub(crate) fn link_open_tasks(
+    ctx: &mut Ctx<'_>,
+    (doctype, name): (&str, &str),
+    (target_doctype, target): (&str, &str),
+) -> Result<()> {
+    if !can_read_source(ctx, doctype, name)? {
+        return Ok(());
+    }
+    let todos = find(
+        ctx,
+        "ToDo",
+        &[
+            ("reference_type", Value::from(doctype)),
+            ("reference_name", Value::from(name)),
+            ("status", Value::from("Open")),
+        ],
+    )?;
+    for todo in todos {
+        let mut doc: ToDo = document::get(ctx, text(&todo, "name"))?;
+        doc.reference_type = Some(target_doctype.into());
+        doc.reference_name = Some(target.into());
+        document::save(ctx, &mut doc)?;
+    }
+    Ok(())
+}
+
+/// `link_open_events`: `target` ditambahkan sebagai peserta Event terbuka milik dokumen asal.
+pub(crate) fn link_open_events(
+    ctx: &mut Ctx<'_>,
+    (doctype, name): (&str, &str),
+    (target_doctype, target): (&str, &str),
+) -> Result<()> {
+    if !can_read_source(ctx, doctype, name)? {
+        return Ok(());
+    }
+    let participants = find(
+        ctx,
+        "Event Participants",
+        &[
+            ("reference_doctype", Value::from(doctype)),
+            ("reference_docname", Value::from(name)),
+        ],
+    )?;
+    for participant in participants {
+        let event_name = text(&participant, "parent").to_string();
+        let open = get_row(ctx, "Event", &event_name)?.is_some_and(|e| text(&e, "status") == "Open");
+        if !open {
+            continue;
+        }
+        let mut event: Event = document::get(ctx, &event_name)?;
+        event.event_participants.push(EventParticipants {
+            reference_doctype: Some(target_doctype.into()),
+            reference_docname: Some(target.into()),
+            ..EventParticipants::default()
+        });
+        document::save(ctx, &mut event)?;
+    }
+    Ok(())
 }

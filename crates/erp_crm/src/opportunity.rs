@@ -17,7 +17,10 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result};
 
 use crate::lead::{update_lead_status, validate_lead_is_enabled};
-use crate::util::{bold, find, get_row, int, opt, s, set_note_authors, single_int, text, throw, value};
+use crate::util::{
+    bold, copy_comments, find, get_row, int, link_open_events, link_open_tasks, opt, s, set_note_authors,
+    single_flag, single_int, text, throw, value,
+};
 use crate::{Lead, Opportunity, Prospect, ProspectOpportunity};
 
 /// `PARTY_DOCTYPES`.
@@ -99,6 +102,20 @@ impl Controller for Opportunity {
     fn after_insert(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         if s(&self.opportunity_from) == "Lead" {
             update_lead_status(ctx, s(&self.party_name))?;
+        }
+        let from = s(&self.opportunity_from).to_string();
+        let party = s(&self.party_name).to_string();
+        let source = (from.as_str(), party.as_str());
+        let target = (Opportunity::DOCTYPE, self.base.name.as_str());
+        if from == "Lead" {
+            link_open_tasks(ctx, source, target)?;
+            link_open_events(ctx, source, target)?;
+        }
+        // carry_forward_communication (email Communication belum ada di inti)
+        if (from == "Lead" || from == "Prospect")
+            && single_flag(ctx, "CRM Settings", "carry_forward_communication_and_comments")?
+        {
+            copy_comments(ctx, source, target)?;
         }
         Ok(())
     }

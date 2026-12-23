@@ -8,8 +8,8 @@ use frappe_core::meta::chrono::{Duration, NaiveDate};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
-    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, Row, builtin, defaults, document, single, store,
-    test_store, users,
+    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, Row, builtin, collab, defaults, document, resource,
+    single, store, test_store, users,
 };
 
 // PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
@@ -619,4 +619,108 @@ fn todays_event_reopens_only_pre_sales_leads() -> Result<()> {
     }
     assert_eq!(statuses, ["Open", "Converted", "Do Not Contact"]);
     Ok(())
+}
+
+/// DocType Customer tiruan: erp_party bukan dependensi CRM.
+const CUSTOMER: &str = r#"{"name": "Customer", "module": "Selling", "fields": [
+    {"fieldname": "prospect_name", "fieldtype": "Data"}]}"#;
+
+/// ToDo, Event, dan komentar terbuka pada Lead ikut ke Opportunity dan Prospect.
+#[test]
+fn open_activities_follow_the_lead() -> Result<()> {
+    let reg = registry()?;
+    let _db = lock_db();
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.flags.ignore_links = true;
+    users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
+    single::set_value(
+        &mut ctx,
+        "CRM Settings",
+        &[("carry_forward_communication_and_comments", Value::from(1))],
+    )?;
+    let lead: Lead = insert(&mut ctx, json!({"first_name": "Sari", "company_name": "PT Sari"}))?;
+    let name = lead.base.name.as_str();
+    collab::add_comment(&mut ctx, "Lead", name, "Comment", "hubungi lagi")?;
+    let todo = resource::create_doc(
+        &mut ctx,
+        "ToDo",
+        object(json!({"description": "Telepon", "reference_type": "Lead", "reference_name": name})),
+    )?;
+    resource::create_doc(
+        &mut ctx,
+        "Event",
+        object(
+            json!({"subject": "Rapat", "starts_on": "2026-01-05 09:00:00", "status": "Open",
+            "event_participants": [{"reference_doctype": "Lead", "reference_docname": name}]}),
+        ),
+    )?;
+
+    let opp = opportunity(&mut ctx, name)?;
+    let todo_name = todo.get("name").and_then(Value::as_str).unwrap_or_default();
+    assert_eq!(
+        field(&mut ctx, "ToDo", todo_name, "reference_name")?,
+        opp.base.name
+    );
+    assert_eq!(
+        links_to_reference(
+            &mut ctx,
+            "Event Participants",
+            "reference_docname",
+            &opp.base.name
+        )?,
+        1
+    );
+    assert_eq!(
+        links_to_reference(&mut ctx, "Comment", "reference_name", &opp.base.name)?,
+        1
+    );
+
+    let prospect: Prospect = insert(
+        &mut ctx,
+        json!({"company_name": "PT Sari", "leads": [{"lead": name}]}),
+    )?;
+    assert_eq!(
+        links_to_reference(
+            &mut ctx,
+            "Event Participants",
+            "reference_docname",
+            &prospect.base.name
+        )?,
+        1
+    );
+    Ok(())
+}
+
+/// `custom_fields_for_frappe_crm_data_sync`.
+#[test]
+fn crm_settings_adds_deal_field() -> Result<()> {
+    let mut reg = registry()?;
+    reg.load_json(&[CUSTOMER])?;
+    let _db = lock_db();
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.flags.ignore_links = true;
+    users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
+    for _ in 0..2 {
+        single::set_value(
+            &mut ctx,
+            "CRM Settings",
+            &[("enable_frappe_crm_data_synchronization", Value::from(0))],
+        )?;
+        let mut settings: CrmSettings = document::get(&mut ctx, "CRM Settings")?;
+        settings.enable_frappe_crm_data_synchronization = true;
+        settings.allowed_users = serde_json::from_value(json!([{"user": "Administrator"}]))?;
+        document::save(&mut ctx, &mut settings)?;
+    }
+    assert_eq!(links_to_reference(&mut ctx, "Custom Field", "dt", "Customer")?, 1);
+    Ok(())
+}
+
+fn object(value: Value) -> Row {
+    value.as_object().cloned().unwrap_or_default()
+}
+
+fn links_to_reference(ctx: &mut Ctx<'_>, doctype: &str, key: &str, value: &str) -> Result<usize> {
+    Ok(ctx.store.find(doctype, &[(key, Value::from(value))])?.len())
 }
