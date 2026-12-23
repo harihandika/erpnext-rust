@@ -14,12 +14,15 @@ use frappe_core::{Ctx, Error, Registry, Result};
 
 pub mod bank_clearance_summary;
 pub mod bank_reconciliation_statement;
+pub mod budget_variance;
 pub mod equity;
 pub mod financial_statements;
 pub mod general_ledger;
 pub mod integrity;
 pub mod ledger;
 pub mod party_ledger_summary;
+pub mod pos_payment;
+pub mod profitability;
 pub mod receivable;
 pub mod registers;
 pub mod summary;
@@ -141,6 +144,54 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts Manager", "Accounts User"],
             add_total_row: true,
             execute: party_ledger_summary::supplier,
+        },
+        Report {
+            name: "POS Register",
+            ref_doctype: "POS Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: pos_payment::pos_register,
+        },
+        Report {
+            name: "Payment Period Based On Invoice Date",
+            ref_doctype: "Journal Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: true,
+            execute: pos_payment::payment_period,
+        },
+        Report {
+            name: "Gross and Net Profit Report",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: financial_statements::gross_net::execute,
+        },
+        Report {
+            name: "Profitability Analysis",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: profitability::profitability_analysis,
+        },
+        Report {
+            name: "Dimension-wise Accounts Balance Report",
+            ref_doctype: "GL Entry",
+            roles: &[],
+            add_total_row: false,
+            execute: profitability::dimension_balance,
+        },
+        Report {
+            name: "Budget Variance Report",
+            ref_doctype: "Cost Center",
+            roles: &[
+                "Accounts Manager",
+                "Auditor",
+                "Accounts User",
+                "Sales User",
+                "Purchase User",
+            ],
+            add_total_row: false,
+            execute: budget_variance::execute,
         },
         Report {
             name: "Cash Flow",

@@ -353,3 +353,29 @@ fn posting_over_annual_budget_is_stopped() -> Result<()> {
     assert!(posted.is_empty());
     Ok(())
 }
+
+/// Budget Variance: anggaran tahunan dibandingkan realisasi GL.
+#[test]
+fn budget_variance_report() -> Result<()> {
+    setup!(ctx);
+    let mut plan = budget(1200.0, "Monthly", "HPP - C", "Main - C")?;
+    document::insert(&mut ctx, &mut plan)?;
+    document::submit(&mut ctx, &mut plan)?;
+    expense(&mut ctx, "2026-03-10", 100.0, "Main - C")?;
+    let filters = row(
+        json!({"company": "_C", "budget_against": "Cost Center", "period": "Yearly",
+        "from_fiscal_year": "2026", "to_fiscal_year": "2026"}),
+    )?;
+    let out = frappe_core::report::run(&mut ctx, "Budget Variance Report", &filters)?;
+    assert_eq!(out.result.len(), 1);
+    let number = |key: &str| {
+        out.result[0]
+            .get(key)
+            .and_then(Value::as_f64)
+            .map(|v| v.round() as i64)
+    };
+    assert_eq!(number("budget_2026"), Some(1200));
+    assert_eq!(number("actual_2026"), Some(100));
+    assert_eq!(number("variance_2026"), Some(1100));
+    Ok(())
+}

@@ -1075,3 +1075,29 @@ fn unreconcile_and_repost_ledgers() -> Result<()> {
     assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
     Ok(())
 }
+
+#[test]
+fn payment_period_and_pos_register() -> Result<()> {
+    setup!(ctx);
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let paid = pay(&mut ctx, &first.base.name, 60_000)?.base.name;
+    let filters = row(
+        json!({"company": "_C", "payment_type": "Incoming", "from_date": "2026-12-01",
+        "to_date": "2026-12-31"}),
+    )?;
+    let out = report::run(&mut ctx, "Payment Period Based On Invoice Date", &filters)?;
+    assert_eq!(out.result[0].get("payment_entry"), Some(&Value::from(paid)));
+    assert_eq!(out.result[0].get("age"), Some(&Value::from(21)));
+    assert_eq!(out.result[0].get("delay_in_payment"), Some(&Value::from(-9)));
+    let range = out.result[0].get("range1").and_then(Value::as_f64);
+    assert_eq!(range.map(|v| v.round() as i64), Some(60_000));
+
+    let filters = row(
+        json!({"company": "_C", "from_date": "2026-12-01", "to_date": "2026-12-31",
+        "group_by": "Cashier"}),
+    )?;
+    let out = report::run(&mut ctx, "POS Register", &filters)?;
+    assert!(out.result.is_empty(), "invoice biasa bukan POS");
+    assert_eq!(out.columns[0].fieldname, "owner");
+    Ok(())
+}

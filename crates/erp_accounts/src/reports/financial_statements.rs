@@ -6,6 +6,7 @@
 //! (ditolak "not supported yet"), view Growth/Margin, chart, dan snapshot DuckDB.
 
 pub mod cash_flow;
+pub mod gross_net;
 pub mod ratios;
 
 use std::collections::{HashMap, HashSet};

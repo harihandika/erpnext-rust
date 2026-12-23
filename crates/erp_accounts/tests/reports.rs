@@ -710,3 +710,40 @@ fn financial_ratios_from_statements() -> Result<()> {
     assert_eq!(value("Net Profit Ratio"), Some(0.6));
     Ok(())
 }
+
+/// Profitability Analysis, saldo per dimensi, dan laba kotor/bersih dari jurnal yang sama.
+#[test]
+fn profit_reports_by_cost_center() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    let f = filters(json!({"company": "_C", "based_on": "Cost Center", "fiscal_year": "2026"}))?;
+    let out = report::run(&mut ctx, "Profitability Analysis", &f)?;
+    assert_eq!(
+        values(&out, "Main - C", &["income", "expense", "gross_profit_loss"]),
+        vec![1000, 400, 600]
+    );
+    assert_eq!(
+        values(&out, "'Total'", &["income", "expense", "gross_profit_loss"]),
+        vec![1000, 400, 600]
+    );
+
+    let f = filters(
+        json!({"company": "_C", "dimension": "Cost Center", "fiscal_year": "2026",
+        "from_date": "2026-01-01", "to_date": "2026-12-31"}),
+    )?;
+    let out = report::run(&mut ctx, "Dimension-wise Accounts Balance Report", &f)?;
+    assert_eq!(
+        values(&out, "Penjualan - C", &["main___c", "total"]),
+        vec![-1000, -1000]
+    );
+    assert_eq!(values(&out, "Beban - C", &["total"]), vec![400]);
+
+    let f = filters(
+        json!({"company": "_C", "filter_based_on": "Fiscal Year", "from_fiscal_year": "2026",
+        "to_fiscal_year": "2026", "periodicity": "Yearly"}),
+    )?;
+    let out = report::run(&mut ctx, "Gross and Net Profit Report", &f)?;
+    assert_eq!(accounts(&out)[0], "'Nothing is included in gross'");
+    assert_eq!(values(&out, "'Net Profit'", &["dec_2026"]), vec![600]);
+    Ok(())
+}
