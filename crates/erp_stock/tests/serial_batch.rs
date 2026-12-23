@@ -292,5 +292,22 @@ fn serial_and_batch_reports() -> Result<()> {
     assert_eq!(status.result.len(), 2);
     let difference = report::run(&mut ctx, "Stock Qty vs Batch Qty", &Row::new())?;
     assert!(difference.result.is_empty());
+
+    // ledger yang benar: tidak ada yang dilaporkan laporan integritas
+    let pair: Row = serde_json::from_value(
+        json!({"item_code": "B", "warehouse": "Gudang - C", "show_incorrect_entries": 1}),
+    )?;
+    let invariant = report::run(&mut ctx, "Stock Ledger Invariant Check", &pair)?;
+    assert!(invariant.result.is_empty(), "{:?}", invariant.result);
+    let company: Row = serde_json::from_value(json!({"company": "_C"}))?;
+    for name in [
+        "Stock Ledger Variance",
+        "Incorrect Balance Qty After Transaction",
+        "Stock and Account Value Comparison",
+        "Stock Ledger Entries of Cancelled Vouchers",
+    ] {
+        let found = report::run(&mut ctx, name, &company)?;
+        assert!(found.result.is_empty(), "{name}: {:?}", found.result);
+    }
     Ok(())
 }
