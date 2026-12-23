@@ -19,6 +19,7 @@ pub mod doctypes {
 
 mod plain;
 
+pub mod appointment;
 mod booking;
 
 pub mod campaign;
@@ -38,6 +39,7 @@ use frappe_core::{Registry, Result};
 /// Mendaftarkan DocType modul ini, controller, dan job terjadwal (`scheduler_events` di `hooks.py`).
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<Appointment>()
         .controller::<AppointmentBookingSettings>()
         .controller::<Campaign>()
         .controller::<Competitor>()
@@ -59,6 +61,11 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         reg.add(meta);
     }
     Ok(reg
+        .scheduler_event(
+            Frequency::HourlyMaintenance,
+            appointment::EXPIRE_JOB,
+            appointment::handle_expired_unverified_appointments,
+        )
         .scheduler_event(
             Frequency::DailyMaintenance,
             opportunity::AUTO_CLOSE_JOB,
