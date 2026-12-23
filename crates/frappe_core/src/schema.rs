@@ -157,6 +157,8 @@ pub fn columns(dt: &DocType) -> impl Iterator<Item = &DocField> {
         !f.is_virtual()
             && !DEFAULT_COLUMNS.contains(&f.fieldname.as_str())
             && (!dt.istable || !CHILD_TABLE_COLUMNS.contains(&f.fieldname.as_str()))
+            // Field yang namanya kolom opsional (`_user_tags` di Communication) hanya dibuat sekali.
+            && (dt.istable || !OPTIONAL_COLUMNS.contains(&f.fieldname.as_str()))
             && seen.insert(f.fieldname.as_str())
     })
 }
