@@ -7,7 +7,7 @@ sesi utama yang memindahkannya.
 or your spending limit needs to be increased"). Perlu diperbaiki di Billing & plans akun GitHub sebelum ada kode
 yang bisa diverifikasi (tes lokal tidak bisa dipakai di mesin ini).
 
-- SHA terakhir lolos CI penuh: `cf0bfb6` (memori dan PostgreSQL).
+- SHA terakhir lolos CI penuh: `19c889c` (gabungan `origin/main`, run 51285210784).
 - `fd8918f`: Format, Clippy, dan tes memori lolos; PostgreSQL gagal hanya di
   `autoincrement_names_parents_and_children` (update baris bernama bigint).
 - `7ca3c12` (controller kecil) dan `4c0aa0b` (perbaikan bigint): **belum diverifikasi sama sekali**.
