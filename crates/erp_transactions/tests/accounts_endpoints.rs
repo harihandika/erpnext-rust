@@ -103,7 +103,8 @@ fn shipping_rule_adds_one_tax_row() -> Result<()> {
         )?;
     }
     let mut doc = json!({"company": "Co", "currency": "IDR", "conversion_rate": 1.0,
-        "shipping_rule": "R", "base_net_total": 500.0, "items": [], "taxes": []});
+        "shipping_rule": "R", "base_net_total": 500.0, "taxes": [],
+        "items": [{"item_code": "A", "idx": 1, "qty": 1.0, "rate": 500.0, "conversion_factor": 1.0}]});
     apply_shipping_rule(&mut ctx, "Sales Invoice", &mut doc)?;
     apply_shipping_rule(&mut ctx, "Sales Invoice", &mut doc)?;
     let taxes = doc["taxes"].as_array().cloned().unwrap_or_default();
@@ -185,7 +186,12 @@ fn company_details_are_completed() -> Result<()> {
 
     let details = json!({"email": "a@co.test", "phone_no": "021", "company_logo": "/l.png",
         "website": "co.test", "address_title": "Co", "address_type": "Billing",
-        "address_line1": "Jalan 1", "city": "Jakarta"});
+        "address_line1": "Jalan 1", "city": "Jakarta", "country": "Indonesia"});
+    insert(
+        &mut ctx,
+        "Country",
+        json!({"name": "Indonesia", "country_name": "Indonesia"}),
+    )?;
     update_company_master_and_address(&mut ctx, "Sales Order", "SO-1", "Co", &details)?;
     let company = ctx.store.find("Company", &[("name", Value::from("Co"))])?;
     assert_eq!(company[0]["email"], Value::from("a@co.test"));

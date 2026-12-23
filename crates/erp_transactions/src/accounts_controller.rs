@@ -39,6 +39,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
     crate::item_variant::register(reg);
     crate::transaction_base::register(reg);
     crate::accounts_endpoints::register(reg);
+    crate::subcontracting_controller::register(reg);
     crate::api::register(reg)
 }
 
