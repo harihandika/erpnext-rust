@@ -169,3 +169,21 @@ pub fn document(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Option<V
     let meta = ctx.doctype(doctype)?;
     Ok(frappe_core::document::load(ctx, meta, name)?.map(Value::Object))
 }
+
+/// `doc.round_floats_in(doc, do_not_round_fields=skip)`: semua field Float/Currency/Percent DocType `doctype` di
+/// `row` dibulatkan ke presisinya (field kosong menjadi 0). Tanpa metadata, tidak ada yang berubah.
+pub fn round_floats_in(ctx: &Ctx<'_>, doctype: &str, row: &mut Value, skip: &[&str]) {
+    if !ctx.registry.has(doctype) {
+        return;
+    }
+    let Ok(meta) = ctx.doctype(doctype) else {
+        return;
+    };
+    for df in &meta.fields {
+        if !df.fieldtype.is_float_like() || skip.contains(&df.fieldname.as_str()) {
+            continue;
+        }
+        let value = round(ctx, float(row, &df.fieldname), ctx.numbers.precision(df));
+        put(row, &df.fieldname, value);
+    }
+}
