@@ -148,7 +148,8 @@ pub enum Action {
     UpdateAfterSubmit,
 }
 
-pub(crate) fn to_row<T: Serialize>(doc: &T) -> Result<Row> {
+/// Struct dokumen ke baris (dipakai crate modul untuk dokumen berbentuk JSON).
+pub fn to_row<T: Serialize>(doc: &T) -> Result<Row> {
     match serde_json::to_value(doc)? {
         Value::Object(row) => Ok(row),
         _ => Err(Error::validation("document must serialize to an object")),
@@ -158,7 +159,7 @@ pub(crate) fn to_row<T: Serialize>(doc: &T) -> Result<Row> {
 /// Baris ke struct. Nilai NULL dibuang (juga di baris anak): bagi dokumen Frappe, field NULL sama dengan field
 /// yang tidak ada. Dengan begitu kolom kosong dari database, mis. `_user_tags`, tidak muncul di `extra`, dan
 /// dokumen sama persis di semua `Store`.
-pub(crate) fn from_row<T: DeserializeOwned>(mut row: Row) -> Result<T> {
+pub fn from_row<T: DeserializeOwned>(mut row: Row) -> Result<T> {
     row.retain(|_, v| !v.is_null());
     for v in row.values_mut() {
         if let Value::Array(children) = v {

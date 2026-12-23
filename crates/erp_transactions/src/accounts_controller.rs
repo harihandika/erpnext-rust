@@ -36,6 +36,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
     }
     crate::linked_company_permission::register(reg);
     crate::item_close::register(reg);
+    crate::item_variant::register(reg);
     crate::transaction_base::register(reg);
     crate::api::register(reg)
 }
