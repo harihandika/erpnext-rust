@@ -17,6 +17,7 @@ pub mod order_links;
 pub mod party;
 pub mod payment_schedule;
 pub mod pricing_rule;
+pub mod pricing_transaction;
 pub mod queries;
 pub mod selling_controller;
 pub mod set_missing;

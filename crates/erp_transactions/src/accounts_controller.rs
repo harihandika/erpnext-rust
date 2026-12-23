@@ -6,8 +6,7 @@
 //! Dokumen dalam bentuk JSON ([`crate::value`]). Crate modul memanggil [`validate`] dari hook `validate`
 //! controllernya, atau memanggil bagian-bagiannya satu per satu.
 //!
-//! Belum: uang muka (`set_advances`, gain/loss), deferred accounting, transfer internal, Pricing Rule
-//! (`apply_pricing_rule_on_transaction`), Shipping Rule, accounting dimension, retur (`validate_return`),
+//! Belum: uang muka (`set_advances`, gain/loss), deferred accounting, transfer internal, Shipping Rule, accounting dimension, retur (`validate_return`),
 //! `validate_against_voucher_outstanding`, regional/e-invoice, dan diskon hasil mapping.
 
 use erp_accounts_core::controllers::get_fiscal_year;
@@ -342,7 +341,8 @@ pub fn set_default_letter_head(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value
 
 /// Bagian `AccountsController.validate` yang sudah diport, dalam urutan Python, untuk dokumen yang pajak dan
 /// totalnya sudah dihitung (`calculate_taxes_and_totals`, mis. [`crate::apply::calculate_value`]): qty nol, price
-/// list, supplier ditahan, tahun buku, nilai internal, total negatif, jadwal pembayaran, dan pihak.
+/// list, supplier ditahan, tahun buku, nilai internal, total negatif, jadwal pembayaran, pihak, dan Pricing Rule
+/// tingkat transaksi.
 pub fn validate(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company_currency: &str) -> Result<()> {
     validate_qty_is_not_zero(doctype, doc, false)?;
     validate_price_list(ctx, doctype, doc, false)?;
@@ -358,7 +358,8 @@ pub fn validate(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company_curre
     }
     crate::payment_schedule::validate_all_documents_schedule(ctx, doctype, doc)?;
     crate::party::validate_party(ctx, doctype, doc, company_currency)?;
-    set_default_letter_head(ctx, doctype, doc)
+    set_default_letter_head(ctx, doctype, doc)?;
+    crate::pricing_transaction::validate_transaction_rules(ctx, doctype, company_currency, doc)
 }
 
 fn dec(row: &Value, key: &str) -> Decimal {

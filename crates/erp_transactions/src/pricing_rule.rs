@@ -164,7 +164,7 @@ fn tree_parents(ctx: &mut Ctx<'_>, doctype: &str, name: &str, with_root: bool) -
 /// Syarat baris Pricing Rule yang tidak bergantung pada `apply_on` (`get_other_conditions` + gudang + price
 /// list). `price_list` = `None` berarti tanpa syarat price list.
 #[derive(Debug, Default)]
-struct Conditions {
+pub(crate) struct Conditions {
     /// `(field, nilai)`: kolom aturan harus kosong atau sama dengan nilai.
     equal: Vec<(&'static str, String)>,
     /// `(field, pilihan)`: kolom aturan (kosong = `""`) harus salah satu pilihan.
@@ -174,7 +174,7 @@ struct Conditions {
 }
 
 impl Conditions {
-    fn matches(&self, rule: &Value) -> bool {
+    pub(crate) fn matches(&self, rule: &Value) -> bool {
         self.equal
             .iter()
             .all(|(field, value)| set(rule, field).is_none_or(|v| v == value))
@@ -194,7 +194,7 @@ impl Conditions {
 }
 
 /// `get_other_conditions(conditions, values, args)`.
-fn other_conditions(ctx: &mut Ctx<'_>, args: &Value) -> Result<Conditions> {
+pub(crate) fn other_conditions(ctx: &mut Ctx<'_>, args: &Value) -> Result<Conditions> {
     let mut out = Conditions::default();
     for field in ["company", "customer", "supplier", "campaign", "sales_partner"] {
         let mut value = set(args, field);
@@ -353,7 +353,7 @@ fn query_rules(ctx: &mut Ctx<'_>, apply_on: &str, args: &mut Value) -> Result<Ve
 }
 
 /// `filter_pricing_rule_based_on_condition`.
-fn filter_by_condition(rules: Vec<Value>, doc: Option<&Value>) -> Result<Vec<Value>> {
+pub(crate) fn filter_by_condition(rules: Vec<Value>, doc: Option<&Value>) -> Result<Vec<Value>> {
     if doc.is_some() {
         if let Some(rule) = rules.iter().find(|r| set(r, "condition").is_some()) {
             return Err(Error::validation(format!(
@@ -429,7 +429,7 @@ fn coupon_rule(ctx: &mut Ctx<'_>, args: &Value) -> Result<Option<String>> {
 }
 
 /// `filter_pricing_rules_for_qty_amount`. `args` = `None` untuk aturan tingkat transaksi.
-fn filter_for_qty_amount(
+pub(crate) fn filter_for_qty_amount(
     ctx: &mut Ctx<'_>,
     qty: f64,
     amount: f64,
@@ -985,7 +985,7 @@ fn apply_margin(rule: &Value, details: &mut Value, args: &Value) {
 }
 
 /// `get_product_discount_rule`: tambahkan barang gratis ke `free_item_data`.
-fn product_discount(
+pub(crate) fn product_discount(
     ctx: &mut Ctx<'_>,
     rule: &Value,
     details: &mut Value,
