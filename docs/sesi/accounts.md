@@ -4,7 +4,7 @@ Pekerjaan modul Accounts yang tidak menunggu mesin transaksi bersama (`accounts_
 `selling_controller`, `buying_controller` di `erp_transactions`). Status di bawah untuk dipindahkan sesi utama ke
 `docs/rencana-kerja/status.json`; file bersama tidak diubah di sesi ini.
 
-Commit yang lulus CI (memori + PostgreSQL): `8876494` (run 51242583493; commit sesudahnya hanya mengubah catatan ini).
+Commit yang lulus CI (memori + PostgreSQL): `e515133` (run 51244248444; commit sesudahnya hanya mengubah catatan ini).
 
 ## Tugas
 
@@ -44,6 +44,12 @@ Commit yang lulus CI (memori + PostgreSQL): `8876494` (run 51242583493; commit s
 | ACC-07-038 Payment Ledger | dikerjakan | Port lengkap, termasuk pembatasan User Permission atas pihak. Belum golden test. |
 | ACC-07-056 Trial Balance for Party | dikerjakan | Port lengkap kecuali pembatasan Company Restriction master. Belum golden test. |
 | ACC-07-057 Voucher-wise Balance | dikerjakan | Port lengkap. Belum golden test. |
+| ACC-07-005 Accounts Receivable Summary | dikerjakan | Di atas laporan rinci: total per pihak, uang muka, saldo GL dan selisih, future payments, umur. Batasan sama dengan Accounts Receivable. Belum golden test. Tes: `tests/banking.rs`. |
+| ACC-07-003 Accounts Payable Summary | dikerjakan | Sama, sisi Payable. Belum golden test dan belum ada tes skenario sendiri. |
+| ACC-07-001 Account Balance | dikerjakan | `get_balance_on` per akun (akun grup menjumlahkan turunan, akun laba rugi sejak awal tahun buku). Belum golden test. |
+| ACC-07-055 Trial Balance (Simple) | dikerjakan | Query Report diport sebagai Script Report. Belum golden test. |
+| ACC-07-034 Invalid Ledger Entries | dikerjakan | Port lengkap; voucher dari DocType yang tidak terdaftar dilewati (Python gagal). Belum golden test. |
+| ACC-07-030 General and Payment Ledger Comparison | dikerjakan | Port lengkap, termasuk pelipatan alokasi hasil rekonsiliasi dan pembatasan pihak. Belum golden test. |
 
 ## Dilewati karena menunggu `accounts_controller`
 
@@ -61,6 +67,15 @@ Commit yang lulus CI (memori + PostgreSQL): `8876494` (run 51242583493; commit s
   Payment Reconciliation) didaftarkan sebagai metode biasa yang menerima `docs`/`doc`.
 - `frappe_core` belum punya `doc_events` lintas modul; validasi Accounting Period dipanggil dari tiap controller
   Accounts, modul stok/aset perlu memanggil `erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save`.
+
+## Belum dikerjakan walau tidak menunggu `accounts_controller`
+
+- Laporan: Customer/Supplier Ledger Summary, Cash Flow, Financial Ratios, Dimension-wise Accounts Balance,
+  Budget Variance, Consolidated Trial Balance/Financial Statement, Sales/Purchase Register, Share Ledger/Balance,
+  Sales Partners Commission, Cheques and Deposits Incorrectly Cleared.
+- Endpoint master data ACC-09 (account, chart of accounts, cost center, journal entry template, dan lain-lain);
+  sebagian milik `erp_accounts_core`.
+- Job terjadwal ACC-08 (fiscal year otomatis, revaluasi otomatis, ledger health).
 
 ## Catatan teknis
 
