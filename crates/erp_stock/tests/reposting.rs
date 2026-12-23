@@ -1,6 +1,7 @@
 //! Audit Stock Ledger membuat Repost Item Valuation; antreannya memperbaiki saldo yang salah.
 
 use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime};
+use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, single, store, test_store};
 
@@ -102,6 +103,9 @@ fn audit_queues_and_reposts_wrong_balances() -> Result<()> {
     let done = ctx.store.find("Repost Item Valuation", &[])?;
     assert_eq!(done[0]["status"], "Completed", "{:?}", done[0].get("error_log"));
     let fixed = store::get(ctx.store, "Stock Ledger Entry", "S2")?.expect("entri");
-    assert_eq!(fixed["qty_after_transaction"].as_f64(), Some(3.0));
+    assert_eq!(
+        frappe_core::num::flt(&fixed["qty_after_transaction"]),
+        Decimal::from(3)
+    );
     Ok(())
 }
