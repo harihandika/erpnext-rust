@@ -283,5 +283,12 @@ fn price_replenishment_and_movement_reports() -> Result<()> {
         json!({"to_date": "2026-12-23"}),
     )?;
     assert_eq!(number(&available[0], "balance_qty"), Decimal::from(-2));
+
+    let ageing = run(
+        &mut ctx,
+        "Stock Ageing",
+        json!({"company": "_C", "to_date": "2026-12-23", "show_warehouse_wise_stock": 1}),
+    )?;
+    assert!(ageing.iter().all(|r| text(r, "item_code") == "A"));
     Ok(())
 }

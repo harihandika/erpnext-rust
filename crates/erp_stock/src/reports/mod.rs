@@ -10,6 +10,7 @@ use frappe_core::report::Column;
 use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 
 pub mod accounting;
+pub mod ageing;
 pub mod integrity;
 pub mod inventory;
 pub mod lists;
@@ -29,6 +30,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
     reg.report(projected_qty::REPORT)
         .report(stock_ledger::REPORT)
         .report(stock_balance::REPORT)
+        .report(ageing::REPORT)
         .report(lists::SERIAL_NO_STATUS)
         .report(lists::SERIAL_NO_WARRANTY_EXPIRY)
         .report(lists::SERIAL_NO_SERVICE_CONTRACT_EXPIRY)
