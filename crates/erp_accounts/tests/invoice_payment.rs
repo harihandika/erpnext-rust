@@ -543,3 +543,50 @@ fn terms(ctx: &mut Ctx<'_>, invoice: &str) -> Result<Vec<(i64, i64)>> {
         .map(|r| (whole(r.paid_amount), whole(r.outstanding)))
         .collect())
 }
+
+/// Payment Request atas invoice: status dan sisa mengikuti Payment Entry yang dibuat darinya.
+#[test]
+fn payment_request_follows_payment_entry() -> Result<()> {
+    setup!(ctx);
+    let bank = json!({"name": "BCA - C", "account_name": "BCA", "company": "_C", "account": "Kas - C",
+        "is_company_account": 1, "is_default": 1, "disabled": 0, "docstatus": 0});
+    ctx.store.insert("Bank Account", row(bank)?)?;
+    let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000}]))?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+
+    let args = row(json!({"dt": "Sales Invoice", "dn": si.base.name, "submit_doc": 1}))?;
+    let request = erp_accounts::payment_request::make_payment_request(&mut ctx, &args)?;
+    assert_eq!(request.status.as_deref(), Some("Requested"));
+    assert_eq!(request.outstanding_amount.normalize(), dec("111000"));
+    assert_eq!(request.bank_account.as_deref(), Some("BCA - C"));
+    let again = erp_accounts::payment_request::make_payment_request(&mut ctx, &args);
+    assert_eq!(message(again), "Payment Request is already created");
+
+    let mut entry = request.payment_entry(&mut ctx)?;
+    assert_eq!(entry.paid_to.as_deref(), Some("Kas - C"));
+    assert_eq!(entry.paid_amount.normalize(), dec("111000"));
+    assert_eq!(
+        entry.references[0].payment_request.as_deref(),
+        Some(request.base.name.as_str())
+    );
+    document::insert(&mut ctx, &mut entry)?;
+    document::submit(&mut ctx, &mut entry)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?, (dec("0"), "Paid".into()));
+    let paid: erp_accounts::PaymentRequest = document::get(&mut ctx, &request.base.name)?;
+    assert_eq!(
+        (paid.status.as_deref(), paid.outstanding_amount.normalize()),
+        (Some("Paid"), dec("0"))
+    );
+
+    document::cancel(&mut ctx, &mut entry)?;
+    let reopened: erp_accounts::PaymentRequest = document::get(&mut ctx, &request.base.name)?;
+    assert_eq!(
+        (
+            reopened.status.as_deref(),
+            reopened.outstanding_amount.normalize()
+        ),
+        (Some("Requested"), dec("111000"))
+    );
+    Ok(())
+}

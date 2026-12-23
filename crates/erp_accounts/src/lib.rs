@@ -20,8 +20,10 @@ pub mod jobs;
 pub mod journal_entry;
 pub mod minor;
 pub mod payment_entry;
+pub mod payment_mapper;
 pub mod payment_order;
 pub mod payment_reconciliation;
+pub mod payment_request;
 pub mod period_closing;
 pub mod purchase_invoice;
 pub mod reports;
@@ -52,6 +54,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<JournalEntry>()
         .controller::<PaymentEntry>()
         .controller::<PaymentOrder>()
+        .controller::<PaymentRequest>()
         .controller::<PeriodClosingVoucher>()
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
@@ -59,6 +62,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     minor::register(reg);
     jobs::register(reg);
     payment_order::register(reg);
+    payment_mapper::register(reg);
+    payment_request::register(reg);
     journal_entry::register(reg);
     bank::register(reg);
     bank_reconciliation::register(reg);

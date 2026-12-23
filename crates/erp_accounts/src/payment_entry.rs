@@ -30,6 +30,7 @@ use crate::common::{
     Money, Side, Voucher, decimal, float, json, row_of, s, set, set_advance_paid, text, through_json, throw,
 };
 use crate::dunning::{outstanding_snapshot, refresh_changed, update_dunnings_linked_to_payment};
+use crate::payment_request::{update_entry_requests, validate_entry_requests};
 use crate::sales_invoice::refresh_status;
 
 impl PaymentEntry {
@@ -664,6 +665,7 @@ impl Controller for PaymentEntry {
         validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         let currency = self.validate_header(ctx)?;
         self.validate_references(ctx, &currency)?;
+        validate_entry_requests(ctx, self)?;
         self.set_amounts(ctx);
         let (amount, currency) = if self.receiving() {
             (self.received_amount, &self.paid_to_account_currency)
@@ -695,6 +697,7 @@ impl Controller for PaymentEntry {
             validate_party_frozen_disabled(ctx, s(&self.company), s(&self.party_type), s(&self.party))?;
         }
         self.update_payment_schedule(ctx, false)?;
+        update_entry_requests(ctx, self, false)?;
         let before = outstanding_snapshot(ctx, &self.sales_invoices())?;
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
@@ -711,6 +714,7 @@ impl Controller for PaymentEntry {
         reverse_gl_entries(ctx, "Payment Entry", &self.base.name, PostingOptions::default())?;
         delink_payment_ledger(ctx, "Payment Entry", &self.base.name)?;
         self.update_payment_schedule(ctx, true)?;
+        update_entry_requests(ctx, self, true)?;
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
         store::set_value(
