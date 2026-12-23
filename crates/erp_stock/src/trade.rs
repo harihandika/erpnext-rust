@@ -8,6 +8,8 @@
 //! Belum (ditolak): retur, barang ditolak, subkontrak, transfer internal, serial/batch, product bundle, dan
 //! penautan ke invoice dari dokumen ini.
 
+use std::collections::HashMap;
+
 use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::make_sl_entries;
@@ -28,6 +30,7 @@ use frappe_core::{Ctx, Result};
 
 use crate::common::{decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::repost::repost;
+use crate::tracking::attach_bundles;
 use crate::{DeliveryNote, PurchaseReceipt, inspection, purchase_receipt_gl};
 
 /// Entri aktif satu voucher.
@@ -42,16 +45,11 @@ fn ledger(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<Vec
     )
 }
 
-/// Item stok (bukan jasa) dan tanpa serial/batch.
+/// Item stok (bukan jasa). Product Bundle belum didukung.
 fn is_stock_item(ctx: &mut Ctx<'_>, idx: usize, code: &str) -> Result<(bool, Row)> {
     let Some(item) = store::get(ctx.store, "Item", code)? else {
         return throw(format!("Row #{idx}: Item {code} not found."));
     };
-    if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
-        return throw(format!(
-            "Row #{idx}: Item {code}: serial/batch is not supported yet"
-        ));
-    }
     // Product Bundle dipecah menjadi isinya (packed items) di Python; belum diport.
     if ctx.registry.has("Product Bundle") {
         let filters = [("new_item_code", Value::from(code)), ("disabled", Value::from(0))];
@@ -281,7 +279,12 @@ impl PurchaseReceipt {
 
 impl Controller for PurchaseReceipt {
     fn ignore_linked_doctypes(&self) -> &[&str] {
-        &["GL Entry", "Stock Ledger Entry", "Repost Item Valuation"]
+        &[
+            "GL Entry",
+            "Stock Ledger Entry",
+            "Repost Item Valuation",
+            "Serial and Batch Bundle",
+        ]
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -315,7 +318,8 @@ impl Controller for PurchaseReceipt {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        let entries = self.entries(ctx)?;
+        let mut entries = self.entries(ctx)?;
+        attach_bundles(ctx, "Purchase Receipt Item", &mut entries, &HashMap::new())?;
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         if flag(
@@ -409,7 +413,12 @@ impl DeliveryNote {
 
 impl Controller for DeliveryNote {
     fn ignore_linked_doctypes(&self) -> &[&str] {
-        &["GL Entry", "Stock Ledger Entry", "Repost Item Valuation"]
+        &[
+            "GL Entry",
+            "Stock Ledger Entry",
+            "Repost Item Valuation",
+            "Serial and Batch Bundle",
+        ]
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -431,7 +440,8 @@ impl Controller for DeliveryNote {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        let entries = self.entries(ctx)?;
+        let mut entries = self.entries(ctx)?;
+        attach_bundles(ctx, "Delivery Note Item", &mut entries, &HashMap::new())?;
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         self.apply_outgoing_rates(ctx)?;

@@ -7,7 +7,9 @@
 //! Transfer antar gudang (baris voucher yang punya entri keluar dan masuk): bila nilai keluar berubah, rate entri
 //! masuk mengikuti dan gudang tujuan dihitung ulang, berantai.
 //!
-//! Belum: serial/batch, Standard Cost, inventory dimension, stok cadangan, rate barang jadi yang bergantung pada
+//! Item serial/batch memakai Serial and Batch Bundle di `serial_and_batch_bundle` entri ([`crate::bundle`]).
+//!
+//! Belum: ledger lama `batch_no`/`serial_no` tanpa bundle, Stock Reconciliation serial/batch, Standard Cost, inventory dimension, stok cadangan, rate barang jadi yang bergantung pada
 //! bahan baku (Manufacture/Repack), Repost Item Valuation, GL perpetual inventory, dan entri penyesuaian.
 
 use frappe_core::document;
@@ -20,7 +22,8 @@ use frappe_core::num::{cint, flt};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
-use crate::balance::{Balance, Movement, Rules, ValuationMethod, apply};
+use crate::balance::{Balance, Movement, Rules, ValuationMethod, apply, apply_amount};
+use crate::bundle::{self, Running};
 use crate::valuation::{Method, Valuation};
 use crate::{Bin, StockLedgerEntry, StockSettings, Warehouse};
 
@@ -310,6 +313,13 @@ fn recompute(
         None => Balance::default(),
     };
     let mut shortage: Option<Shortage> = None;
+    let mut running = Running::default();
+    for row in &rows[..start] {
+        let previous = text(row, "serial_and_batch_bundle");
+        if !previous.is_empty() {
+            running.prime(&bundle::entries_of(ctx, previous)?);
+        }
+    }
     for row in &rows[start..] {
         let voucher_type = text(row, "voucher_type").to_string();
         let voucher_no = text(row, "voucher_no").to_string();
@@ -334,26 +344,49 @@ fn recompute(
             has_voucher_detail: !detail.is_empty(),
         };
         let mut failed = None;
-        let outcome = apply(&rules, &mut balance, &movement, &mut || {
-            let rate = allow_zero_valuation_rate(ctx, &voucher_type, &detail).and_then(|zero| {
-                if zero {
-                    Ok(0.0)
-                } else {
-                    fallback_rate(
-                        ctx,
-                        item_code,
-                        warehouse,
-                        (&voucher_type, &voucher_no),
-                        company,
-                        false,
-                    )
-                }
-            });
-            rate.unwrap_or_else(|e| {
-                failed = Some(e);
-                0.0
+        let package = text(row, "serial_and_batch_bundle");
+        let outcome = if package.is_empty() {
+            apply(&rules, &mut balance, &movement, &mut || {
+                let rate = allow_zero_valuation_rate(ctx, &voucher_type, &detail).and_then(|zero| {
+                    if zero {
+                        Ok(0.0)
+                    } else {
+                        fallback_rate(
+                            ctx,
+                            item_code,
+                            warehouse,
+                            (&voucher_type, &voucher_no),
+                            company,
+                            false,
+                        )
+                    }
+                });
+                rate.unwrap_or_else(|e| {
+                    failed = Some(e);
+                    0.0
+                })
             })
-        });
+        } else {
+            let posting = bundle::Posting {
+                bundle: package,
+                item_code,
+                warehouse,
+                actual_qty: movement.actual_qty,
+                incoming_rate: movement.incoming_rate,
+                current_rate: balance.rate,
+                voucher_type: &voucher_type,
+                voucher_no: &voucher_no,
+                voucher_detail_no: &detail,
+            };
+            let amount = running.value(ctx, &posting)?;
+            apply_amount(
+                &rules,
+                &mut balance,
+                movement.actual_qty,
+                movement.incoming_rate,
+                amount,
+            )
+        };
         if let Some(e) = failed {
             return Err(e);
         }
@@ -490,6 +523,8 @@ pub fn make_sl_entries(
     );
     ctx.transaction(|ctx| {
         let mut pending: Pending = Vec::new();
+        // entri serial/batch: (baris SLE) untuk memperbarui nomor seri dan qty batch setelah posting
+        let mut tracked: Vec<Row> = Vec::new();
         if cancelled {
             let filters = [
                 ("voucher_type", Value::from(voucher_type.as_str())),
@@ -512,6 +547,11 @@ pub fn make_sl_entries(
                     text(&row, "name"),
                     &[("is_cancelled", Value::from(1))],
                 )?;
+                let package = text(&row, "serial_and_batch_bundle");
+                if !package.is_empty() {
+                    bundle::cancel(ctx, package)?;
+                    tracked.push(row);
+                }
             }
         }
         for mut sle in sl_entries {
@@ -526,11 +566,23 @@ pub fn make_sl_entries(
             if !flag(&item, "is_stock_item") {
                 continue;
             }
-            if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
-                return Err(Error::validation(format!(
-                    "Item {}: serial/batch stock posting is not supported yet",
-                    s(&sle.item_code)
-                )));
+            let serial_or_batch = bundle::is_tracked(&item);
+            if serial_or_batch && !cancelled {
+                if voucher_type == "Stock Reconciliation" {
+                    return Err(Error::validation(format!(
+                        "Item {}: Stock Reconciliation of serial/batch Items is not supported yet",
+                        s(&sle.item_code)
+                    )));
+                }
+                if s(&sle.serial_and_batch_bundle).is_empty() {
+                    return Err(Error::validation(format!(
+                        "Serial and Batch Bundle not set for item {} in warehouse {}",
+                        s(&sle.item_code),
+                        s(&sle.warehouse)
+                    )));
+                }
+                sle.has_batch_no = flag(&item, "has_batch_no");
+                sle.has_serial_no = flag(&item, "has_serial_no");
             }
             if s(&sle.stock_uom).is_empty() {
                 sle.stock_uom = Some(text(&item, "stock_uom").to_string());
@@ -544,6 +596,12 @@ pub fn make_sl_entries(
                 },
                 |ctx| document::insert(ctx, &mut sle),
             )?;
+            if serial_or_batch && !cancelled {
+                tracked.push(match serde_json::to_value(&sle)? {
+                    Value::Object(row) => row,
+                    _ => Row::new(),
+                });
+            }
             let at = sle
                 .posting_datetime
                 .map(|d| d.format("%Y-%m-%d %H:%M:%S%.6f").to_string())
@@ -580,6 +638,28 @@ pub fn make_sl_entries(
                 &mut revalued,
             )?;
             update_dependants(ctx, &item_code, &warehouse, &outwards, &mut pending)?;
+        }
+        // pembatalan dibalik dari entri terakhir: nomor seri yang ditransfer kembali ke gudang asal
+        if cancelled {
+            tracked.sort_by_key(|r| text(r, "creation").to_string());
+            tracked.reverse();
+        }
+        for row in &tracked {
+            let actual = number(row, "actual_qty");
+            bundle::update_masters(
+                ctx,
+                &bundle::Movement {
+                    bundle: text(row, "serial_and_batch_bundle"),
+                    item_code: text(row, "item_code"),
+                    warehouse: text(row, "warehouse"),
+                    company: text(row, "company"),
+                    actual_qty: if cancelled { -actual } else { actual },
+                    voucher_type: &voucher_type,
+                    voucher_no: &voucher_no,
+                    posting_date: text(row, "posting_date"),
+                    cancelled,
+                },
+            )?;
         }
         Ok(revalued)
     })

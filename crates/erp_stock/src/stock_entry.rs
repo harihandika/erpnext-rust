@@ -8,6 +8,8 @@
 //! Belum: manufaktur/repack/subkontrak/disassemble, serial/batch, biaya tambahan dan landed cost, work order,
 //! reservasi stok, putaway, dan transit.
 
+use std::collections::HashMap;
+
 use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{fallback_rate, make_sl_entries, outgoing_rate, posting_datetime};
@@ -26,6 +28,7 @@ use crate::common::{Precision, decimal, flag, float, number, row_of, s, set, tex
 use crate::material_request::update_from_stock_entry;
 use crate::pick_list::{self, TransferLine, check_stock_entry};
 use crate::repost::repost;
+use crate::tracking::attach_bundles;
 use crate::{StockEntry, inspection};
 
 impl StockEntry {
@@ -130,9 +133,6 @@ impl StockEntry {
             };
             if !flag(&item, "is_stock_item") {
                 return throw(format!("Item {item_code} is not a stock Item"));
-            }
-            if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
-                return throw(format!("Item {item_code}: serial/batch is not supported yet"));
             }
             row.item_name = Some(text(&item, "item_name").to_string());
             row.stock_uom = Some(text(&item, "stock_uom").to_string());
@@ -275,9 +275,13 @@ impl StockEntry {
 
     /// `update_stock_ledger` saat submit: sumber dulu, lalu rate keluar sebenarnya dipakai untuk tujuan.
     fn post_stock(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        let mut revalued = make_sl_entries(ctx, self.sources(), false)?;
+        let mut sources = self.sources();
+        let outgoing = attach_bundles(ctx, "Stock Entry Detail", &mut sources, &HashMap::new())?;
+        let mut revalued = make_sl_entries(ctx, sources, false)?;
         self.apply_outgoing_rates(ctx)?;
-        revalued.extend(make_sl_entries(ctx, self.targets(), false)?);
+        let mut targets = self.targets();
+        attach_bundles(ctx, "Stock Entry Detail", &mut targets, &outgoing)?;
+        revalued.extend(make_sl_entries(ctx, targets, false)?);
         repost(ctx, &revalued)
     }
 
@@ -336,7 +340,12 @@ impl StockEntry {
 
 impl Controller for StockEntry {
     fn ignore_linked_doctypes(&self) -> &[&str] {
-        &["GL Entry", "Stock Ledger Entry", "Repost Item Valuation"]
+        &[
+            "GL Entry",
+            "Stock Ledger Entry",
+            "Repost Item Valuation",
+            "Serial and Batch Bundle",
+        ]
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {

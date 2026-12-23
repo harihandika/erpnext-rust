@@ -11,6 +11,7 @@ pub mod doctypes {
 
 pub mod balance;
 pub mod batch;
+pub mod bundle;
 pub mod controllers;
 pub mod item;
 pub mod item_series;
@@ -46,6 +47,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<QualityInspectionParameter>()
         .controller::<QualityInspectionParameterGroup>()
         .controller::<QualityInspectionTemplate>()
+        .controller::<SerialAndBatchBundle>()
         .controller::<SerialNo>()
         .controller::<ShipmentParcelTemplate>()
         .controller::<StockEntryType>()

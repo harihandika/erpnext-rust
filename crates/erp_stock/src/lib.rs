@@ -20,6 +20,7 @@ pub mod reports;
 mod repost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
+mod tracking;
 pub mod trade;
 
 mod settings;

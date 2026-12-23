@@ -1,0 +1,236 @@
+//! Serial and Batch Bundle pada Stock Entry: batch baru dan pemilihan FIFO, nilai per batch, nomor seri dari
+//! series item, nilai per nomor seri, status Serial No, dan pembatalan.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use erp_stock::StockEntry;
+use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
+use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::serde_json::{self, Value, json};
+use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, single, test_store};
+
+fn registry() -> Result<Registry> {
+    let mut reg = Registry::default();
+    reg.load_json(CORE_DOCTYPE_JSON)?;
+    builtin::register(&mut reg)?;
+    erp_setup::register(&mut reg)?;
+    erp_accounts_core::register(&mut reg)?;
+    erp_stock_core::register(&mut reg)?;
+    erp_stock::register(&mut reg)?;
+    reg.load_json(&[
+        include_str!("../../erp_selling/doctypes/sales_order.json"),
+        include_str!("../../erp_selling/doctypes/sales_order_item.json"),
+    ])?;
+    Ok(reg)
+}
+
+fn clock() -> NaiveDateTime {
+    static TICK: AtomicU32 = AtomicU32::new(0);
+    let base = NaiveDate::from_ymd_opt(2026, 12, 22)
+        .and_then(|d| d.and_hms_opt(8, 0, 0))
+        .expect("jam");
+    base + Duration::milliseconds(i64::from(TICK.fetch_add(1, Ordering::Relaxed)))
+}
+
+fn row(v: Value) -> Result<Row> {
+    Ok(serde_json::from_value(v)?)
+}
+
+fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
+    let company = json!({"name": "_C", "company_name": "_C", "abbr": "C", "default_currency": "IDR",
+        "enable_perpetual_inventory": 1, "stock_adjustment_account": "Selisih - C",
+        "cost_center": "Utama - C", "docstatus": 0});
+    ctx.store.insert("Company", row(company)?)?;
+    ctx.store.insert(
+        "Fiscal Year",
+        row(
+            json!({"name": "2026", "year_start_date": "2026-01-01", "year_end_date": "2026-12-31",
+            "disabled": 0, "docstatus": 0}),
+        )?,
+    )?;
+    for (name, kind, report) in [
+        ("Persediaan", "Stock", "Balance Sheet"),
+        ("Selisih", "Stock Adjustment", "Profit and Loss"),
+    ] {
+        ctx.store.insert(
+            "Account",
+            row(
+                json!({"name": format!("{name} - C"), "account_name": name, "company": "_C", "is_group": 0,
+                "report_type": report, "account_type": kind, "account_currency": "IDR", "docstatus": 0,
+                "lft": 0, "rgt": 0}),
+            )?,
+        )?;
+    }
+    ctx.store.insert(
+        "Cost Center",
+        row(json!({"name": "Utama - C", "company": "_C", "is_group": 0, "docstatus": 0}))?,
+    )?;
+    for name in ["Gudang - C", "Cabang - C"] {
+        ctx.store.insert(
+            "Warehouse",
+            row(
+                json!({"name": name, "company": "_C", "is_group": 0, "account": "Persediaan - C",
+                "docstatus": 0}),
+            )?,
+        )?;
+    }
+    for (name, batch, serial) in [("B", 1, 0), ("S", 0, 1)] {
+        ctx.store.insert(
+            "Item",
+            row(
+                json!({"name": name, "item_code": name, "item_name": name, "is_stock_item": 1,
+                "stock_uom": "Nos", "valuation_method": "FIFO", "has_batch_no": batch,
+                "create_new_batch": batch, "has_serial_no": serial, "serial_no_series": "SN-.####",
+                "use_serial_no_wise_valuation": 1, "docstatus": 0}),
+            )?,
+        )?;
+    }
+    single::set_value(
+        ctx,
+        "Stock Settings",
+        &[("enable_serial_and_batch_no_for_item", Value::from(1))],
+    )?;
+    Ok(())
+}
+
+macro_rules! setup {
+    ($ctx:ident) => {
+        let reg = registry()?;
+        let mut store = test_store(&reg)?;
+        let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");
+        $ctx.clock = clock;
+        fixtures(&mut $ctx)?;
+        $ctx.flags.ignore_links = true; // UOM dan Stock Entry Type tidak dibuat
+    };
+}
+
+fn entry(purpose: &str, item: Value) -> Result<StockEntry> {
+    Ok(serde_json::from_value(
+        json!({"purpose": purpose, "stock_entry_type": purpose, "company": "_C",
+        "naming_series": "MAT-STE-.YYYY.-", "items": [item]}),
+    )?)
+}
+
+fn submit(ctx: &mut Ctx<'_>, purpose: &str, item: Value) -> Result<StockEntry> {
+    let mut doc = entry(purpose, item)?;
+    document::insert(ctx, &mut doc)?;
+    document::submit(ctx, &mut doc)?;
+    Ok(doc)
+}
+
+fn number(row: &Row, key: &str) -> Decimal {
+    row.get(key)
+        .map_or(Decimal::ZERO, frappe_core::num::flt)
+        .normalize()
+}
+
+fn text<'r>(row: &'r Row, key: &str) -> &'r str {
+    row.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn dec(v: i64) -> Decimal {
+    Decimal::from(v)
+}
+
+fn bin(ctx: &mut Ctx<'_>, item: &str, warehouse: &str) -> Result<(Decimal, Decimal)> {
+    let filters = [
+        ("item_code", Value::from(item)),
+        ("warehouse", Value::from(warehouse)),
+    ];
+    let rows = ctx.store.find("Bin", &filters)?;
+    Ok((number(&rows[0], "actual_qty"), number(&rows[0], "stock_value")))
+}
+
+/// Qty batch (`batch_qty`) terurut dari batch yang dibuat lebih dulu.
+fn batch_quantities(ctx: &mut Ctx<'_>) -> Result<Vec<Decimal>> {
+    let mut rows = ctx.store.find("Batch", &[])?;
+    rows.sort_by_key(|r| text(r, "creation").to_string());
+    Ok(rows.iter().map(|r| number(r, "batch_qty")).collect())
+}
+
+fn serial(ctx: &mut Ctx<'_>, serial_no: &str) -> Result<Row> {
+    let rows = ctx
+        .store
+        .find("Serial No", &[("serial_no", Value::from(serial_no))])?;
+    Ok(rows.into_iter().next().expect("serial"))
+}
+
+#[test]
+fn batches_are_created_picked_fifo_and_valued_per_batch() -> Result<()> {
+    setup!(ctx);
+    let receipt = |qty: i64, rate: i64| json!({"item_code": "B", "qty": qty, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt(10, 100))?;
+    submit(&mut ctx, "Material Receipt", receipt(10, 200))?;
+    assert_eq!(batch_quantities(&mut ctx)?, [dec(10), dec(10)]);
+
+    // batch pertama habis, sisanya dari batch kedua
+    let mut issue = submit(
+        &mut ctx,
+        "Material Issue",
+        json!({"item_code": "B", "qty": 12, "s_warehouse": "Gudang - C"}),
+    )?;
+    let saved: StockEntry = document::get(&mut ctx, &issue.base.name)?;
+    assert_eq!(saved.total_outgoing_value, dec(1400));
+    assert!(saved.items[0].serial_and_batch_bundle.is_some());
+    assert_eq!(batch_quantities(&mut ctx)?, [dec(0), dec(8)]);
+    assert_eq!(bin(&mut ctx, "B", "Gudang - C")?, (dec(8), dec(1600)));
+
+    let mut transfer = submit(
+        &mut ctx,
+        "Material Transfer",
+        json!({"item_code": "B", "qty": 3, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"}),
+    )?;
+    assert_eq!(bin(&mut ctx, "B", "Gudang - C")?, (dec(5), dec(1000)));
+    assert_eq!(bin(&mut ctx, "B", "Cabang - C")?, (dec(3), dec(600)));
+    assert_eq!(batch_quantities(&mut ctx)?, [dec(0), dec(8)]);
+
+    document::cancel(&mut ctx, &mut transfer)?;
+    issue = document::get(&mut ctx, &issue.base.name)?;
+    document::cancel(&mut ctx, &mut issue)?;
+    assert_eq!(batch_quantities(&mut ctx)?, [dec(10), dec(10)]);
+    assert_eq!(bin(&mut ctx, "B", "Gudang - C")?, (dec(20), dec(3000)));
+    Ok(())
+}
+
+#[test]
+fn serial_numbers_carry_their_own_rate_and_status() -> Result<()> {
+    setup!(ctx);
+    let receipt = |qty: i64, rate: i64| json!({"item_code": "S", "qty": qty, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt(2, 500))?;
+    submit(&mut ctx, "Material Receipt", receipt(1, 700))?;
+    let third = serial(&mut ctx, "SN-0003")?;
+    assert_eq!(
+        (text(&third, "warehouse"), text(&third, "status")),
+        ("Gudang - C", "Active")
+    );
+
+    let item = json!({"item_code": "S", "qty": 1, "s_warehouse": "Gudang - C", "serial_no": "SN-0003"});
+    let mut issue = submit(&mut ctx, "Material Issue", item.clone())?;
+    let saved: StockEntry = document::get(&mut ctx, &issue.base.name)?;
+    assert_eq!(saved.total_outgoing_value, dec(700));
+    assert_eq!(bin(&mut ctx, "S", "Gudang - C")?, (dec(2), dec(1000)));
+    let third = serial(&mut ctx, "SN-0003")?;
+    assert_eq!(
+        (text(&third, "warehouse"), text(&third, "status")),
+        ("", "Consumed")
+    );
+
+    // nomor seri yang sudah keluar tidak bisa dikeluarkan lagi
+    let mut again = entry("Material Issue", item)?;
+    document::insert(&mut ctx, &mut again)?;
+    let error = document::submit(&mut ctx, &mut again).expect_err("sudah keluar");
+    assert!(
+        error.to_string().contains("does not belong to Warehouse"),
+        "{error}"
+    );
+
+    issue = document::get(&mut ctx, &issue.base.name)?;
+    document::cancel(&mut ctx, &mut issue)?;
+    let third = serial(&mut ctx, "SN-0003")?;
+    assert_eq!(
+        (text(&third, "warehouse"), text(&third, "status")),
+        ("Gudang - C", "Active")
+    );
+    assert_eq!(bin(&mut ctx, "S", "Gudang - C")?, (dec(3), dec(1700)));
+    Ok(())
+}
