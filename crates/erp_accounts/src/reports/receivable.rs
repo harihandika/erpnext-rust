@@ -704,10 +704,10 @@ fn run(ctx: &mut Ctx<'_>, filters: &Row, account_type: &str) -> Result<ReportRes
     let currency = company_currency(ctx, &company)?;
     let precision = 2;
     let rounding = ctx.numbers.rounding;
-    let (invoice_doctype, party_doctype) = if account_type == "Receivable" {
-        ("Sales Invoice", "Customer")
+    let invoice_doctype = if account_type == "Receivable" {
+        "Sales Invoice"
     } else {
-        ("Purchase Invoice", "Supplier")
+        "Purchase Invoice"
     };
 
     // get_invoice_details dan get_return_entries
