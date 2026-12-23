@@ -276,15 +276,15 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
         )?;
     }
     for (name, uom, customer, packing, rate, valid_upto) in [
-        ("IP-A", "Nos", Value::Null, 0.0, 100.0, Value::Null),
-        ("IP-B", "Box", Value::Null, 0.0, 1100.0, Value::Null),
-        ("IP-C", "Nos", Value::from("_Cust"), 0.0, 90.0, Value::Null),
-        ("IP-D", "Nos", Value::from("_Cust2"), 5.0, 80.0, Value::Null),
+        ("IP-A", "Nos", Value::Null, 0, 100.0, Value::Null),
+        ("IP-B", "Box", Value::Null, 0, 1100.0, Value::Null),
+        ("IP-C", "Nos", Value::from("_Cust"), 0, 90.0, Value::Null),
+        ("IP-D", "Nos", Value::from("_Cust2"), 5, 80.0, Value::Null),
         (
             "IP-E",
             "Nos",
             Value::from("_Cust3"),
-            0.0,
+            0,
             50.0,
             Value::from("2026-01-31"),
         ),
