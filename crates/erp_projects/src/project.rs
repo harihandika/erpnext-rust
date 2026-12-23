@@ -3,9 +3,9 @@
 //! dan salinan tugas dari Project Template (offset `start`/`duration`, lompat hari libur, induk dan
 //! dependensi).
 //!
-//! Belum: email undangan pengguna (`send_welcome_email`), DocShare pengguna proyek, biaya pembelian/penjualan/
-//! tagihan/material dari `ProjectCostQueries` (butuh Purchase Invoice, Sales Order, Sales Invoice, Stock Entry;
-//! nilai yang tersimpan dipertahankan), `onload` ringkasan aktivitas, portal, dan email progres harian.
+//! Belum: email undangan pengguna (`send_welcome_email`), DocShare pengguna proyek, `onload` ringkasan
+//! aktivitas, portal, dan email progres harian. Biaya pembelian, penjualan, tagihan, dan material dihitung
+//! `crate::costing`.
 
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
@@ -15,6 +15,7 @@ use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result};
 
+use crate::costing::{ProjectCostQueries, total};
 use crate::util::{bold, find, get_row, int, parse, s, text, throw};
 use crate::{Project, ProjectTemplate, Task, TimesheetDetail};
 
@@ -28,6 +29,10 @@ const COMPUTED: &[&str] = &[
     "total_costing_amount",
     "total_billable_amount",
     "actual_time",
+    "total_purchase_cost",
+    "total_sales_amount",
+    "total_billed_amount",
+    "total_consumed_material_cost",
     "gross_margin",
     "per_gross_margin",
 ];
@@ -177,7 +182,14 @@ impl Project {
         Ok(())
     }
 
-    /// `update_costing`: waktu dan biaya dari baris Timesheet yang di-submit.
+    /// `set_consumed_material_cost`: stok terpakai dan biaya yang dikapitalisasi.
+    pub(crate) fn set_consumed_material_cost(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.total_consumed_material_cost =
+            total(&ProjectCostQueries::new(&self.base.name).material_cost(ctx)?);
+        Ok(())
+    }
+
+    /// `update_costing`: waktu dari Timesheet, pembelian, Sales Order, dan tagihan yang di-submit.
     fn update_costing(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let mut logs: Vec<TimesheetDetail> = Vec::new();
         if !self.base.name.is_empty() {
@@ -197,6 +209,10 @@ impl Project {
         self.total_costing_amount = logs.iter().map(|l| l.base_costing_amount).sum();
         self.total_billable_amount = logs.iter().map(|l| l.base_billing_amount).sum();
         self.actual_time = logs.iter().map(|l| l.hours).sum();
+        let queries = ProjectCostQueries::new(&self.base.name);
+        self.total_purchase_cost = total(&queries.purchase_cost(ctx)?);
+        self.total_sales_amount = queries.sales_order_amount(ctx)?;
+        self.total_billed_amount = total(&queries.billed_amount(ctx)?);
         self.calculate_gross_margin();
         Ok(())
     }
