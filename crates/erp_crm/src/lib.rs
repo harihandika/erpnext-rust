@@ -31,6 +31,7 @@ pub mod util;
 
 pub use doctypes::*;
 
+use frappe_core::meta::DocTypeInfo;
 use frappe_core::scheduler::Frequency;
 use frappe_core::{Registry, Result};
 
@@ -50,6 +51,13 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<OpportunityType>()
         .controller::<Prospect>()
         .controller::<SalesStage>();
+    // Tabel anak `autoincrement` (CRM Note, Prospect Opportunity): inti memberi baris anak nama hash, sedangkan
+    // skema PostgreSQL membuat kolom `name` bigint. Sampai inti mendukung autoincrement, pakai nama hash.
+    for doctype in [CrmNote::DOCTYPE, ProspectOpportunity::DOCTYPE] {
+        let mut meta = reg.get(doctype)?.clone();
+        meta.autoname = None;
+        reg.add(meta);
+    }
     Ok(reg
         .scheduler_event(
             Frequency::DailyMaintenance,
