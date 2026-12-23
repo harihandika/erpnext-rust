@@ -462,7 +462,7 @@ fn first_sent_reply_sets_response_time() -> Result<()> {
         reply.as_object().cloned().unwrap_or_default(),
     )?;
     let ticket: Issue = document::get(&mut ctx, &ticket.base.name)?;
-    assert!(ticket.first_response_time.is_some_and(|t| t > Decimal::ZERO));
+    assert!(ticket.first_response_time > Decimal::ZERO);
     Ok(())
 }
 
