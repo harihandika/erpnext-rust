@@ -9,6 +9,7 @@
 //! - [`prospect`]: Prospect, Prospect -> Opportunity, hapus kontak/alamat milik dokumen.
 //! - [`contract`]: Contract, Contract Template, job status kontrak.
 //! - [`campaign`]: Campaign dan CRM Settings.
+//! - [`frappe_crm`]: sinkronisasi Prospect dan Customer dari Frappe CRM.
 //! - [`jobs`]: job Event hari ini.
 //! - [`reports`]: Script Report CRM.
 //! - [`util`]: kunci nomor telepon dan fungsi bantu.
@@ -28,6 +29,7 @@ pub mod campaign;
 pub mod contract;
 pub mod email_campaign;
 pub mod events;
+pub mod frappe_crm;
 pub mod jobs;
 pub mod lead;
 pub mod mapper;
@@ -69,6 +71,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         reg.add(meta);
     }
     api::register(reg);
+    frappe_crm::register(reg);
     Ok(reports::register(reg)
         .doc_event("Event", DocEvent::AfterInsert, events::link_events_with_prospect)
         .doc_event("Contact", DocEvent::Validate, events::update_lead_phone_numbers)
