@@ -75,5 +75,13 @@ fn packing_slips_fill_delivery_note_rows() -> Result<()> {
 
     document::cancel(&mut ctx, &mut first)?;
     assert_eq!(packed(&mut ctx)?, Decimal::ZERO);
+
+    // mapper: semua qty belum dipak, mulai dari nomor paket 1
+    let draft = erp_stock::mappers::make_packing_slip(&mut ctx, "DN-1")?;
+    assert_eq!(draft["delivery_note"], Value::from("DN-1"));
+    assert_eq!(draft["from_case_no"], Value::from(1));
+    let row = &draft["items"][0];
+    assert_eq!(row["dn_detail"], Value::from("DN-1-1"));
+    assert_eq!(frappe_core::num::flt(&row["qty"]).normalize(), Decimal::from(10));
     Ok(())
 }

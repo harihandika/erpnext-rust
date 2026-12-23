@@ -13,6 +13,7 @@ pub mod bin_qty;
 mod common;
 mod inspection;
 pub mod landed_cost;
+pub mod mappers;
 pub mod material_request;
 pub mod packing_slip;
 pub mod pick_list;
@@ -51,6 +52,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<StockReconciliation>();
     material_request::register(reg);
     bin_qty::register(reg);
+    mappers::register(reg);
     quick_stock_balance::register(reg);
     reports::register(reg);
     Ok(reg)
