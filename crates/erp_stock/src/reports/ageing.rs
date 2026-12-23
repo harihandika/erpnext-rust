@@ -8,7 +8,6 @@ use std::collections::{HashMap, HashSet};
 
 use frappe_core::float::rounded;
 use frappe_core::meta::chrono::NaiveDate;
-use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::rust_decimal::prelude::ToPrimitive;
 use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::num::{Rounding, cint};
@@ -315,7 +314,7 @@ impl FifoSlots {
                 &mut transferred,
                 (actual_qty, value_difference),
                 &serials,
-                &mut batches,
+                &batches,
             );
         } else if !serials.is_empty() {
             queue.slots.retain(|slot| match slot {
@@ -375,7 +374,7 @@ impl FifoSlots {
         transferred: &mut Vec<Slot>,
         (actual_qty, value_difference): (f64, f64),
         serials: &[String],
-        batches: &mut Vec<BatchPart>,
+        batches: &[BatchPart],
     ) {
         if !transferred.is_empty() {
             let serials = if entry.has_serial_no {
@@ -388,7 +387,7 @@ impl FifoSlots {
                 &mut queue.slots,
                 transferred,
                 (actual_qty, value_difference),
-                batches.clone(),
+                batches.to_vec(),
                 serials,
             );
         } else if !serials.is_empty() && entry.has_serial_no {
