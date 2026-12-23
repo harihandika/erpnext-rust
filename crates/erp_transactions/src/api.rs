@@ -425,5 +425,5 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
             Method::new(check_item_quality_inspection),
         );
     }
-    reg
+    crate::queries::register(reg)
 }
