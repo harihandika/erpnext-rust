@@ -6,19 +6,19 @@ tidak diubah; tabel di bawah untuk disalin ke sana.
 
 ## Status CI
 
-Terverifikasi sampai `65de849` (run 51344458984): fmt dan clippy `-D warnings` lulus, semua tes kelima crate
-lulus di memori dan PostgreSQL 18 (824 baris `ok` untuk seluruh workspace). Tidak ada lagi tugas yang menunggu
+Terverifikasi sampai `74e06b9` (run 51348070977): fmt dan clippy `-D warnings` lulus, semua tes kelima crate
+lulus di memori dan PostgreSQL 18 (826 baris `ok` untuk seluruh workspace). Tidak ada lagi tugas yang menunggu
 verifikasi CI.
 
 Run itu **tetap merah** karena tes di luar crate sesi ini kehabisan lock PostgreSQL ("out of shared memory /
-max_locks_per_transaction"): `erp-accounts --test banking` dan `erp-stock --test stock_entry`. Penyebabnya
+max_locks_per_transaction"): `erp-accounts --test banking`, kadang juga `erp-stock --test stock_entry`. Penyebabnya
 `test_store` membuat seluruh skema per tes dan runner repo publik menjalankan lebih banyak tes sekaligus. Di
 crate sesi ini tes DB diserialkan per file (`static DB: Mutex`). Perbaikan menyeluruh ada di `frappe_core`
 atau `ci.yml` (`max_locks_per_transaction`).
 
 Sha hijau pertama untuk batch awal: `0f4af6b` (CRM, Projects), `877fdb3` (Support), `c51d34f` (Maintenance,
 Quality), `9cf0a3d` (Appointment, Email Campaign, event), `e2e4edc` (laporan CRM). Pekerjaan sesudahnya
-(`560c7d3` sampai `65de849`) terverifikasi pada run di atas.
+(`560c7d3` sampai `74e06b9`) terverifikasi pada run di atas.
 
 Status: `selesai` = diport dan diuji; `dikerjakan` = sebagian, atau belum punya tes (lihat catatan).
 Tugas yang tidak disebut tetap seperti di `status.json`.
@@ -42,7 +42,7 @@ Tugas yang tidak disebut tetap seperti di `status.json`.
 | CRM-04-005 | selesai | `crm/doctype/utils.py`. |
 | CRM-05-001 | dikerjakan | Contract. Belum: akses per jenis pihak. |
 | CRM-05-002 | selesai | Contract Fulfilment Checklist. |
-| CRM-06-001, 003 sampai 008 | dikerjakan | Mapper menghasilkan dokumen belum tersimpan. Belum: `set_missing_values`, pajak, total; sebagian belum diuji langsung. |
+| CRM-06-001, 003 sampai 008 | dikerjakan | Mapper menghasilkan dokumen belum tersimpan. Belum: `set_missing_values`, pajak, total sebelum disimpan. |
 | CRM-06-002, 009 | selesai | Ke Opportunity. |
 | CRM-07-001, 002, 004 sampai 007, 009 | selesai | Laporan. |
 | CRM-07-003, 008 | dikerjakan | Butuh DocType Communication (diuji dengan definisi tiruan). |
@@ -63,11 +63,11 @@ dashboard, tanpa logika), UI (10), differential test (11).
 | PRJ-02-006 | dikerjakan | Task. Belum: izin Web Form. |
 | PRJ-04-001 sampai 010 | dikerjakan | Costing dan overview diport; baru diuji lewat panggilan endpoint, belum dengan Sales/Purchase Invoice dan stok. |
 | PRJ-05-001 | selesai | Project Update. |
-| PRJ-05-002 | dikerjakan | Timesheet, akses, `make_sales_invoice` (tanpa tes khusus dan `set_missing_values`). |
+| PRJ-05-002 | dikerjakan | Timesheet, akses, `make_sales_invoice` (tanpa `set_missing_values`). |
 | PRJ-06-001 | selesai | `make_timesheet`. |
 | PRJ-07-001 sampai 005 | selesai | Laporan. |
 | PRJ-08-004 | selesai | `set_tasks_as_overdue`. |
-| PRJ-08-005 | dikerjakan | `update_project_sales_billing` terdaftar, tanpa tes khusus. |
+| PRJ-08-005 | selesai | `update_project_sales_billing`. |
 | PRJ-09-001 sampai 003, 005 sampai 008 | dikerjakan | Terdaftar di `/api/method`; sebagian endpoint belum diuji. |
 | PRJ-09-004 | dikerjakan | Tanpa `create_kanban_board_if_not_exists` (Kanban Board belum ada di inti). |
 
