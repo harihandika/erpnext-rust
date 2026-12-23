@@ -978,7 +978,7 @@ fn top_values(totals: BTreeMap<String, Decimal>, positive_only: bool) -> (Vec<St
         .into_iter()
         .filter(|(_, v)| !positive_only || *v > Decimal::ZERO)
         .collect();
-    rows.sort_by(|a, b| b.1.cmp(&a.1));
+    rows.sort_by_key(|a| std::cmp::Reverse(a.1));
     rows.truncate(10);
     rows.into_iter()
         .filter(|(_, v)| !v.is_zero())
