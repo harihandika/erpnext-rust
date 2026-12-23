@@ -1,5 +1,5 @@
-"""Golden test Accounts Receivable terhadap `ReceivablePayableReport` ERPNext asli (saldo per voucher dari Payment
-Ledger, retur, payment terms, future payments, umur, group by party).
+"""Golden test Accounts Receivable/Payable terhadap `ReceivablePayableReport` ERPNext asli (saldo per voucher dari
+Payment Ledger, retur, payment terms, future payments, umur, group by party).
 
 Pemakaian: python tools/golden/receivable_report.py <folder frappe/frappe> <folder erpnext/erpnext> <keluaran> [jumlah] [seed]
 """
@@ -22,7 +22,8 @@ count = int(sys.argv[4]) if len(sys.argv) > 4 else 200
 rng = random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 11)
 
 TODAY = datetime.date(2026, 12, 22)
-ACCOUNT = "Piutang - C"
+PARTIES = {"Receivable": ("Customer", "Piutang - C"), "Payable": ("Supplier", "Hutang - C")}
+VOUCHERS = {"Receivable": "Sales Invoice", "Payable": "Purchase Invoice"}
 
 
 class FDict(Dict):
@@ -131,9 +132,10 @@ def day(low, high):
     return TODAY - datetime.timedelta(days=rng.randint(low, high))
 
 
-def ledger_row(voucher_type, voucher_no, against_type, against_no, party, posting, amount):
+def ledger_row(voucher_type, voucher_no, against_type, against_no, party, posting, amount, account_type):
+    party_type, account = PARTIES[account_type]
     return FDict(voucher_type=voucher_type, voucher_no=voucher_no, against_voucher_type=against_type,
-                against_voucher_no=against_no, party_type="Customer", party=party, account=ACCOUNT,
+                against_voucher_no=against_no, party_type=party_type, party=party, account=account,
                 posting_date=posting, account_currency="IDR", amount=float(amount),
                 amount_in_account_currency=float(amount), cost_center=None, project=None, remarks=None)
 
@@ -141,6 +143,12 @@ def ledger_row(voucher_type, voucher_no, against_type, against_no, party, postin
 def scenario(index):
     invoices, schedules, ledger, payments = [], {}, [], []
     number = 0
+    account_type = rng.choice(["Receivable", "Payable"])
+    doctype = VOUCHERS[account_type]
+
+    def line(voucher_type, voucher_no, against_type, against_no, party, posting, amount):
+        ledger.append(ledger_row(voucher_type, voucher_no, against_type, against_no, party, posting, amount,
+                                 account_type))
     for i in range(rng.randint(1, 5)):
         party = rng.choice(["Ani", "Budi", "Citra"])
         name = f"INV-{i}"
@@ -148,8 +156,11 @@ def scenario(index):
         total = rng.randint(1, 100) * 1000
         terms = rng.choice([0, 1, 2, 3])
         dues = sorted(posting + datetime.timedelta(days=d) for d in rng.sample(range(0, 150), max(terms, 1)))
+        bill = posting - datetime.timedelta(days=rng.randint(0, 60))
         invoices.append({"name": name, "posting_date": posting, "due_date": dues[-1], "is_return": 0,
-                         "return_against": None, "customer": party})
+                         "return_against": None, "customer": party,
+                         "bill_date": bill if rng.random() < 0.7 else None,
+                         "bill_no": rng.choice([None, f"B-{index}-{i}"])})
         rows, left = [], total
         for t in range(terms):
             amount = left if t == terms - 1 else rng.randint(0, left // 1000) * 1000
@@ -160,43 +171,43 @@ def scenario(index):
                          "discounted_amount": 0.0, "party_account_currency": "IDR", "currency": "IDR",
                          "conversion_rate": 1.0, "total_advance": 0.0})
         schedules[name] = rows
-        ledger.append(ledger_row("Sales Invoice", name, "Sales Invoice", name, party, posting, total))
+        line(doctype, name, doctype, name, party, posting, total)
         credited = None
         if rng.random() < 0.2:
             credited = f"RET-{i}"
             returned = day(0, (TODAY - posting).days)
             invoices.append({"name": credited, "posting_date": returned, "due_date": returned, "is_return": 1,
-                             "return_against": name, "customer": party})
-            ledger.append(ledger_row("Sales Invoice", credited, "Sales Invoice", name, party, returned,
-                                     -rng.randint(1, total // 1000) * 1000))
+                             "return_against": name, "customer": party, "bill_date": None, "bill_no": None})
+            line(doctype, credited, doctype, name, party, returned, -rng.randint(1, total // 1000) * 1000)
         for _ in range(rng.randint(0, 3)):
             number += 1
             voucher = f"PAY-{number}"
             paid_on = day(0, (TODAY - posting).days)
             amount = rng.randint(1, total // 1000 + 3) * 1000
             against = credited if credited and rng.random() < 0.2 else name
-            ledger.append(ledger_row("Payment Entry", voucher, "Sales Invoice", against, party, paid_on, -amount))
+            line("Payment Entry", voucher, doctype, against, party, paid_on, -amount)
             payments.append({"name": voucher, "posting_date": paid_on, "party": party, "invoice": against,
                              "amount": float(amount), "reference_no": f"REF{number}"})
         if rng.random() < 0.15:
             number += 1
             voucher = f"ADV-{number}"
-            ledger.append(ledger_row("Payment Entry", voucher, "Payment Entry", voucher, party, day(0, 100),
-                                     -rng.randint(1, 20) * 1000))
+            line("Payment Entry", voucher, "Payment Entry", voucher, party, day(0, 100),
+                 -rng.randint(1, 20) * 1000)
     report_date = TODAY if rng.random() < 0.5 else day(0, 90)
+    ageing = ["Posting Date", "Due Date"] + (["Supplier Invoice Date"] if account_type == "Payable" else [])
     filters = {"company": "_C", "report_date": report_date,
                "age_as_on": "Report Date",
-               "ageing_based_on": rng.choice(["Posting Date", "Due Date"]),
+               "ageing_based_on": rng.choice(ageing),
                "based_on_payment_terms": rng.choice([0, 1, 1]),
                "group_by_party": rng.choice([0, 0, 1]),
                "show_future_payments": rng.choice([0, 1])}
-    return filters, invoices, schedules, ledger, payments
+    return account_type, filters, invoices, schedules, ledger, payments
 
 
-def run(filters, invoices, schedules, ledger, payments):
+def run(account_type, filters, invoices, schedules, ledger, payments):
     report = Report()
     report.filters = FDict(filters)
-    report.account_type = "Receivable"
+    report.account_type = account_type
     report.company_currency = "IDR"
     report.currency_precision = 2
     report.ranges = ["30", "60", "90", "120"]
@@ -214,8 +225,9 @@ def run(filters, invoices, schedules, ledger, payments):
         report.total_row_map = {}
     report_date = filters["report_date"]
     issued = [v for v in invoices if v["posting_date"] <= report_date]
-    report.invoice_details = {v["name"]: FDict(name=v["name"], due_date=v["due_date"], is_return=v["is_return"])
-                              for v in issued}
+    extra = ["bill_no", "bill_date"] if account_type == "Payable" else []
+    report.invoice_details = {
+        v["name"]: FDict({k: v[k] for k in ["name", "due_date", "is_return", *extra]}) for v in issued}
     report.return_entries = {v["name"]: v["return_against"] for v in issued if v["is_return"]}
     report.future_payments = {}
     for p in payments:
@@ -265,11 +277,13 @@ def plain(value):
 
 cases, total = [], 0
 for index in range(count):
-    filters, invoices, schedules, ledger, payments = scenario(index)
-    expected = output(run(filters, invoices, {k: list(v) for k, v in schedules.items()}, ledger, payments))
+    account_type, filters, invoices, schedules, ledger, payments = scenario(index)
+    expected = output(run(account_type, filters, invoices, {k: list(v) for k, v in schedules.items()}, ledger,
+                          payments))
     total += len(expected)
-    cases.append(plain({"filters": filters, "invoices": invoices, "schedules": schedules,
-                        "ledger": [dict(r) for r in ledger], "payments": payments, "expected": expected}))
+    cases.append(plain({"account_type": account_type, "filters": filters, "invoices": invoices,
+                        "schedules": schedules, "ledger": [dict(r) for r in ledger], "payments": payments,
+                        "expected": expected}))
 
 with open(out, "w", encoding="utf-8", newline="\n") as f:
     f.write("[\n" + ",\n".join(json.dumps(c, separators=(",", ":")) for c in cases) + "\n]\n")

@@ -710,32 +710,16 @@ fn last_total(rows: &[Row]) -> Option<&Row> {
     }
 }
 
-/// `balance_sheet.execute`.
-pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
-    let mut filters = prepare(filters)?;
-    let accumulated = on(&filters, "accumulated_values");
-    let periods = get_period_list(ctx, &filters, false)?;
-    let Some(first) = periods.first() else {
-        return Ok(ReportResult::default());
-    };
-    filters.insert(
-        "period_start_date".into(),
-        Value::from(first.year_start_date.to_string()),
-    );
-    let currency = currency(ctx, &filters)?;
-    let asset = get_data(ctx, &filters, "Asset", "Debit", &periods, false, false, false)?;
-    let liability = get_data(
-        ctx,
-        &filters,
-        "Liability",
-        "Credit",
-        &periods,
-        false,
-        false,
-        false,
-    )?;
-    let equity = get_data(ctx, &filters, "Equity", "Credit", &periods, false, false, false)?;
-    let rounding = ctx.numbers.rounding;
+/// Bagian murni `balance_sheet.execute` sesudah ketiga bagian (Asset, Liability, Equity) dibaca: provisional
+/// Profit / Loss, Total (Credit), cek saldo pembuka, dan baris unclosed. Kembalikan (baris, pesan).
+pub fn balance_sheet_summary(
+    sections: [Vec<Row>; 3],
+    periods: &[Period],
+    accumulated: bool,
+    currency: &str,
+    rounding: Rounding,
+) -> (Vec<Row>, Option<String>) {
+    let [asset, liability, equity] = sections;
     // get_provisional_profit_loss
     let mut provisional = Row::new();
     let mut total_credit = Row::new();
@@ -744,11 +728,11 @@ pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
             row.insert("account_name".into(), Value::from(format!("'{title}'")));
             row.insert("account".into(), Value::from(format!("'{title}'")));
             row.insert("warn_if_negative".into(), Value::from(true));
-            row.insert("currency".into(), Value::from(currency.as_str()));
+            row.insert("currency".into(), Value::from(currency));
         };
         label(&mut total_credit, "Total (Credit)");
         let mut has_value = false;
-        for period in &periods {
+        for period in periods {
             let key = &period.key;
             let assets = last_total(&asset).map_or(0.0, |r| num(r, key));
             let mut effective = 0.0;
@@ -762,7 +746,7 @@ pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
             total_credit.insert(key.clone(), number(value + effective));
             has_value |= value != 0.0;
         }
-        let keys = total_keys(&periods, accumulated);
+        let keys = total_keys(periods, accumulated);
         let sum = |row: &Row| keys.iter().map(|k| num(row, k)).sum::<f64>();
         provisional.insert("total".into(), number(sum(&provisional)));
         total_credit.insert("total".into(), number(sum(&total_credit)));
@@ -802,9 +786,9 @@ pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
         unclosed.insert("account_name".into(), Value::from(title));
         unclosed.insert("account".into(), Value::from(title));
         unclosed.insert("warn_if_negative".into(), Value::from(true));
-        unclosed.insert("currency".into(), Value::from(currency.as_str()));
+        unclosed.insert("currency".into(), Value::from(currency));
         unclosed.insert("total".into(), number(opening));
-        for period in &periods {
+        for period in periods {
             unclosed.insert(period.key.clone(), number(opening));
             if !provisional.is_empty() {
                 let value = num(&provisional, &period.key) - opening;
@@ -823,7 +807,7 @@ pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
                 Value::from("'Provisional Profit / Loss (Credit)'"),
             );
             provisional.insert("warn_if_negative".into(), Value::from(true));
-            provisional.insert("currency".into(), Value::from(currency.as_str()));
+            provisional.insert("currency".into(), Value::from(currency));
         }
         data.push(unclosed);
     }
@@ -833,6 +817,42 @@ pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
     if !total_credit.is_empty() {
         data.push(total_credit);
     }
+    (data, message)
+}
+
+/// `balance_sheet.execute`.
+pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let mut filters = prepare(filters)?;
+    let accumulated = on(&filters, "accumulated_values");
+    let periods = get_period_list(ctx, &filters, false)?;
+    let Some(first) = periods.first() else {
+        return Ok(ReportResult::default());
+    };
+    filters.insert(
+        "period_start_date".into(),
+        Value::from(first.year_start_date.to_string()),
+    );
+    let currency = currency(ctx, &filters)?;
+    let asset = get_data(ctx, &filters, "Asset", "Debit", &periods, false, false, false)?;
+    let liability = get_data(
+        ctx,
+        &filters,
+        "Liability",
+        "Credit",
+        &periods,
+        false,
+        false,
+        false,
+    )?;
+    let equity = get_data(ctx, &filters, "Equity", "Credit", &periods, false, false, false)?;
+    let rounding = ctx.numbers.rounding;
+    let (data, message) = balance_sheet_summary(
+        [asset, liability, equity],
+        &periods,
+        accumulated,
+        &currency,
+        rounding,
+    );
     Ok(ReportResult {
         columns: columns(&periods, get(&filters, "periodicity"), accumulated),
         result: data,

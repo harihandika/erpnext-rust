@@ -1,4 +1,4 @@
-//! Accounts Receivable dibandingkan dengan `ReceivablePayableReport` Python asli
+//! Accounts Receivable dan Accounts Payable dibandingkan dengan `ReceivablePayableReport` Python asli
 //! (`tools/golden/receivable_report.py`): saldo per voucher, retur, payment terms, future payments, umur, dan group
 //! by party. `AR_GOLDEN=<file>` untuk jumlah kasus lebih besar.
 
@@ -51,7 +51,14 @@ fn registry() -> Result<Registry> {
 /// Data satu kasus; company dan nama voucher diberi awalan nomor kasus agar satu store dipakai bersama.
 fn load(ctx: &mut Ctx<'_>, index: usize, case: &Value) -> Result<()> {
     let company = format!("_C{index}");
-    let account = format!("Piutang - C{index}");
+    let payable = case["account_type"] == "Payable";
+    let account_type = if payable { "Payable" } else { "Receivable" };
+    let account = format!("{account_type} - C{index}");
+    let (invoice_type, party_type) = if payable {
+        ("Purchase Invoice", "Supplier")
+    } else {
+        ("Sales Invoice", "Customer")
+    };
     let of = |v: &Value| match v.as_str() {
         Some(name) => Value::from(format!("{index}:{name}")),
         None => Value::Null,
@@ -66,19 +73,24 @@ fn load(ctx: &mut Ctx<'_>, index: usize, case: &Value) -> Result<()> {
     ctx.store.insert(
         "Account",
         row(
-            json!({"name": account, "account_name": "Piutang", "company": company, "is_group": 0,
-            "account_type": "Receivable", "account_currency": "IDR", "docstatus": 0}),
+            json!({"name": account, "account_name": account_type, "company": company, "is_group": 0,
+            "account_type": account_type, "account_currency": "IDR", "docstatus": 0}),
         )?,
     )?;
     let empty = Vec::new();
     for v in case["invoices"].as_array().unwrap_or(&empty) {
-        ctx.store.insert(
-            "Sales Invoice",
-            row(json!({"name": of(&v["name"]), "company": company, "docstatus": 1, "customer": v["customer"],
-                "posting_date": v["posting_date"], "due_date": v["due_date"], "is_return": v["is_return"],
-                "return_against": of(&v["return_against"]), "currency": "IDR", "party_account_currency": "IDR",
-                "conversion_rate": 1, "update_outstanding_for_self": 0}))?,
-        )?;
+        let mut invoice = json!({"name": of(&v["name"]), "company": company, "docstatus": 1,
+            "posting_date": v["posting_date"], "due_date": v["due_date"], "is_return": v["is_return"],
+            "return_against": of(&v["return_against"]), "currency": "IDR", "party_account_currency": "IDR",
+            "conversion_rate": 1, "update_outstanding_for_self": 0});
+        if payable {
+            invoice["supplier"] = v["customer"].clone();
+            invoice["bill_no"] = v["bill_no"].clone();
+            invoice["bill_date"] = v["bill_date"].clone();
+        } else {
+            invoice["customer"] = v["customer"].clone();
+        }
+        ctx.store.insert(invoice_type, row(invoice)?)?;
     }
     if let Some(schedules) = case["schedules"].as_object() {
         for (invoice, rows) in schedules {
@@ -86,7 +98,7 @@ fn load(ctx: &mut Ctx<'_>, index: usize, case: &Value) -> Result<()> {
                 ctx.store.insert(
                     "Payment Schedule",
                     row(json!({"name": format!("{index}:{invoice}-{i}"), "idx": i + 1,
-                        "parent": format!("{index}:{invoice}"), "parenttype": "Sales Invoice",
+                        "parent": format!("{index}:{invoice}"), "parenttype": invoice_type,
                         "parentfield": "payment_schedule", "docstatus": 1, "due_date": d["due_date"],
                         "payment_term": d["payment_term"], "payment_amount": d["payment_amount"],
                         "base_payment_amount": d["base_payment_amount"], "paid_amount": 0,
@@ -111,8 +123,8 @@ fn load(ctx: &mut Ctx<'_>, index: usize, case: &Value) -> Result<()> {
         ctx.store.insert(
             "Payment Entry",
             row(
-                json!({"name": name, "company": company, "docstatus": 1, "payment_type": "Receive",
-                "party_type": "Customer", "party": p["party"], "posting_date": p["posting_date"],
+                json!({"name": name, "company": company, "docstatus": 1, "payment_type": if payable { "Pay" } else { "Receive" },
+                "party_type": party_type, "party": p["party"], "posting_date": p["posting_date"],
                 "reference_no": p["reference_no"], "source_exchange_rate": 1, "target_exchange_rate": 1}),
             )?,
         )?;
@@ -120,7 +132,7 @@ fn load(ctx: &mut Ctx<'_>, index: usize, case: &Value) -> Result<()> {
             "Payment Entry Reference",
             row(
                 json!({"name": format!("{name}-ref"), "parent": name, "parenttype": "Payment Entry",
-                "parentfield": "references", "docstatus": 1, "reference_doctype": "Sales Invoice",
+                "parentfield": "references", "docstatus": 1, "reference_doctype": invoice_type,
                 "reference_name": of(&p["invoice"]), "allocated_amount": p["amount"]}),
             )?,
         )?;
@@ -129,7 +141,7 @@ fn load(ctx: &mut Ctx<'_>, index: usize, case: &Value) -> Result<()> {
 }
 
 #[test]
-fn matches_python_receivable_report() -> Result<()> {
+fn matches_python_receivable_and_payable_reports() -> Result<()> {
     let data = match std::env::var("AR_GOLDEN") {
         Ok(path) => std::fs::read_to_string(path).expect("file golden"),
         Err(_) => include_str!("golden/receivable_report.json").to_string(),
@@ -148,7 +160,12 @@ fn matches_python_receivable_report() -> Result<()> {
         let mut filters = row(case["filters"].clone())?;
         filters.insert("company".into(), Value::from(format!("_C{index}")));
         let prefix = format!("{index}:");
-        let out = report::run(&mut ctx, "Accounts Receivable", &filters)?;
+        let name = if case["account_type"] == "Payable" {
+            "Accounts Payable"
+        } else {
+            "Accounts Receivable"
+        };
+        let out = report::run(&mut ctx, name, &filters)?;
         let mut found: Vec<Line> = out
             .result
             .iter()
