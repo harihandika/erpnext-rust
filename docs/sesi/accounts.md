@@ -5,9 +5,26 @@ file bersama tidak diubah di sesi ini.
 
 Commit kode terakhir yang lulus CI (memori + PostgreSQL): `bd6ddb1` (run 51287710088).
 
-**Belum diverifikasi:** `489f6c3` (cek anggaran saat posting). Sejak 2026-12-23 08:39 UTC GitHub Actions menolak
-menjalankan job semua branch: "recent account payments have failed or your spending limit needs to be increased".
-Jalankan ulang setelah tagihan dibereskan: `gh run rerun 51289939052 --repo harihandika/erpnext-rust`.
+**Belum diverifikasi CI** (semua commit sesudah `bd6ddb1`; belum pernah dikompilasi, jangan tandai `selesai`):
+
+| Commit | Isi | Status usulan |
+|---|---|---|
+| `489f6c3` | Cek anggaran saat posting GL (aksi Stop) | ACC Budget: dikerjakan |
+| `8af3e19` | ACC-05-030 Share Transfer, ACC-05-003 Bank Guarantee (+ `get_voucher_details`), ACC-05-006 Cashier Closing | dikerjakan |
+| `d742d40` | ACC-07-049 Share Balance, ACC-07-050 Share Ledger, ACC-07-046 Sales Partners Commission, ACC-07-015 Cheques and Deposits Incorrectly Cleared | dikerjakan |
+| `f293b67` | ACC-08-002 tahun buku otomatis; ACC-08-004/007/009 revaluasi kurs otomatis | dikerjakan |
+| `22149a9` dan sesudahnya | ACC-05-019 Payment Order (tipe Payment Entry), ACC-06-004 `make_payment_order`, ACC-06-003 jurnal pembalik | dikerjakan |
+
+Sejak 2026-12-23 08:39 UTC GitHub Actions menolak menjalankan job semua branch ("recent account payments have
+failed or your spending limit needs to be increased"). Setelah tagihan dibereskan, jalankan ulang run commit
+terakhir (`gh run list --branch claude/accounts-f080c3`, lalu `gh run rerun <id>`) dan perbaiki kegagalan sebelum
+melanjutkan.
+
+Catatan untuk tugas di atas:
+
+- `run_ledger_health_checks` (ACC-08-005) belum bisa: Ledger Health memakai penamaan `autoincrement` yang belum
+  didukung `frappe_core`.
+- Payment Order tipe Payment Request ditolak sampai controller Payment Request (ACC-05-020) ada.
 
 ## Tugas
 

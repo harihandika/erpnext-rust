@@ -161,6 +161,9 @@ pub fn make_payment_order(ctx: &mut Ctx<'_>, source: &str, target: Option<Value>
         return throw("Cannot map because following condition fails: docstatus=1");
     }
     let mut order = target.unwrap_or_else(|| json!({"doctype": PaymentOrder::DOCTYPE, "docstatus": 0}));
+    if !order.is_object() {
+        return throw("target_doc must be a document");
+    }
     order["payment_order_type"] = Value::from(PaymentEntry::DOCTYPE);
     if order
         .get("company")
