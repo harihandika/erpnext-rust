@@ -16,7 +16,7 @@ use frappe_core::store::Row;
 use frappe_core::{Ctx, Perm, Registry, Result, single};
 
 use crate::common::{flag, float, require, row_of, s, set, text, throw};
-use crate::payment_mapper::child_rows;
+use crate::payment_mapper::template_taxes;
 use crate::{ProcessSubscription, PurchaseInvoice, SalesInvoice};
 
 const BEGINNING: &str = "Prepaid (bill at period start)";
@@ -385,15 +385,7 @@ impl Billing {
         let Some(template) = template.map(str::to_string) else {
             return Ok((None, Vec::new()));
         };
-        let rows = child_rows(ctx, child, &template, "taxes")?
-            .into_iter()
-            .map(|mut row| {
-                for key in ["name", "parent", "parenttype", "parentfield", "idx", "docstatus"] {
-                    row.remove(key);
-                }
-                serde_json::to_value(row)
-            })
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let rows = template_taxes(ctx, child, &template)?;
         Ok((Some(template), rows))
     }
 

@@ -667,7 +667,8 @@ fn subscription_bills_elapsed_periods() -> Result<()> {
     for (doctype, value) in [
         (
             "Item",
-            json!({"name": "Langganan", "item_code": "Langganan", "item_name": "Langganan", "stock_uom": "Nos"}),
+            json!({"name": "Langganan", "item_code": "Langganan", "item_name": "Langganan", "stock_uom": "Nos",
+                "item_group": "Jasa"}),
         ),
         (
             "Subscription Plan",
@@ -730,5 +731,53 @@ fn subscription_bills_elapsed_periods() -> Result<()> {
     current.restart(&mut ctx, None)?;
     assert_eq!(current.0.status.as_deref(), Some("Active"));
     assert!(current.0.cancelation_date.is_none());
+    Ok(())
+}
+
+/// Invoice POS: kembalian dikurangkan dari kas, dan sisa yang dihapus masuk akun write off.
+#[test]
+fn pos_invoice_with_change_and_write_off() -> Result<()> {
+    setup!(ctx);
+    for (doctype, value) in [
+        (
+            "Mode of Payment",
+            json!({"name": "Tunai", "mode_of_payment": "Tunai", "type": "Cash", "enabled": 1}),
+        ),
+        (
+            "Mode of Payment Account",
+            json!({"name": "M1", "parent": "Tunai", "parenttype": "Mode of Payment", "parentfield": "accounts",
+                "idx": 1, "company": "_C", "default_account": "Kas - C"}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+    let pos = |paid: i64| -> Result<SalesInvoice> {
+        let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000}]))?;
+        si.is_pos = true;
+        si.account_for_change_amount = Some("Kas - C".into());
+        si.payments = serde_json::from_value(json!([{"mode_of_payment": "Tunai", "amount": paid}]))?;
+        Ok(si)
+    };
+    let mut si = pos(120_000)?;
+    document::insert(&mut ctx, &mut si)?;
+    assert_eq!(si.paid_amount.normalize(), dec("120000"));
+    assert_eq!(si.change_amount.normalize(), dec("9000"));
+    assert_eq!(si.payments[0].account.as_deref(), Some("Kas - C"));
+    document::submit(&mut ctx, &mut si)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?, (dec("0"), "Paid".into()));
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("111000"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("0"));
+
+    let mut short = pos(100_000)?;
+    short.write_off_amount = dec("11000");
+    short.write_off_account = Some("Beban - C".into());
+    document::insert(&mut ctx, &mut short)?;
+    document::submit(&mut ctx, &mut short)?;
+    assert_eq!(state(&mut ctx, &short.base.name)?, (dec("0"), "Paid".into()));
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("211000"));
+    assert_eq!(balance(&mut ctx, "Beban - C")?, dec("11000"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("0"));
     Ok(())
 }

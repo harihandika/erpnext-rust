@@ -26,6 +26,7 @@ pub mod payment_order;
 pub mod payment_reconciliation;
 pub mod payment_request;
 pub mod period_closing;
+pub mod pos;
 pub mod purchase_invoice;
 pub mod reports;
 pub mod sales_invoice;

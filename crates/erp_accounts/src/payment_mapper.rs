@@ -125,6 +125,19 @@ pub(crate) fn child_rows(ctx: &mut Ctx<'_>, doctype: &str, parent: &str, field: 
     Ok(rows)
 }
 
+/// Baris pajak sebuah template Sales/Purchase Taxes and Charges, siap disalin ke dokumen.
+pub(crate) fn template_taxes(ctx: &mut Ctx<'_>, child: &str, template: &str) -> Result<Vec<Value>> {
+    child_rows(ctx, child, template, "taxes")?
+        .into_iter()
+        .map(|mut row| -> Result<Value> {
+            for key in ["name", "parent", "parenttype", "parentfield", "idx", "docstatus"] {
+                row.remove(key);
+            }
+            Ok(serde_json::to_value(row)?)
+        })
+        .collect()
+}
+
 /// `get_payment_entry(dt, dn, party_amount, bank_account)`: draft yang belum disimpan.
 pub fn get_payment_entry(
     ctx: &mut Ctx<'_>,

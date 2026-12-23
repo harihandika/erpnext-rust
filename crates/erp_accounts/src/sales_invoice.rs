@@ -8,7 +8,9 @@
 //! Default pihak, nilai baris, Pricing Rule, dan jadwal pembayaran (termasuk dari Order) lewat
 //! `erp_transactions::set_missing` dan `accounts_controller`.
 //!
-//! Belum (ditolak atau tidak dikerjakan): `update_stock`, POS, retur, debit note, uang muka, write off,
+//! POS (`is_pos`): pembayaran, kembalian, write off, dan sesi kasir ada di [`crate::pos`].
+//!
+//! Belum (ditolak atau tidak dikerjakan): `update_stock`, retur, debit note, uang muka,
 //! deferred revenue, aset tetap, transfer internal, discount accounting, batas kredit, pemotongan pajak.
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
@@ -36,6 +38,7 @@ use crate::common::{
     throw,
 };
 use crate::loyalty::{check_redemption_total, on_invoice_cancel, on_invoice_submit, set_redemption};
+use crate::pos;
 
 const TAX_FIELDS: &[&str] = &[
     "tax_amount",
@@ -69,11 +72,10 @@ impl SalesInvoice {
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
-            (self.is_pos, "POS"),
             (self.is_return, "Return / Credit Note"),
             (self.is_debit_note, "Debit Note"),
             (!self.advances.is_empty(), "Advances"),
-            (!self.write_off_amount.is_zero(), "Write Off"),
+            (!self.is_pos && !self.write_off_amount.is_zero(), "Write Off"),
             (self.is_cash_or_non_trade_discount, "Cash Discount"),
             (
                 self.items
@@ -276,6 +278,11 @@ impl SalesInvoice {
                 })
             })
             .collect();
+        let payments: Vec<Value> = self
+            .payments
+            .iter()
+            .map(|p| object!({"amount": float(p.amount), "base_amount": 0.0, "type": s(&p.r#type)}))
+            .collect();
         let mut document: Document = serde_json::from_value(object!({
             "doctype": "Sales Invoice",
             "currency": s(&self.currency),
@@ -287,6 +294,12 @@ impl SalesInvoice {
             "additional_discount_percentage": float(self.additional_discount_percentage),
             "discount_amount": float(self.discount_amount),
             "disable_rounded_total": self.disable_rounded_total,
+            "is_pos": self.is_pos,
+            "payments": payments,
+            "write_off_amount": float(self.write_off_amount),
+            "base_write_off_amount": float(self.base_write_off_amount),
+            "write_off_outstanding_amount_automatically": self.write_off_outstanding_amount_automatically,
+            "change_adjustment": float(self.change_adjustment),
             "redeem_loyalty_points": self.redeem_loyalty_points,
             "loyalty_amount": float(self.loyalty_amount),
         }))?;
@@ -315,6 +328,17 @@ impl SalesInvoice {
         total_fields!(write_totals);
         self.paid_amount = decimal(document.paid_amount);
         self.base_paid_amount = decimal(document.base_paid_amount);
+        if self.is_pos {
+            for (payment, out) in self.payments.iter_mut().zip(&document.payments) {
+                payment.base_amount = decimal(out.base_amount);
+            }
+            self.change_amount = decimal(document.change_amount);
+            self.base_change_amount = decimal(document.base_change_amount);
+            self.change_adjustment = decimal(document.change_adjustment);
+            self.base_change_adjustment = decimal(document.base_change_adjustment);
+            self.write_off_amount = decimal(document.write_off_amount);
+            self.base_write_off_amount = decimal(document.base_write_off_amount);
+        }
         Ok(())
     }
 
@@ -491,6 +515,7 @@ impl SalesInvoice {
                 .map(str::to_string);
             gl_map.push(entry.into());
         }
+        pos::postings(ctx, self, &voucher, &company_currency, &mut gl_map)?;
         // make_gle_for_rounding_adjustment
         let adjustment = money.flt(float(self.rounding_adjustment));
         if adjustment != 0.0 && !self.base_rounding_adjustment.is_zero() {
@@ -604,6 +629,7 @@ impl Controller for SalesInvoice {
         // `AccountsController.validate`: `set_missing_values`, hitung, lalu validasi bersama (price list, tahun
         // buku, pajak, jadwal pembayaran termasuk dari Order, pihak, letter head, Pricing Rule transaksi)
         self.set_posting_date(ctx);
+        pos::apply_profile(ctx, self)?;
         through_json(self, |doc| {
             clear_unset_prices(doc);
             set_missing_values(ctx, Self::DOCTYPE, doc, true)
@@ -611,8 +637,11 @@ impl Controller for SalesInvoice {
         let company_currency = self.set_defaults(ctx)?;
         // `set_loyalty_amount`: total menghitung nilai penukaran sebagai terbayar
         set_redemption(ctx, self)?;
+        pos::set_payment_accounts(ctx, self)?;
         self.calculate(ctx, &company_currency)?;
         check_redemption_total(self)?;
+        pos::check(ctx, self)?;
+        pos::check_session(ctx, self, self.base.docstatus == DocStatus::Submitted)?;
         through_json(self, |doc| {
             accounts_controller::validate(ctx, Self::DOCTYPE, doc, &company_currency)
         })?;
@@ -649,6 +678,17 @@ impl Controller for SalesInvoice {
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        // invoice POS yang sudah masuk POS Closing Entry dibatalkan lewat closing-nya
+        if self.is_created_using_pos {
+            if let Some(closing) = set(&self.pos_closing_entry) {
+                let entry = row_of(ctx, "POS Closing Entry", closing)?;
+                if entry.get("docstatus").map_or(0, |v| frappe_core::num::cint(v, 0)) == 1 {
+                    return throw(format!(
+                        "To cancel this Sales Invoice you need to cancel the POS Closing Entry {closing}."
+                    ));
+                }
+            }
+        }
         on_invoice_cancel(ctx, self)?;
         remove_from_bank_transaction(ctx, "Sales Invoice", &self.base.name)?;
         reverse_gl_entries(ctx, "Sales Invoice", &self.base.name, PostingOptions::default())?;
