@@ -46,6 +46,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
     reports::register(reg);
+    bank::register(reg);
     bank_reconciliation::register(reg);
     dunning::register(reg);
     Ok(reg)

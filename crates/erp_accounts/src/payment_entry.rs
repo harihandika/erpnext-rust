@@ -1,8 +1,8 @@
-//! Payment Entry (ACC-05-017, sebagian): terima dari Customer atau bayar ke Supplier dalam mata uang company,
-//! dengan alokasi ke invoice. Port bagian inti `accounts/doctype/payment_entry/payment_entry.py` dan
+//! Payment Entry (ACC-05-017, sebagian): terima dari Customer, bayar ke Supplier, atau transfer internal antar
+//! akun kas/bank dalam mata uang company, dengan alokasi ke invoice. Port bagian inti `accounts/doctype/payment_entry/payment_entry.py` dan
 //! `services/gl_composer.py`.
 //!
-//! Belum: Internal Transfer, Employee, valuta asing dan selisih kurs, pajak/potongan, deduction, uang muka di akun
+//! Belum: Employee, valuta asing dan selisih kurs, pajak/potongan, deduction, uang muka di akun
 //! terpisah, referensi Sales/Purchase Order dan Journal Entry, payment term, rekonsiliasi.
 
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
@@ -23,6 +23,10 @@ use crate::sales_invoice::refresh_status;
 impl PaymentEntry {
     fn receiving(&self) -> bool {
         s(&self.payment_type) == "Receive"
+    }
+
+    fn internal(&self) -> bool {
+        s(&self.payment_type) == "Internal Transfer"
     }
 
     /// Akun pihak (piutang/utang) dan akun kas/bank.
@@ -47,13 +51,29 @@ impl PaymentEntry {
             return throw("Company is required");
         };
         let currency = text(&row_of(ctx, "Company", &company)?, "default_currency").to_string();
-        let (party_type, account_type) = match s(&self.payment_type) {
-            "Receive" => ("Customer", "Receivable"),
-            "Pay" => ("Supplier", "Payable"),
-            other => return throw(format!("Payment Type {other} is not supported yet")),
+        let party_side = match s(&self.payment_type) {
+            "Receive" => Some(("Customer", "Receivable")),
+            "Pay" => Some(("Supplier", "Payable")),
+            "Internal Transfer" => None,
+            _ => return throw("Payment Type must be one of Receive, Pay, or Internal Transfer"),
         };
-        if s(&self.party_type) != party_type || set(&self.party).is_none() {
-            return throw(format!("Party Type {party_type} and Party are required"));
+        match party_side {
+            Some((party_type, _)) => {
+                if s(&self.party_type) != party_type || set(&self.party).is_none() {
+                    return throw(format!("Party Type {party_type} and Party are required"));
+                }
+            }
+            None => {
+                // `set_missing_values`: transfer internal tanpa pihak dan tanpa alokasi.
+                self.party_type = None;
+                self.party = None;
+                self.references.clear();
+                if !s(&self.paid_from).is_empty() && s(&self.paid_from) == s(&self.paid_to) {
+                    return throw(
+                        "Paid From and Paid To accounts must be different for an Internal Transfer.",
+                    );
+                }
+            }
         }
         if self.posting_date.is_none() {
             self.posting_date = Some(ctx.now().date());
@@ -73,16 +93,28 @@ impl PaymentEntry {
         }
         self.paid_from_account_currency = Some(currency.clone());
         self.paid_to_account_currency = Some(currency.clone());
-        let (party_account, bank_account) = self.accounts();
-        if text(&row_of(ctx, "Account", party_account)?, "account_type") != account_type {
-            return throw(format!(
-                "Account {party_account} must be a {account_type} account"
-            ));
+        let (bank_accounts, reference_account) = match party_side {
+            Some((_, account_type)) => {
+                let (party_account, bank_account) = self.accounts();
+                if text(&row_of(ctx, "Account", party_account)?, "account_type") != account_type {
+                    return throw(format!(
+                        "Account {party_account} must be a {account_type} account"
+                    ));
+                }
+                (vec![bank_account.to_string()], bank_account.to_string())
+            }
+            None => (
+                vec![s(&self.paid_from).to_string(), s(&self.paid_to).to_string()],
+                s(&self.paid_from).to_string(),
+            ),
+        };
+        for account in &bank_accounts {
+            let kind = text(&row_of(ctx, "Account", account)?, "account_type").to_string();
+            if !matches!(kind.as_str(), "Bank" | "Cash") {
+                return throw(format!("Account {account} must be a Bank or Cash account"));
+            }
         }
-        let kind = text(&row_of(ctx, "Account", bank_account)?, "account_type").to_string();
-        if !matches!(kind.as_str(), "Bank" | "Cash") {
-            return throw(format!("Account {bank_account} must be a Bank or Cash account"));
-        }
+        let kind = text(&row_of(ctx, "Account", &reference_account)?, "account_type").to_string();
         if kind == "Bank" && (set(&self.reference_no).is_none() || self.reference_date.is_none()) {
             return throw("Reference No and Reference Date is mandatory for Bank transaction");
         }
@@ -94,10 +126,22 @@ impl PaymentEntry {
         self.received_amount = self.paid_amount;
         self.base_paid_amount = self.paid_amount;
         self.base_received_amount = self.paid_amount;
+        // `set_amounts_after_tax` tanpa pajak.
+        self.paid_amount_after_tax = self.paid_amount;
+        self.base_paid_amount_after_tax = self.paid_amount;
+        self.received_amount_after_tax = self.paid_amount;
+        self.base_received_amount_after_tax = self.paid_amount;
         Ok(currency)
     }
 
     fn validate_references(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.internal() {
+            self.total_allocated_amount = Decimal::ZERO;
+            self.base_total_allocated_amount = Decimal::ZERO;
+            self.unallocated_amount = Decimal::ZERO;
+            self.difference_amount = Decimal::ZERO;
+            return Ok(());
+        }
         let money = Money::of(ctx);
         let doctype = self.invoice_doctype();
         let (party_account, _) = self.accounts();
@@ -183,6 +227,9 @@ impl PaymentEntry {
             remarks: &remarks,
             is_opening: set(&self.is_opening).unwrap_or("No"),
         };
+        if self.internal() {
+            return self.transfer_gl_map(ctx, &voucher, &currency);
+        }
         // Terima: piutang dikredit (negatif); bayar: utang didebit.
         let sign = if self.receiving() { -1.0 } else { 1.0 };
         let cost_center = set(&self.cost_center).map(str::to_string);
@@ -235,6 +282,35 @@ impl PaymentEntry {
         )?;
         bank.cost_center = cost_center;
         gl_map.push(bank.into());
+        Ok(gl_map)
+    }
+
+    /// `add_bank_gl_entries` transfer internal: kredit `paid_from`, debit `paid_to`.
+    fn transfer_gl_map(
+        &self,
+        ctx: &mut Ctx<'_>,
+        voucher: &Voucher<'_>,
+        currency: &str,
+    ) -> Result<Vec<Posting>> {
+        let amount = float(self.paid_amount);
+        let (from, to) = (s(&self.paid_from), s(&self.paid_to));
+        let mut gl_map: Vec<Posting> = Vec::new();
+        for (account, against, value) in [(from, to, -amount), (to, from, amount)] {
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account,
+                    against,
+                    account_currency: currency,
+                    base: value,
+                    in_account: value,
+                    in_transaction: value,
+                },
+                (currency, 1.0),
+            )?;
+            entry.cost_center = set(&self.cost_center).map(str::to_string);
+            gl_map.push(entry.into());
+        }
         Ok(gl_map)
     }
 

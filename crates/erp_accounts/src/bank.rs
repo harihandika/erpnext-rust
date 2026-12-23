@@ -10,13 +10,14 @@ use std::collections::{HashMap, HashSet};
 use frappe_core::document::{self, Controller};
 use frappe_core::format::fmt_money;
 use frappe_core::meta::chrono::NaiveDate;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::meta::{DocStatus, DocTypeInfo};
+use frappe_core::method::Method;
 use frappe_core::num::{cint, flt};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Result, single};
+use frappe_core::{Ctx, Perm, Registry, Result, single};
 
-use crate::common::{Money, decimal, flag, float, row_of, s, set, text, throw};
+use crate::common::{Money, decimal, doc_arg, flag, float, require, row_of, s, set, text, throw};
 use crate::{BankClearance, BankClearanceDetail, BankTransaction, BankTransactionPayments};
 
 /// `bank_reconciliation_doctypes` di hooks.py.
@@ -543,6 +544,13 @@ pub fn unreconcile_transaction(ctx: &mut Ctx<'_>, transaction: &str) -> Result<(
     Ok(())
 }
 
+/// `BankTransaction.remove_payment_entries`: lepas semua voucher tanpa membatalkannya.
+pub fn remove_payment_entries(ctx: &mut Ctx<'_>, transaction: &str) -> Result<()> {
+    let mut doc: BankTransaction = document::get(ctx, transaction)?;
+    doc.payment_entries.clear();
+    document::save(ctx, &mut doc)
+}
+
 /// `unreconcile_transaction_entry`: lepas satu voucher.
 pub fn unreconcile_transaction_entry(
     ctx: &mut Ctx<'_>,
@@ -1024,4 +1032,55 @@ pub fn update_clearance_date(ctx: &mut Ctx<'_>, doc: &mut BankClearance) -> Resu
     }
     get_payment_entries(ctx, doc)?;
     Ok(updates.len())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Metode dokumen
+
+const CLEARANCE: &str = "erpnext.accounts.doctype.bank_clearance.bank_clearance";
+
+fn clearance_doc(args: &Row) -> Result<BankClearance> {
+    let doc = doc_arg(args)?;
+    Ok(frappe_core::meta::serde_json::from_value(Value::Object(
+        doc.into_iter().collect(),
+    ))?)
+}
+
+/// Metode dokumen Bank Clearance dan Bank Transaction. `frappe_core` belum punya `run_doc_method`, sehingga
+/// tiap metode didaftarkan sebagai method biasa yang menerima dokumennya.
+pub fn register(reg: &mut Registry) {
+    reg.whitelist(
+        &format!("{CLEARANCE}.get_payment_entries"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, BankClearance::DOCTYPE, Perm::Read, "")?;
+            let mut doc = clearance_doc(&args)?;
+            require(ctx, "Account", Perm::Read, s(&doc.account))?;
+            get_payment_entries(ctx, &mut doc)?;
+            Ok(frappe_core::meta::serde_json::to_value(&doc)?)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{CLEARANCE}.update_clearance_date"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, BankClearance::DOCTYPE, Perm::Write, "")?;
+            let mut doc = clearance_doc(&args)?;
+            require(ctx, "Account", Perm::Read, s(&doc.account))?;
+            let updated = update_clearance_date(ctx, &mut doc)?;
+            Ok(json!({"updated": updated, "doc": frappe_core::meta::serde_json::to_value(&doc)?}))
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        "erpnext.accounts.doctype.bank_transaction.bank_transaction.remove_payment_entries",
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let doc = doc_arg(&args)?;
+            let name = text(&doc, "name");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Write, name)?;
+            remove_payment_entries(ctx, name)?;
+            let doc: BankTransaction = document::get(ctx, name)?;
+            Ok(frappe_core::meta::serde_json::to_value(&doc)?)
+        })
+        .methods(&["POST"]),
+    );
 }

@@ -226,3 +226,31 @@ pub(crate) fn require(ctx: &mut Ctx<'_>, doctype: &str, ptype: Perm, name: &str)
     let row = row_of(ctx, doctype, name)?;
     permissions::check(ctx, doctype, ptype, Some(&row))
 }
+
+/// Seperti [`require`] tetapi mengembalikan `false` bila tidak boleh (penyaringan daftar).
+pub(crate) fn permitted(ctx: &mut Ctx<'_>, doctype: &str, ptype: Perm, name: &str) -> Result<bool> {
+    match require(ctx, doctype, ptype, name) {
+        Ok(()) => Ok(true),
+        Err(Error::PermissionDenied(_)) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Argumen dokumen atau dict: objek JSON atau teks JSON.
+pub(crate) fn object_arg(args: &Row, key: &str) -> Result<Row> {
+    Ok(match args.get(key) {
+        Some(Value::Object(map)) => map.clone().into_iter().collect(),
+        Some(Value::String(s)) if !s.is_empty() => frappe_core::meta::serde_json::from_str(s)?,
+        _ => Row::new(),
+    })
+}
+
+/// Dokumen yang dikirim ke metode dokumen (`docs` seperti `run_doc_method`, atau `doc`).
+pub(crate) fn doc_arg(args: &Row) -> Result<Row> {
+    let docs = object_arg(args, "docs")?;
+    if docs.is_empty() {
+        object_arg(args, "doc")
+    } else {
+        Ok(docs)
+    }
+}

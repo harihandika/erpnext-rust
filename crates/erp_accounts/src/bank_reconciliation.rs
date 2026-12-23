@@ -1,17 +1,18 @@
 //! Bank Reconciliation Tool (ACC-03-003) dan endpoint bank (ACC-09-010, ACC-09-013, ACC-09-016). Port
 //! `bank_reconciliation_tool.py` dan fungsi `bank_account.py`.
 //!
-//! Belum: rekonsiliasi massal (`create_bulk_*`), internal transfer, pencarian transaksi transfer pasangan,
-//! auto reconcile lewat antrean, multi mata uang pada Payment Entry, cek permission per voucher, dan aturan
-//! Bank Transaction Rule. Rentang tanggal kosong pada pencocokan berarti tanpa batas.
+//! Belum: auto reconcile lewat antrean (dijalankan langsung), multi mata uang pada Payment Entry, dimensi
+//! akuntansi selain cost center dan project, dan aturan Bank Transaction Rule. Rentang tanggal kosong pada
+//! pencocokan berarti tanpa batas.
 
 use frappe_core::document;
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::method::Method;
+use frappe_core::num::cint;
 use frappe_core::store::Row;
-use frappe_core::{Ctx, Perm, Registry, Result};
+use frappe_core::{Ctx, Error, Perm, Registry, Result, single};
 
 use crate::bank::{
     RECONCILIATION_DOCTYPES, date_of, date_value, gl_account_of, num, set_clearance_date, submitted,
@@ -19,7 +20,8 @@ use crate::bank::{
     validate_clearance_date,
 };
 use crate::common::{
-    Money, decimal, exchange_rate, flag, float, json as number, require, row_of, text, throw,
+    Money, decimal, exchange_rate, flag, float, json as number, object_arg, permitted, require, row_of, text,
+    throw,
 };
 use crate::reports::bank_reconciliation_statement::statement_balance;
 use crate::{BankTransaction, JournalEntry, PaymentEntry};
@@ -544,10 +546,15 @@ pub fn auto_reconcile_vouchers(
     let (mut reconciled, mut partial) = (0, 0);
     for row in get_bank_transactions(ctx, bank_account, None, None, false)? {
         let name = text(&row, "name").to_string();
-        let vouchers: Vec<(String, String)> = get_linked_payments(ctx, &name, &filter)?
-            .into_iter()
-            .map(|m| (m.doctype, m.name))
-            .collect();
+        if !permitted(ctx, BankTransaction::DOCTYPE, Perm::Write, &name)? {
+            continue;
+        }
+        let mut vouchers: Vec<(String, String)> = Vec::new();
+        for found in get_linked_payments(ctx, &name, &filter)? {
+            if permitted(ctx, &found.doctype, Perm::Write, &found.name)? {
+                vouchers.push((found.doctype, found.name));
+            }
+        }
         if vouchers.is_empty() {
             continue;
         }
@@ -764,6 +771,338 @@ pub fn create_payment_entry(ctx: &mut Ctx<'_>, transaction: &str, args: &Payment
         true,
     )?;
     Ok(entry.base.name.clone())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Transfer internal, voucher dari isian pemakai, dan pemrosesan massal
+
+/// Argumen `create_internal_transfer`.
+#[derive(Debug, Clone, Default)]
+pub struct TransferArgs {
+    /// Tanggal posting.
+    pub posting_date: Option<NaiveDate>,
+    /// Tanggal referensi.
+    pub reference_date: Option<NaiveDate>,
+    /// Nomor referensi.
+    pub reference_no: Option<String>,
+    /// Akun asal (dipakai bila transaksi berupa setoran).
+    pub paid_from: String,
+    /// Akun tujuan (dipakai bila transaksi berupa penarikan).
+    pub paid_to: String,
+    /// Keterangan sendiri (`custom_remarks`).
+    pub remarks: Option<String>,
+    /// Transaksi pasangan di rekening lawan.
+    pub mirror_transaction: Option<String>,
+    /// Cost center.
+    pub cost_center: Option<String>,
+    /// Project.
+    pub project: Option<String>,
+}
+
+/// `create_internal_transfer`: Payment Entry transfer antar akun, lalu rekonsiliasi (beserta pasangannya).
+/// Kembalikan nama Payment Entry.
+pub fn create_internal_transfer(ctx: &mut Ctx<'_>, transaction: &str, args: &TransferArgs) -> Result<String> {
+    let bank = row_of(ctx, BankTransaction::DOCTYPE, transaction)?;
+    let bank_gl = gl_account_of(ctx, text(&bank, "bank_account"))?;
+    let company = text(&row_of(ctx, "Account", &bank_gl)?, "company").to_string();
+    let withdrawal = num(&bank, "withdrawal") > 0.0;
+    let (paid_from, paid_to) = if withdrawal {
+        (bank_gl, args.paid_to.clone())
+    } else {
+        (args.paid_from.clone(), bank_gl)
+    };
+    let amount = num(&bank, "unallocated_amount");
+    let mut entry: PaymentEntry = frappe_core::meta::serde_json::from_value(json!({
+        "payment_type": "Internal Transfer",
+        "company": company,
+        "naming_series": "ACC-PAY-.YYYY.-",
+        "posting_date": date_value(args.posting_date),
+        "reference_date": date_value(args.reference_date),
+        "reference_no": args.reference_no,
+        "custom_remarks": i64::from(args.remarks.is_some()),
+        "remarks": args.remarks,
+        "paid_from": paid_from,
+        "paid_to": paid_to,
+        "paid_amount": number(amount),
+        "received_amount": number(amount),
+        "cost_center": args.cost_center,
+        "project": args.project,
+    }))?;
+    document::insert(ctx, &mut entry)?;
+    document::submit(ctx, &mut entry)?;
+    let voucher = [(PaymentEntry::DOCTYPE.to_string(), entry.base.name.clone())];
+    reconcile_vouchers(ctx, transaction, &voucher, true)?;
+    if let Some(mirror) = &args.mirror_transaction {
+        reconcile_vouchers(ctx, mirror, &voucher, false)?;
+    }
+    Ok(entry.base.name.clone())
+}
+
+/// Nomor referensi default: nomor referensi atau keterangan transaksi, maksimum 140 karakter.
+fn default_reference(bank: &Row) -> Option<String> {
+    let value = optional(text(bank, "reference_number")).or_else(|| optional(text(bank, "description")));
+    value.map(|v| v.chars().take(140).collect())
+}
+
+/// `create_bulk_internal_transfer`: satu transfer per transaksi dengan akun lawan yang sama.
+pub fn create_bulk_internal_transfer(
+    ctx: &mut Ctx<'_>,
+    transactions: &[String],
+    account: &str,
+) -> Result<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for transaction in transactions {
+        let bank = row_of(ctx, BankTransaction::DOCTYPE, transaction)?;
+        let args = TransferArgs {
+            posting_date: date_of(&bank, "date"),
+            reference_date: date_of(&bank, "date"),
+            reference_no: default_reference(&bank),
+            paid_from: account.to_string(),
+            paid_to: account.to_string(),
+            ..TransferArgs::default()
+        };
+        out.push((
+            transaction.clone(),
+            create_internal_transfer(ctx, transaction, &args)?,
+        ));
+    }
+    Ok(out)
+}
+
+/// Argumen `create_bank_entry_and_reconcile`.
+#[derive(Debug, Clone, Default)]
+pub struct BankEntryArgs {
+    /// Tanggal cek.
+    pub cheque_date: Option<NaiveDate>,
+    /// Tanggal posting.
+    pub posting_date: Option<NaiveDate>,
+    /// Nomor cek.
+    pub cheque_no: Option<String>,
+    /// Keterangan.
+    pub user_remark: Option<String>,
+    /// `voucher_type` (`Bank Entry` bila kosong).
+    pub voucher_type: Option<String>,
+    /// Baris Journal Entry Account.
+    pub entries: Vec<Row>,
+}
+
+/// `create_bank_entry_and_reconcile`: Journal Entry dari baris isian, lalu rekonsiliasi.
+pub fn create_bank_entry_and_reconcile(
+    ctx: &mut Ctx<'_>,
+    transaction: &str,
+    args: &BankEntryArgs,
+) -> Result<String> {
+    let bank = row_of(ctx, BankTransaction::DOCTYPE, transaction)?;
+    let bank_gl = gl_account_of(ctx, text(&bank, "bank_account"))?;
+    let company = text(&row_of(ctx, "Account", &bank_gl)?, "company").to_string();
+    let default_center = default_cost_center(ctx, &company)?;
+    let mut accounts = Vec::new();
+    for entry in &args.entries {
+        let mut line = entry.clone();
+        for (field, source) in [
+            ("debit_in_account_currency", "debit"),
+            ("credit_in_account_currency", "credit"),
+        ] {
+            if let (None, Some(value)) = (line.get(field), line.get(source)) {
+                line.insert(field.into(), value.clone());
+            }
+        }
+        if text(&line, "party").is_empty() {
+            line.remove("party_type");
+        }
+        if text(&line, "cost_center").is_empty() {
+            let account = text(&line, "account").to_string();
+            if text(&row_of(ctx, "Account", &account)?, "report_type") == "Profit and Loss" {
+                line.insert("cost_center".into(), default_center.clone());
+            }
+        }
+        accounts.push(line);
+    }
+    let mut entry: JournalEntry = frappe_core::meta::serde_json::from_value(json!({
+        "voucher_type": args.voucher_type.clone().unwrap_or_else(|| "Bank Entry".into()),
+        "company": company,
+        "naming_series": "ACC-JV-.YYYY.-",
+        "posting_date": date_value(args.posting_date),
+        "cheque_date": date_value(args.cheque_date),
+        "cheque_no": args.cheque_no,
+        "user_remark": args.user_remark,
+        "accounts": accounts,
+    }))?;
+    document::insert(ctx, &mut entry)?;
+    document::submit(ctx, &mut entry)?;
+    reconcile_vouchers(
+        ctx,
+        transaction,
+        &[(JournalEntry::DOCTYPE.to_string(), entry.base.name.clone())],
+        true,
+    )?;
+    Ok(entry.base.name.clone())
+}
+
+/// `create_bulk_bank_entry_and_reconcile`: sisa nilai tiap transaksi dibukukan ke satu akun lawan.
+pub fn create_bulk_bank_entry_and_reconcile(
+    ctx: &mut Ctx<'_>,
+    transactions: &[String],
+    account: &str,
+) -> Result<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for transaction in transactions {
+        let bank = row_of(ctx, BankTransaction::DOCTYPE, transaction)?;
+        let bank_account = text(&bank, "bank_account").to_string();
+        let gl = gl_account_of(ctx, &bank_account)?;
+        let credit_card = flag(&row_of(ctx, "Bank Account", &bank_account)?, "is_credit_card");
+        let amount = number(num(&bank, "unallocated_amount"));
+        let (bank_side, other_side) = if num(&bank, "withdrawal") > 0.0 {
+            ("credit", "debit")
+        } else {
+            ("debit", "credit")
+        };
+        let mut own = Row::new();
+        own.insert("account".into(), Value::from(gl));
+        own.insert("bank_account".into(), Value::from(bank_account));
+        own.insert(bank_side.into(), amount.clone());
+        let mut other = Row::new();
+        other.insert("account".into(), Value::from(account));
+        other.insert(other_side.into(), amount);
+        let args = BankEntryArgs {
+            cheque_date: date_of(&bank, "date"),
+            posting_date: date_of(&bank, "date"),
+            cheque_no: default_reference(&bank),
+            user_remark: optional(text(&bank, "description")),
+            voucher_type: credit_card.then(|| "Credit Card Entry".to_string()),
+            entries: vec![own, other],
+        };
+        let journal = create_bank_entry_and_reconcile(ctx, transaction, &args)?;
+        out.push((transaction.clone(), journal));
+    }
+    Ok(out)
+}
+
+/// `create_payment_entry_and_reconcile`: Payment Entry dari isian dokumen, lalu rekonsiliasi.
+pub fn create_payment_entry_and_reconcile(
+    ctx: &mut Ctx<'_>,
+    transaction: &str,
+    mut doc: Row,
+) -> Result<String> {
+    for key in ["name", "docstatus", "doctype"] {
+        doc.remove(key);
+    }
+    doc.entry("naming_series".to_string())
+        .or_insert_with(|| Value::from("ACC-PAY-.YYYY.-"));
+    if let (None, Some(amount)) = (doc.get("received_amount"), doc.get("paid_amount")) {
+        let amount = amount.clone();
+        doc.insert("received_amount".into(), amount);
+    }
+    let mut entry: PaymentEntry =
+        frappe_core::meta::serde_json::from_value(Value::Object(doc.into_iter().collect()))?;
+    document::insert(ctx, &mut entry)?;
+    document::submit(ctx, &mut entry)?;
+    reconcile_vouchers(
+        ctx,
+        transaction,
+        &[(PaymentEntry::DOCTYPE.to_string(), entry.base.name.clone())],
+        true,
+    )?;
+    Ok(entry.base.name.clone())
+}
+
+/// `create_bulk_payment_entry_and_reconcile`: satu pembayaran per transaksi untuk satu pihak.
+pub fn create_bulk_payment_entry_and_reconcile(
+    ctx: &mut Ctx<'_>,
+    transactions: &[String],
+    party_type: &str,
+    party: &str,
+    account: &str,
+    mode_of_payment: Option<&str>,
+) -> Result<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for transaction in transactions {
+        let bank = row_of(ctx, BankTransaction::DOCTYPE, transaction)?;
+        let bank_account = text(&bank, "bank_account").to_string();
+        let gl = gl_account_of(ctx, &bank_account)?;
+        let company = text(&row_of(ctx, "Account", &gl)?, "company").to_string();
+        let withdrawal = num(&bank, "withdrawal") > 0.0;
+        let (paid_from, paid_to) = if withdrawal {
+            (gl, account.to_string())
+        } else {
+            (account.to_string(), gl)
+        };
+        let amount = number(num(&bank, "unallocated_amount"));
+        let date = date_value(date_of(&bank, "date"));
+        let doc: Row = frappe_core::meta::serde_json::from_value(json!({
+            "payment_type": if withdrawal { "Pay" } else { "Receive" },
+            "bank_account": bank_account,
+            "company": company,
+            "mode_of_payment": mode_of_payment,
+            "party_type": party_type,
+            "party": party,
+            "paid_from": paid_from,
+            "paid_to": paid_to,
+            "paid_amount": amount,
+            "received_amount": amount,
+            "reference_date": date,
+            "posting_date": date,
+            "reference_no": default_reference(&bank),
+        }))?;
+        let payment = create_payment_entry_and_reconcile(ctx, transaction, doc)?;
+        out.push((transaction.clone(), payment));
+    }
+    Ok(out)
+}
+
+/// `search_for_transfer_transaction`: satu-satunya transaksi lawan (nilai terbalik, rekening lain company yang
+/// sama, tanggal berdekatan) yang belum direkonsiliasi.
+pub fn search_for_transfer_transaction(ctx: &mut Ctx<'_>, transaction: &str) -> Result<Option<Row>> {
+    let bank = row_of(ctx, BankTransaction::DOCTYPE, transaction)?;
+    let days = single::get_value(ctx, "Accounts Settings", "transfer_match_days")?;
+    let days = if days.is_null() { 3 } else { cint(&days, 3) };
+    let date = date_of(&bank, "date");
+    let found: Vec<Row> = ctx
+        .store
+        .find(
+            BankTransaction::DOCTYPE,
+            &[
+                ("company", Value::from(text(&bank, "company"))),
+                ("docstatus", Value::from(1)),
+                ("status", Value::from("Unreconciled")),
+            ],
+        )?
+        .into_iter()
+        .filter(|r| {
+            text(r, "bank_account") != text(&bank, "bank_account")
+                && num(r, "withdrawal") == num(&bank, "deposit")
+                && num(r, "deposit") == num(&bank, "withdrawal")
+                && date
+                    .zip(date_of(r, "date"))
+                    .is_some_and(|(a, b)| (b - a).num_days().abs() <= days)
+        })
+        .collect();
+    // `get_list` hanya mengembalikan transaksi yang boleh dibaca.
+    let mut readable = Vec::new();
+    for row in found {
+        if permitted(ctx, BankTransaction::DOCTYPE, Perm::Read, text(&row, "name"))? {
+            readable.push(row);
+        }
+    }
+    let [mirror] = readable.as_slice() else {
+        return Ok(None);
+    };
+    let mut out = Row::new();
+    for key in [
+        "name",
+        "reference_number",
+        "description",
+        "currency",
+        "withdrawal",
+        "deposit",
+        "date",
+        "bank_account",
+    ] {
+        out.insert(key.into(), mirror.get(key).cloned().unwrap_or(Value::Null));
+    }
+    let account = gl_account_of(ctx, text(mirror, "bank_account"))?;
+    out.insert("account".into(), Value::from(account));
+    Ok(Some(out))
 }
 
 /// `get_older_unreconciled_transactions`: (jumlah, tanggal tertua) sebelum `from_date`.
@@ -1132,6 +1471,7 @@ pub fn register(reg: &mut Registry) {
         })
         .methods(&["POST"]),
     );
+    register_bulk(reg);
     reg.whitelist(
         &format!("{TOOL}.get_older_unreconciled_transactions"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
@@ -1205,6 +1545,205 @@ pub fn register(reg: &mut Registry) {
             require(ctx, "Bank Account", Perm::Write, account)?;
             let date = required_date(&args, "date")?;
             set_closing_balance_as_per_statement(ctx, account, date, num(&args, "balance"))
+        })
+        .methods(&["POST"]),
+    );
+}
+
+/// Semua transaksi boleh ditulis, sebelum ada yang diproses.
+fn writable_transactions(ctx: &mut Ctx<'_>, args: &Row, key: &str) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    for value in list_arg(args, key)? {
+        let name = value.as_str().unwrap_or("").to_string();
+        if name.is_empty() {
+            return Err(Error::PermissionDenied("Not permitted".into()));
+        }
+        require(ctx, BankTransaction::DOCTYPE, Perm::Write, &name)?;
+        names.push(name);
+    }
+    Ok(names)
+}
+
+/// `require_party_permission`.
+fn require_party(ctx: &mut Ctx<'_>, party_type: &str, party: &str) -> Result<()> {
+    if party.is_empty() {
+        return Ok(());
+    }
+    if !ctx.registry.has(party_type) {
+        return Err(Error::PermissionDenied("Not permitted".into()));
+    }
+    require(ctx, party_type, Perm::Read, party)
+}
+
+fn result_of(ctx: &mut Ctx<'_>, transaction: &str, key: &str, voucher: &str) -> Result<Value> {
+    let bank: BankTransaction = document::get(ctx, transaction)?;
+    let voucher = if key == "journal_entry" {
+        let doc: JournalEntry = document::get(ctx, voucher)?;
+        frappe_core::meta::serde_json::to_value(&doc)?
+    } else {
+        let doc: PaymentEntry = document::get(ctx, voucher)?;
+        frappe_core::meta::serde_json::to_value(&doc)?
+    };
+    let mut out = Row::new();
+    out.insert(
+        "transaction".into(),
+        frappe_core::meta::serde_json::to_value(&bank)?,
+    );
+    out.insert(key.into(), voucher);
+    Ok(Value::Object(out.into_iter().collect()))
+}
+
+fn results_of(ctx: &mut Ctx<'_>, made: Vec<(String, String)>, key: &str) -> Result<Vec<Value>> {
+    made.iter()
+        .map(|(transaction, voucher)| result_of(ctx, transaction, key, voucher))
+        .collect()
+}
+
+/// Endpoint transfer internal, pembuatan massal, dan auto reconcile.
+fn register_bulk(reg: &mut Registry) {
+    reg.whitelist(
+        &format!("{TOOL}.create_internal_transfer"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = arg(&args, "bank_transaction_name");
+            require_new_voucher(ctx, name, &args)?;
+            let mirror = optional(arg(&args, "mirror_transaction_name"));
+            if let Some(mirror) = &mirror {
+                require(ctx, BankTransaction::DOCTYPE, Perm::Write, mirror)?;
+            }
+            let dimensions = object_arg(&args, "dimensions")?;
+            if dimensions.keys().any(|k| k != "cost_center" && k != "project") {
+                return Err(Error::PermissionDenied("Not permitted".into()));
+            }
+            let remarks = flag(&args, "custom_remarks").then(|| arg(&args, "remarks").to_string());
+            let transfer = TransferArgs {
+                posting_date: date_of(&args, "posting_date"),
+                reference_date: date_of(&args, "reference_date"),
+                reference_no: optional(arg(&args, "reference_no")),
+                paid_from: arg(&args, "paid_from").to_string(),
+                paid_to: arg(&args, "paid_to").to_string(),
+                remarks,
+                mirror_transaction: mirror,
+                cost_center: optional(text(&dimensions, "cost_center")),
+                project: optional(text(&dimensions, "project")),
+            };
+            for account in [&transfer.paid_from, &transfer.paid_to] {
+                if !account.is_empty() {
+                    require(ctx, "Account", Perm::Select, account)?;
+                }
+            }
+            let payment = create_internal_transfer(ctx, name, &transfer)?;
+            result_of(ctx, name, "payment_entry", &payment)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.create_bulk_internal_transfer"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, PaymentEntry::DOCTYPE, Perm::Submit, "")?;
+            let names = writable_transactions(ctx, &args, "bank_transaction_names")?;
+            let account = arg(&args, "bank_account");
+            require(ctx, "Account", Perm::Select, account)?;
+            let made = create_bulk_internal_transfer(ctx, &names, account)?;
+            results_of(ctx, made, "payment_entry")
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.create_bank_entry_and_reconcile"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, JournalEntry::DOCTYPE, Perm::Submit, "")?;
+            let name = arg(&args, "bank_transaction_name");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Write, name)?;
+            let mut entries = Vec::new();
+            for value in list_arg(&args, "entries")? {
+                let entry: Row = frappe_core::meta::serde_json::from_value(value)?;
+                require_party(ctx, text(&entry, "party_type"), text(&entry, "party"))?;
+                entries.push(entry);
+            }
+            let bank_entry = BankEntryArgs {
+                cheque_date: date_of(&args, "cheque_date"),
+                posting_date: date_of(&args, "posting_date"),
+                cheque_no: optional(arg(&args, "cheque_no")),
+                user_remark: optional(arg(&args, "user_remark")),
+                voucher_type: optional(arg(&args, "voucher_type")),
+                entries,
+            };
+            let journal = create_bank_entry_and_reconcile(ctx, name, &bank_entry)?;
+            result_of(ctx, name, "journal_entry", &journal)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.create_bulk_bank_entry_and_reconcile"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, JournalEntry::DOCTYPE, Perm::Submit, "")?;
+            let names = writable_transactions(ctx, &args, "bank_transactions")?;
+            let account = arg(&args, "account");
+            require(ctx, "Account", Perm::Select, account)?;
+            let made = create_bulk_bank_entry_and_reconcile(ctx, &names, account)?;
+            results_of(ctx, made, "journal_entry")
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.create_payment_entry_and_reconcile"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, PaymentEntry::DOCTYPE, Perm::Submit, "")?;
+            let name = arg(&args, "bank_transaction_name");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Write, name)?;
+            let doc = object_arg(&args, "payment_entry_doc")?;
+            require_party(ctx, text(&doc, "party_type"), text(&doc, "party"))?;
+            let payment = create_payment_entry_and_reconcile(ctx, name, doc)?;
+            result_of(ctx, name, "payment_entry", &payment)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.create_bulk_payment_entry_and_reconcile"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, PaymentEntry::DOCTYPE, Perm::Submit, "")?;
+            let names = writable_transactions(ctx, &args, "bank_transaction_names")?;
+            let (party_type, party) = (arg(&args, "party_type"), arg(&args, "party"));
+            require_party(ctx, party_type, party)?;
+            let account = arg(&args, "account");
+            require(ctx, "Account", Perm::Select, account)?;
+            let mode = optional(arg(&args, "mode_of_payment"));
+            let made = create_bulk_payment_entry_and_reconcile(
+                ctx,
+                &names,
+                party_type,
+                party,
+                account,
+                mode.as_deref(),
+            )?;
+            results_of(ctx, made, "payment_entry")
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.search_for_transfer_transaction"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = arg(&args, "transaction_id");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Read, name)?;
+            search_for_transfer_transaction(ctx, name)
+        })
+        .methods(&["GET"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.auto_reconcile_vouchers"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let account = arg(&args, "bank_account");
+            require(ctx, "Bank Account", Perm::Read, account)?;
+            let filter = MatchFilter {
+                from_date: date_of(&args, "from_date"),
+                to_date: date_of(&args, "to_date"),
+                filter_by_reference_date: flag(&args, "filter_by_reference_date"),
+                from_reference_date: date_of(&args, "from_reference_date"),
+                to_reference_date: date_of(&args, "to_reference_date"),
+                ..MatchFilter::default()
+            };
+            let (reconciled, partial) = auto_reconcile_vouchers(ctx, account, &filter)?;
+            Ok(json!({"reconciled": reconciled, "partially_reconciled": partial}))
         })
         .methods(&["POST"]),
     );

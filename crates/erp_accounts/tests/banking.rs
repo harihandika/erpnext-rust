@@ -510,3 +510,241 @@ fn bank_endpoints_need_permission() -> Result<()> {
     assert_eq!(cleared(&mut ctx, &journal)?, day(12, 22));
     Ok(())
 }
+
+const TOOL_PATH: &str = "erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool";
+
+fn call(ctx: &mut Ctx<'_>, path: &str, http: &str, args: Value) -> Result<Value> {
+    method::execute(ctx, path, http, row(args)?)
+}
+
+fn tool(ctx: &mut Ctx<'_>, name: &str, args: Value) -> Result<Value> {
+    call(ctx, &format!("{TOOL_PATH}.{name}"), "POST", args)
+}
+
+/// Rekening bank kedua dengan akun GL sendiri.
+fn second_bank(ctx: &mut Ctx<'_>) -> Result<()> {
+    ctx.store.insert(
+        "Account",
+        row(
+            json!({"name": "Giro - C", "account_name": "Giro", "company": "_C", "is_group": 0,
+            "report_type": "Balance Sheet", "account_type": "Bank", "account_currency": "IDR", "docstatus": 0,
+            "lft": 0, "rgt": 0}),
+        )?,
+    )?;
+    ctx.store.insert(
+        "Bank Account",
+        row(
+            json!({"name": "BB - C", "account_name": "BB", "account": "Giro - C", "company": "_C",
+            "is_company_account": 1, "docstatus": 0}),
+        )?,
+    )
+}
+
+fn movement(ctx: &mut Ctx<'_>, account: &str, side: &str, reference: &str, amount: i64) -> Result<String> {
+    let mut value = json!({
+        "naming_series": "ACC-BTN-.YYYY.-", "date": "2026-12-22", "bank_account": account,
+        "company": "_C", "currency": "IDR", "reference_number": reference});
+    value[side] = json!(amount);
+    let mut bt: BankTransaction = serde_json::from_value(value)?;
+    document::insert(ctx, &mut bt)?;
+    document::submit(ctx, &mut bt)?;
+    Ok(bt.base.name)
+}
+
+fn status(ctx: &mut Ctx<'_>, name: &str) -> Result<String> {
+    Ok(transaction(ctx, name)?.2)
+}
+
+fn balance(ctx: &mut Ctx<'_>, account: &str) -> Result<i64> {
+    let rows = ctx.store.find(
+        "GL Entry",
+        &[
+            ("account", Value::from(account)),
+            ("is_cancelled", Value::from(0)),
+        ],
+    )?;
+    let number = |v: Option<&Value>| match v {
+        Some(Value::String(s)) => s.parse::<f64>().unwrap_or(0.0),
+        other => other.and_then(Value::as_f64).unwrap_or(0.0),
+    };
+    let total: f64 = rows
+        .iter()
+        .map(|r| number(r.get("debit")) - number(r.get("credit")))
+        .sum();
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(total.round() as i64)
+}
+
+#[test]
+fn internal_transfer_reconciles_both_sides() -> Result<()> {
+    setup!(ctx);
+    second_bank(&mut ctx)?;
+    let out = movement(&mut ctx, "BA - C", "withdrawal", "TRF1", 700)?;
+    let into = movement(&mut ctx, "BB - C", "deposit", "TRF1", 700)?;
+    let found = call(
+        &mut ctx,
+        &format!("{TOOL_PATH}.search_for_transfer_transaction"),
+        "GET",
+        json!({"transaction_id": out}),
+    )?;
+    assert_eq!(found["name"], json!(into));
+    assert_eq!(found["account"], json!("Giro - C"));
+
+    let made = tool(
+        &mut ctx,
+        "create_internal_transfer",
+        json!({"bank_transaction_name": out, "posting_date": "2026-12-22", "reference_date": "2026-12-22",
+            "reference_no": "TRF1", "paid_to": "Giro - C", "mirror_transaction_name": into}),
+    )?;
+    let payment = made["payment_entry"]["name"].as_str().unwrap_or("").to_string();
+    assert_eq!(made["payment_entry"]["payment_type"], json!("Internal Transfer"));
+    assert_eq!(status(&mut ctx, &out)?, "Reconciled");
+    assert_eq!(status(&mut ctx, &into)?, "Reconciled");
+    assert_eq!(balance(&mut ctx, "Giro - C")?, 700);
+    assert_eq!(balance(&mut ctx, "Bank - C")?, -700);
+
+    // Bank Clearance Summary akun asal
+    let filters = row(json!({"account": "Bank - C", "from_date": "2026-01-01", "to_date": "2026-12-31"}))?;
+    let summary = report::run(&mut ctx, "Bank Clearance Summary", &filters)?;
+    assert_eq!(summary.result.len(), 1);
+    assert_eq!(summary.result[0]["payment_entry"], json!(payment));
+    assert_eq!(summary.result[0]["amount"].as_f64(), Some(-700.0));
+    assert_eq!(summary.result[0]["clearance_date"], json!("2026-12-22"));
+    let filters = row(json!({"account": "Penjualan - C"}))?;
+    assert!(
+        message(report::run(&mut ctx, "Bank Clearance Summary", &filters)).contains("Bank or Cash account")
+    );
+
+    // metode dokumen: tabel Bank Clearance, lalu lepas voucher dari transaksinya
+    let clearance = json!({"account": "Giro - C", "from_date": "2026-01-01", "to_date": "2026-12-31",
+        "include_reconciled_entries": 1});
+    let doc = call(
+        &mut ctx,
+        "erpnext.accounts.doctype.bank_clearance.bank_clearance.get_payment_entries",
+        "POST",
+        json!({"docs": clearance.to_string()}),
+    )?;
+    assert_eq!(doc["payment_entries"][0]["payment_entry"], json!(payment));
+    let removed = call(
+        &mut ctx,
+        "erpnext.accounts.doctype.bank_transaction.bank_transaction.remove_payment_entries",
+        "POST",
+        json!({"docs": {"name": into}}),
+    )?;
+    assert_eq!(removed["status"], json!("Unreconciled"));
+    Ok(())
+}
+
+#[test]
+fn bulk_entries_and_auto_reconcile() -> Result<()> {
+    setup!(ctx);
+    let fee = movement(&mut ctx, "BA - C", "withdrawal", "ADM", 25)?;
+    let interest = movement(&mut ctx, "BA - C", "deposit", "BUNGA", 40)?;
+    let made = tool(
+        &mut ctx,
+        "create_bulk_bank_entry_and_reconcile",
+        json!({"bank_transactions": [fee, interest], "account": "Penjualan - C"}),
+    )?;
+    assert_eq!(made[0]["journal_entry"]["voucher_type"], json!("Bank Entry"));
+    assert_eq!(status(&mut ctx, &fee)?, "Reconciled");
+    assert_eq!(status(&mut ctx, &interest)?, "Reconciled");
+    assert_eq!(balance(&mut ctx, "Bank - C")?, 15);
+
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Toko", "customer_name": "Toko", "docstatus": 0}))?,
+    )?;
+    let paid = movement(&mut ctx, "BA - C", "deposit", "BYR", 900)?;
+    let made = tool(
+        &mut ctx,
+        "create_bulk_payment_entry_and_reconcile",
+        json!({"bank_transaction_names": [paid], "party_type": "Customer", "party": "Toko",
+            "account": "Piutang - C"}),
+    )?;
+    assert_eq!(made[0]["payment_entry"]["payment_type"], json!("Receive"));
+    assert_eq!(status(&mut ctx, &paid)?, "Reconciled");
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, -900);
+
+    let journal = receipt(&mut ctx, "AUTO", 300)?;
+    let waiting = movement(&mut ctx, "BA - C", "deposit", "AUTO", 300)?;
+    let result = tool(
+        &mut ctx,
+        "auto_reconcile_vouchers",
+        json!({"bank_account": "BA - C"}),
+    )?;
+    assert_eq!(result, json!({"reconciled": 1, "partially_reconciled": 0}));
+    assert_eq!(status(&mut ctx, &waiting)?, "Reconciled");
+    assert_eq!(cleared(&mut ctx, &journal)?, day(12, 22));
+    Ok(())
+}
+
+#[test]
+fn bulk_and_document_endpoints_need_permission() -> Result<()> {
+    setup!(ctx);
+    let bt = movement(&mut ctx, "BA - C", "withdrawal", "X", 10)?;
+    ctx.user = "staf@example.com".into();
+    let clearance = json!({"account": "Bank - C", "from_date": "2026-01-01", "to_date": "2026-12-31"});
+    let denied = [
+        (
+            "create_internal_transfer",
+            json!({"bank_transaction_name": bt, "paid_to": "Kas - C"}),
+        ),
+        (
+            "create_bulk_bank_entry_and_reconcile",
+            json!({"bank_transactions": [bt], "account": "Penjualan - C"}),
+        ),
+        ("auto_reconcile_vouchers", json!({"bank_account": "BA - C"})),
+    ];
+    for (name, args) in denied {
+        let result = tool(&mut ctx, name, args);
+        assert!(
+            matches!(result, Err(Error::PermissionDenied(_))),
+            "{name}: {result:?}"
+        );
+    }
+    for (path, args) in [
+        (
+            "erpnext.accounts.doctype.bank_clearance.bank_clearance.get_payment_entries",
+            json!({"docs": clearance}),
+        ),
+        (
+            "erpnext.accounts.doctype.bank_transaction.bank_transaction.remove_payment_entries",
+            json!({"docs": {"name": bt}}),
+        ),
+        (
+            "erpnext.accounts.doctype.dunning.dunning.get_dunning_letter_text",
+            json!({"docs": {"dunning_type": "DT - C"}}),
+        ),
+    ] {
+        let result = call(&mut ctx, path, "POST", args);
+        assert!(
+            matches!(result, Err(Error::PermissionDenied(_))),
+            "{path}: {result:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn dunning_letter_text_endpoint() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Dunning Letter Text",
+        row(
+            json!({"name": "DLT1", "parent": "DT - C", "parenttype": "Dunning Type",
+            "parentfield": "dunning_letter_text", "idx": 1, "language": "id", "is_default_language": 1,
+            "body_text": "Harap segera membayar", "closing_text": "Salam {{ name }}", "docstatus": 0}),
+        )?,
+    )?;
+    let doc = call(
+        &mut ctx,
+        "erpnext.accounts.doctype.dunning.dunning.get_dunning_letter_text",
+        "POST",
+        json!({"docs": {"dunning_type": "DT - C"}}),
+    )?;
+    assert_eq!(doc["body_text"], json!("Harap segera membayar"));
+    assert_eq!(doc["language"], json!("id"));
+    // template Jinja belum dirender
+    assert!(doc.get("closing_text").is_none_or(Value::is_null));
+    Ok(())
+}

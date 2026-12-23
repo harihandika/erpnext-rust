@@ -17,7 +17,7 @@ use frappe_core::num::flt;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Perm, Registry, Result};
 
-use crate::common::{Money, decimal, exchange_rate, float, require, row_of, s, set, text, throw};
+use crate::common::{Money, decimal, doc_arg, exchange_rate, float, require, row_of, s, set, text, throw};
 use crate::{Dunning, OverduePayment};
 
 /// `flt` nilai baris.
@@ -654,8 +654,8 @@ pub fn update_superseded_dunnings(ctx: &mut Ctx<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Isi `body_text` dan `closing_text` dari Dunning Type (`get_dunning_letter_text`). Teks berisi template Jinja
-/// belum dirender, sehingga dilewati.
+/// Isi `body_text`, `closing_text`, dan `language` dari Dunning Letter Text (`get_dunning_letter_text`); tanpa
+/// teks yang cocok keduanya dikosongkan. Teks berisi template Jinja belum dirender, sehingga dilewati.
 pub fn set_letter_text(ctx: &mut Ctx<'_>, dunning: &mut Dunning) -> Result<()> {
     let Some(kind) = set(&dunning.dunning_type).map(str::to_string) else {
         return Ok(());
@@ -676,9 +676,10 @@ pub fn set_letter_text(ctx: &mut Ctx<'_>, dunning: &mut Dunning) -> Result<()> {
         let value = text(row, field);
         (!value.is_empty() && !value.contains("{{") && !value.contains("{%")).then(|| value.to_string())
     };
-    if let Some(row) = found {
-        dunning.body_text = plain(&row, "body_text");
-        dunning.closing_text = plain(&row, "closing_text");
+    dunning.body_text = found.as_ref().and_then(|row| plain(row, "body_text"));
+    dunning.closing_text = found.as_ref().and_then(|row| plain(row, "closing_text"));
+    if let Some(language) = found.map(|row| text(&row, "language").to_string()) {
+        dunning.language = Some(language).filter(|l| !l.is_empty());
     }
     Ok(())
 }
@@ -797,6 +798,18 @@ pub fn register(reg: &mut Registry) {
             require(ctx, "Sales Invoice", Perm::Read, &invoice)?;
             require(ctx, Dunning::DOCTYPE, Perm::Create, "")?;
             create_dunning(ctx, &invoice)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        "erpnext.accounts.doctype.dunning.dunning.get_dunning_letter_text",
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, Dunning::DOCTYPE, Perm::Read, "")?;
+            let doc = doc_arg(&args)?;
+            let mut dunning: Dunning =
+                frappe_core::meta::serde_json::from_value(Value::Object(doc.into_iter().collect()))?;
+            set_letter_text(ctx, &mut dunning)?;
+            Ok(frappe_core::meta::serde_json::to_value(&dunning)?)
         })
         .methods(&["POST"]),
     );
