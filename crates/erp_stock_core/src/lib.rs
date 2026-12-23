@@ -18,6 +18,7 @@ pub mod item_series;
 pub mod ledger;
 pub mod masters;
 pub mod putaway;
+pub mod reposting;
 pub mod settings;
 pub mod utils;
 pub mod valuation;
@@ -44,6 +45,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<Manufacturer>()
         .controller::<PriceList>()
         .controller::<PutawayRule>()
+        .controller::<RepostItemValuation>()
         .controller::<QualityInspectionParameter>()
         .controller::<QualityInspectionParameterGroup>()
         .controller::<QualityInspectionTemplate>()

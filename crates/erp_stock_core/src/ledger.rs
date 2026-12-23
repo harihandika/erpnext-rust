@@ -679,6 +679,21 @@ fn settle(
     Ok(revalued)
 }
 
+/// Repost Item Valuation: hitung ulang tiap (item, gudang, company) sejak waktu postingnya. Mengembalikan
+/// voucher yang nilai stoknya berubah.
+pub fn repost_stock(
+    ctx: &mut Ctx<'_>,
+    items: &[(String, String, String, String)],
+    allow_negative_stock: bool,
+) -> Result<Vec<(String, String)>> {
+    let mut pending: Pending = Vec::new();
+    for (item_code, warehouse, company, from) in items {
+        let key = (item_code.clone(), warehouse.clone(), company.clone());
+        touch(&mut pending, key, from.clone());
+    }
+    ctx.transaction(|ctx| settle(ctx, pending, allow_negative_stock, ("", "")))
+}
+
 /// Landed Cost: ganti rate masuk entri aktif satu voucher (kunci `voucher_detail_no`), lalu nilai ulang stok
 /// sejak waktu entri itu. Mengembalikan voucher lain yang nilai stoknya berubah.
 pub fn revalue_inwards(

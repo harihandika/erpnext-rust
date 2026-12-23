@@ -26,6 +26,7 @@ pub mod quick_stock_balance;
 pub mod reorder;
 pub mod reports;
 mod repost;
+pub mod reposting;
 pub mod shipment;
 pub mod stock_entry;
 pub mod stock_reconciliation;
@@ -65,6 +66,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     shipment::register(reg);
     reorder::register(reg);
     endpoints::register(reg);
+    reposting::register(reg);
     quick_stock_balance::register(reg);
     reports::register(reg);
     Ok(reg)

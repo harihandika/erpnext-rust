@@ -2,7 +2,7 @@
 //! Incorrect Balance Qty After Transaction (012), Incorrect Stock Value Report (015), Stock Ledger Entries of
 //! Cancelled Vouchers (044), dan Stock and Account Value Comparison (051).
 //!
-//! Belum: aksi perbaikan (Repost Item Valuation, `fix_uncancelled_entries`).
+//! Belum: aksi perbaikan dari laporan (`create_reposting_entries`, `fix_uncancelled_entries`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -177,7 +177,12 @@ fn result(columns: &[(&str, &str, &str, Option<&str>)], rows: Vec<Row>) -> Repor
 }
 
 /// Baris ledger satu item-gudang dengan kolom invariant, beserta aturan ceknya.
-fn checked_ledger(ctx: &mut Ctx<'_>, item: &str, warehouse: &str) -> Result<(Vec<Row>, Check)> {
+pub(crate) fn checked_ledger(
+    ctx: &mut Ctx<'_>,
+    item: &str,
+    warehouse: &str,
+    from: Option<&str>,
+) -> Result<(Vec<Row>, Check)> {
     let filters = [
         ("item_code", Value::from(item)),
         ("warehouse", Value::from(warehouse)),
@@ -185,6 +190,14 @@ fn checked_ledger(ctx: &mut Ctx<'_>, item: &str, warehouse: &str) -> Result<(Vec
     ];
     let mut rows = ctx.store.find("Stock Ledger Entry", &filters)?;
     sort_ledger(&mut rows);
+    // saldo sebelum `from` menjadi saldo awal pemeriksaan
+    let mut opening = (0.0, 0.0);
+    if let Some(from) = from {
+        let split = rows.partition_point(|r| text(r, "posting_datetime") < from);
+        if let Some(last) = rows.drain(..split).next_back() {
+            opening = (num(&last, "qty_after_transaction"), num(&last, "stock_value"));
+        }
+    }
     let company = store::get(ctx.store, "Warehouse", warehouse)?
         .map(|w| text(&w, "company").to_string())
         .unwrap_or_default();
@@ -212,7 +225,7 @@ fn checked_ledger(ctx: &mut Ctx<'_>, item: &str, warehouse: &str) -> Result<(Vec
             }
         }
     }
-    add_invariant_fields(&mut rows, (0.0, 0.0), &check);
+    add_invariant_fields(&mut rows, opening, &check);
     Ok((rows, check))
 }
 
@@ -299,7 +312,7 @@ fn invariant_check(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
     let (Some(item), Some(warehouse)) = (filter(filters, "item_code"), filter(filters, "warehouse")) else {
         return Err(Error::validation("Item and Warehouse are required"));
     };
-    let (mut rows, check) = checked_ledger(ctx, item, warehouse)?;
+    let (mut rows, check) = checked_ledger(ctx, item, warehouse, None)?;
     if filters
         .get("show_incorrect_entries")
         .is_some_and(|v| cint(v, 0) != 0)
@@ -362,7 +375,7 @@ fn variance(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
         if skipped {
             continue;
         }
-        let (ledger, check) = checked_ledger(ctx, code, warehouse)?;
+        let (ledger, check) = checked_ledger(ctx, code, warehouse, None)?;
         if let Some(mut row) = ledger.into_iter().find(|r| differs(r, &check, kind)) {
             let mut method = text(item, "valuation_method").to_string();
             if method.is_empty() {
