@@ -108,15 +108,6 @@ fn with_table(mut doc: Row, field: &str, mut rows: Vec<Row>) -> Row {
     doc
 }
 
-fn rows_of(doc: &Row, field: &str) -> Vec<Row> {
-    doc.get(field)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_object().cloned())
-        .collect()
-}
-
 fn require_items(rows: &[Row], message: &str) -> Result<()> {
     if rows.is_empty() {
         return throw(message);

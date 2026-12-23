@@ -225,7 +225,7 @@ fn item_shortage(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
         }
         shortage.push((number(&bin, "projected_qty"), out));
     }
-    shortage.sort_by(|a, b| a.0.cmp(&b.0));
+    shortage.sort_by_key(|a| a.0);
     if shortage.is_empty() {
         return Ok(ReportResult::default());
     }
