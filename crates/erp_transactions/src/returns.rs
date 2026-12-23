@@ -757,10 +757,8 @@ fn returned_packed_rate(ctx: &mut Ctx<'_>, args: &RateArgs<'_>, against: &str) -
         let Some(delivered) = set(row, "return_against_packed_item") else {
             continue;
         };
-        let qty = match float(row, "qty").abs() {
-            q if q == 0.0 => 1.0,
-            q => q,
-        };
+        let qty = float(row, "qty").abs();
+        let qty = if qty == 0.0 { 1.0 } else { qty };
         total += qty;
         let Some(packed) = record(ctx, "Packed Item", delivered)? else {
             continue;
