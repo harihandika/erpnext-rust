@@ -2,7 +2,7 @@
 //! jadwal kunjungan per item, pemeriksaan Serial No dan masa AMC, Event kalender, dan penghapusannya.
 //!
 //! Termasuk `make_maintenance_visit` (MNT-06-001) dan endpoint pendamping (MNT-09-001).
-//! Belum: `set_customer_details` (alamat/kontak bawaan dari TransactionBase).
+//! Belum: `address_display` (render template alamat).
 
 use erp_support::customer::set_customer_details;
 use frappe_core::document::{self, Controller};

@@ -724,3 +724,34 @@ fn object(value: Value) -> Row {
 fn links_to_reference(ctx: &mut Ctx<'_>, doctype: &str, key: &str, value: &str) -> Result<usize> {
     Ok(ctx.store.find(doctype, &[(key, Value::from(value))])?.len())
 }
+
+/// `set_party_address_and_contact` dan `validate_uom_is_integer`.
+#[test]
+fn opportunity_takes_party_contact() -> Result<()> {
+    let reg = registry()?;
+    let _db = lock_db();
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.flags.ignore_links = true;
+    users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
+    let lead: Lead = insert(
+        &mut ctx,
+        json!({"first_name": "Dewi", "email_id": "dewi@example.com"}),
+    )?;
+    let opp = opportunity(&mut ctx, &lead.base.name)?;
+    assert!(opp.contact_person.is_some());
+    assert_eq!(opp.contact_email.as_deref(), Some("dewi@example.com"));
+
+    resource::create_doc(
+        &mut ctx,
+        "UOM",
+        object(json!({"uom_name": "Unit Utuh", "must_be_whole_number": 1, "enabled": 1})),
+    )?;
+    let message = error::<Opportunity>(
+        &mut ctx,
+        json!({"opportunity_from": "Lead", "party_name": lead.base.name, "company": "_Test Company",
+            "items": [{"item_name": "Barang", "uom": "Unit Utuh", "qty": "1.5"}]}),
+    );
+    assert!(message.contains("cannot be a fraction"), "{message}");
+    Ok(())
+}

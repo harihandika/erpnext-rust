@@ -87,15 +87,15 @@ fn set_unsent(field: &mut Option<String>, saved: Option<&Option<String>>, value:
     }
 }
 
-/// Dokumen `doctype` (Address atau Contact) yang tertaut ke pelanggan.
-fn linked(ctx: &mut Ctx<'_>, doctype: &str, customer: &str) -> Result<Vec<Row>> {
+/// Dokumen `doctype` (Address atau Contact) yang tertaut ke pihak `(party_type, party)`.
+fn linked(ctx: &mut Ctx<'_>, doctype: &str, (party_type, party): (&str, &str)) -> Result<Vec<Row>> {
     let links = find(
         ctx,
         "Dynamic Link",
         &[
             ("parenttype", Value::from(doctype)),
-            ("link_doctype", Value::from("Customer")),
-            ("link_name", Value::from(customer)),
+            ("link_doctype", Value::from(party_type)),
+            ("link_name", Value::from(party)),
         ],
     )?;
     let mut rows = Vec::new();
@@ -108,8 +108,8 @@ fn linked(ctx: &mut Ctx<'_>, doctype: &str, customer: &str) -> Result<Vec<Row>> 
 }
 
 /// Alamat utama (atau alamat aktif pertama) yang boleh dibaca pengguna.
-fn default_address(ctx: &mut Ctx<'_>, customer: &str) -> Result<Option<String>> {
-    let mut rows = linked(ctx, "Address", customer)?;
+pub fn default_address(ctx: &mut Ctx<'_>, party: (&str, &str)) -> Result<Option<String>> {
+    let mut rows = linked(ctx, "Address", party)?;
     rows.retain(|r| int(r, "disabled") == 0);
     rows.sort_by_key(|r| std::cmp::Reverse(int(r, "is_primary_address")));
     let Some(row) = rows.first() else {
@@ -122,8 +122,8 @@ fn default_address(ctx: &mut Ctx<'_>, customer: &str) -> Result<Option<String>> 
 }
 
 /// `get_default_contact`: kontak utama atau penagihan.
-fn default_contact(ctx: &mut Ctx<'_>, customer: &str) -> Result<Option<String>> {
-    let mut rows = linked(ctx, "Contact", customer)?;
+pub fn default_contact(ctx: &mut Ctx<'_>, party: (&str, &str)) -> Result<Option<String>> {
+    let mut rows = linked(ctx, "Contact", party)?;
     rows.retain(|r| int(r, "is_primary_contact") == 1 || int(r, "is_billing_contact") == 1);
     rows.sort_by_key(|r| std::cmp::Reverse((int(r, "is_primary_contact"), int(r, "is_billing_contact"))));
     Ok(rows.first().map(|r| text(r, "name").to_string()))
@@ -153,13 +153,13 @@ pub fn set_customer_details<T: Controller + HasCustomer>(ctx: &mut Ctx<'_>, doc:
             saved.map(|s| &s.customer_group),
             value("customer_group"),
         );
-        let address = default_address(ctx, &customer)?;
+        let address = default_address(ctx, ("Customer", &customer))?;
         set_unsent(
             &mut details.customer_address,
             saved.map(|s| &s.customer_address),
             address,
         );
-        let contact = default_contact(ctx, &customer)?;
+        let contact = default_contact(ctx, ("Customer", &customer))?;
         set_unsent(
             &mut details.contact_person,
             saved.map(|s| &s.contact_person),

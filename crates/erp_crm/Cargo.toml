@@ -14,6 +14,7 @@ workspace = true
 frappe-meta = { path = "../frappe_meta" }
 frappe-core = { path = "../frappe_core" }
 erp-setup = { path = "../erp_setup" }
+erp-support = { path = "../erp_support" }
 
 [build-dependencies]
 frappe-meta = { path = "../frappe_meta" }
@@ -27,4 +28,3 @@ erp-party = { path = "../erp_party" }
 erp-selling = { path = "../erp_selling" }
 erp-stock = { path = "../erp_stock" }
 erp-stock-core = { path = "../erp_stock_core" }
-erp-support = { path = "../erp_support" }

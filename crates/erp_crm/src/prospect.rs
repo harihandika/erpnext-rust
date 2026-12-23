@@ -1,8 +1,7 @@
 //! Prospect (CRM-02-011), port `crm/doctype/prospect/prospect.py`, dan pemetaan Prospect -> Opportunity
 //! (CRM-06-009).
 //!
-//! Belum: `onload`, salin komentar/komunikasi/Event dari Lead dan Opportunity saat insert, `make_customer`
-//! (Customer ada di lapisan di atas modul ini).
+//! Belum: `onload` dan salin email Communication. `make_customer` ada di [`crate::mapper`].
 
 use frappe_core::doctypes::{Address, Contact, DynamicLink};
 use frappe_core::document::{self, Controller};

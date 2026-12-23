@@ -1,11 +1,11 @@
 //! Opportunity (CRM-02-008), port `crm/doctype/opportunity/opportunity.py`, dan job `auto_close_opportunity`
 //! (CRM-08-002).
 //!
-//! Belum: `onload`, `validate_uom_is_integer`, `validate_party_specific_items`, `set_party_address_and_contact`
-//! (alamat/kontak bawaan pihak), salin komentar/komunikasi dan tautan ToDo/Event dari Lead, pemetaan ke
-//! Quotation/Customer/RFQ/Supplier Quotation (dokumen itu ada di lapisan di atas modul ini). Kurs diambil dari
-//! `Currency Exchange` terbaru (tanpa API kurs luar).
+//! Belum: `onload`, `validate_party_specific_items` (Party Specific Item ada di lapisan penjualan),
+//! `address_display`, dan salin email Communication. Pemetaan ke dokumen penjualan/pembelian ada di
+//! [`crate::mapper`]. Kurs diambil dari `Currency Exchange` terbaru (tanpa API kurs luar).
 
+use erp_support::customer::{default_address, default_contact};
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::Duration;
@@ -56,9 +56,11 @@ impl Controller for Opportunity {
             return throw("Opportunity From must be one of Lead, Customer or Prospect");
         }
         self.validate_item_details(ctx)?;
+        self.validate_uom_is_integer(ctx)?;
         self.validate_cust_name(ctx)?;
         self.validate_party(ctx)?;
         let party_changed = changed("party_name", self)? || changed("opportunity_from", self)?;
+        self.set_party_address_and_contact(ctx, previous.as_ref())?;
         self.validate_party_contact_and_address(ctx, party_changed, previous.as_ref())?;
         if let Some(p) = previous.as_ref().filter(|_| party_changed) {
             self.refresh_party_fields(ctx, p)?;
@@ -372,6 +374,67 @@ impl Opportunity {
                     format!("Customer {} is frozen", bold(party)),
                 ));
             }
+        }
+        Ok(())
+    }
+
+    /// `validate_uom_is_integer("uom", "qty")`.
+    fn validate_uom_is_integer(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        for (i, item) in self.items.iter().enumerate() {
+            let uom = s(&item.uom);
+            if uom.is_empty() || item.qty.fract().is_zero() {
+                continue;
+            }
+            let whole = get_row(ctx, "UOM", uom)?.is_some_and(|row| int(&row, "must_be_whole_number") != 0);
+            if whole {
+                return throw(format!(
+                    "Row {}: Quantity ({}) cannot be a fraction. To allow this, disable {} in UOM {}.",
+                    i + 1,
+                    item.qty.normalize(),
+                    bold("Must be Whole Number"),
+                    bold(uom)
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// `set_party_address_and_contact`: alamat dan kontak bawaan pihak, lalu detail kontak. `address_display`
+    /// belum (template alamat).
+    fn set_party_address_and_contact(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        previous: Option<&Opportunity>,
+    ) -> Result<()> {
+        let from = s(&self.opportunity_from).to_string();
+        let party = s(&self.party_name).to_string();
+        let source = (from.as_str(), party.as_str());
+        // nilai dianggap tidak dikirim bila kosong atau sama dengan yang tersimpan
+        let unsent = |current: &Option<String>, old: Option<&Option<String>>| {
+            s(current).is_empty() || old.is_some_and(|o| s(o) == s(current))
+        };
+        if !party.is_empty() && previous.is_none_or(|p| s(&p.party_name) != party) {
+            if unsent(&self.customer_address, previous.map(|p| &p.customer_address)) {
+                self.customer_address = default_address(ctx, source)?;
+            }
+            if unsent(&self.contact_person, previous.map(|p| &p.contact_person)) {
+                self.contact_person = default_contact(ctx, source)?;
+            }
+        }
+        let person = s(&self.contact_person).to_string();
+        let changed = previous.map_or(!person.is_empty(), |p| s(&p.contact_person) != person);
+        if !changed {
+            return Ok(());
+        }
+        let row = get_row(ctx, "Contact", &person)?.unwrap_or_default();
+        if unsent(&self.contact_display, previous.map(|p| &p.contact_display)) {
+            self.contact_display = opt(text(&row, "full_name"));
+        }
+        if unsent(&self.contact_mobile, previous.map(|p| &p.contact_mobile)) {
+            self.contact_mobile = opt(text(&row, "mobile_no"));
+        }
+        if unsent(&self.contact_email, previous.map(|p| &p.contact_email)) {
+            self.contact_email = opt(text(&row, "email_id"));
         }
         Ok(())
     }

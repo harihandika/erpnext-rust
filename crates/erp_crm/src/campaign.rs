@@ -2,8 +2,7 @@
 //! `crm_settings/crm_settings.py`.
 //!
 //! Campaign dicerminkan ke UTM Campaign bernama sama. Field `crm_campaign` (custom field ERPNext di UTM Campaign)
-//! dipakai bila ada di meta; tanpa field itu cermin dicari menurut nama. Custom field sinkron Frappe CRM
-//! (`custom_fields_for_frappe_crm_data_sync`) belum dibuat; Frappe CRM dianggap tidak terpasang.
+//! dipakai bila ada di meta; tanpa field itu cermin dicari menurut nama. Frappe CRM dianggap tidak terpasang.
 
 use frappe_core::doctypes::UtmCampaign;
 use frappe_core::document::{self, Controller};
