@@ -4,6 +4,10 @@ use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, report, test_store};
+use std::sync::{Mutex, PoisonError};
+
+/// Tes dijalankan bergantian: skema PostgreSQL yang dibuat paralel menghabiskan lock server.
+static SCHEMA: Mutex<()> = Mutex::new(());
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -165,6 +169,7 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
 
 #[test]
 fn structure_order_and_accounting_reports() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
@@ -210,6 +215,7 @@ fn structure_order_and_accounting_reports() -> Result<()> {
 
 #[test]
 fn price_replenishment_and_movement_reports() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");

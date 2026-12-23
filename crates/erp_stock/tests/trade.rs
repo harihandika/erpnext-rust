@@ -2,12 +2,16 @@
 //! diskon dokumen di Delivery Note, HPP dari rate valuasi, dan Quality Inspection wajib.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use erp_stock::{DeliveryNote, LandedCostVoucher, PurchaseReceipt};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, store, test_store};
+
+/// Tes dijalankan bergantian: skema PostgreSQL yang dibuat paralel menghabiskan lock server.
+static SCHEMA: Mutex<()> = Mutex::new(());
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -95,6 +99,7 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
 
 macro_rules! setup {
     ($ctx:ident) => {
+        let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
         let reg = registry()?;
         let mut store = test_store(&reg)?;
         let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");

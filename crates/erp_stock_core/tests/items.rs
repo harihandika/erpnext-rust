@@ -9,6 +9,10 @@ use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
     CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, defaults, document, single, store, test_store,
 };
+use std::sync::{Mutex, PoisonError};
+
+/// Tes dijalankan bergantian: skema PostgreSQL yang dibuat paralel menghabiskan lock server.
+static SCHEMA: Mutex<()> = Mutex::new(());
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -57,6 +61,7 @@ fn enable_serial_batch(ctx: &mut Ctx<'_>) -> Result<()> {
 
 macro_rules! setup {
     ($ctx:ident) => {
+        let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
         let reg = registry()?;
         let mut store = test_store(&reg)?;
         let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");
