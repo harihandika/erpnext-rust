@@ -1,6 +1,7 @@
 //! Stock Entry: penerimaan, pengeluaran, dan transfer dengan Stock Ledger, Bin, dan GL perpetual inventory.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use erp_stock::{MaterialRequest, PickList, StockEntry};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
@@ -84,8 +85,13 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     Ok(())
 }
 
+/// Di PostgreSQL setiap tes membuat skema besar; bergantian agar tabel lock server tidak habis. Dideklarasikan
+/// sebelum store sehingga dilepas sesudah skema dihapus.
+static SCHEMA: Mutex<()> = Mutex::new(());
+
 macro_rules! setup {
     ($ctx:ident) => {
+        let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
         let reg = registry()?;
         let mut store = test_store(&reg)?;
         let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");
