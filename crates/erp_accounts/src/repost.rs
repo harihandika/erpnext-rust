@@ -76,12 +76,12 @@ impl Controller for RepostPaymentLedger {
                 ];
                 for row in ctx.store.find(voucher_type, &filters)? {
                     let date = NaiveDate::parse_from_str(text(&row, "posting_date"), "%Y-%m-%d").ok();
-                    if date < Some(self.posting_date) {
+                    if date < self.posting_date {
                         continue;
                     }
                     let mut item = RepostPaymentLedgerItems::default();
-                    item.voucher_type = voucher_type.into();
-                    item.voucher_no = text(&row, "name").into();
+                    item.voucher_type = Some(voucher_type.into());
+                    item.voucher_no = Some(text(&row, "name").into());
                     self.repost_vouchers.push(item);
                 }
             }
@@ -101,8 +101,8 @@ impl Controller for RepostPaymentLedger {
 fn repost_payments(ctx: &mut Ctx<'_>, doc: &RepostPaymentLedger) -> Result<()> {
     let done = ctx.transaction(|ctx| {
         for row in &doc.repost_vouchers {
-            let map = gl_map(ctx, &row.voucher_type, &row.voucher_no)?;
-            repost_payment_ledger(ctx, &row.voucher_type, &row.voucher_no, map)?;
+            let map = gl_map(ctx, s(&row.voucher_type), s(&row.voucher_no))?;
+            repost_payment_ledger(ctx, s(&row.voucher_type), s(&row.voucher_no), map)?;
         }
         Ok(())
     });
@@ -133,25 +133,29 @@ impl RepostAccountingLedger {
             .iter()
             .map(|r| text(r, "document_type").to_string())
             .collect();
-        if let Some(row) = self.vouchers.iter().find(|r| !allowed.contains(&r.voucher_type)) {
+        if let Some(row) = self
+            .vouchers
+            .iter()
+            .find(|r| !allowed.contains(s(&r.voucher_type)))
+        {
             return throw(format!(
                 "{} is not allowed to be reposted. You can enable it by adding it 'Allowed Doctype' table in \
                  Accounts Settings.",
-                row.voucher_type
+                s(&row.voucher_type)
             ));
         }
         let unique: BTreeSet<(&str, &str)> = self
             .vouchers
             .iter()
-            .map(|r| (r.voucher_type.as_str(), r.voucher_no.as_str()))
+            .map(|r| (s(&r.voucher_type), s(&r.voucher_no)))
             .collect();
         if unique.len() != self.vouchers.len() {
             return throw("Duplicate vouchers found. Remove the duplicate vouchers to continue to repost.");
         }
         let mut drafts = Vec::new();
         for row in &self.vouchers {
-            if docstatus(ctx, &row.voucher_type, &row.voucher_no)? != 1 {
-                drafts.push(format!("'{}'", row.voucher_no));
+            if docstatus(ctx, s(&row.voucher_type), s(&row.voucher_no))? != 1 {
+                drafts.push(format!("'{}'", s(&row.voucher_no)));
             }
         }
         if !drafts.is_empty() {
@@ -178,21 +182,21 @@ impl RepostAccountingLedger {
             .max();
         for row in &self.vouchers {
             if let Some(closed) = closed {
-                let found = crate::common::row_of(ctx, &row.voucher_type, &row.voucher_no)?;
+                let found = crate::common::row_of(ctx, s(&row.voucher_type), s(&row.voucher_no))?;
                 if date(&found, "posting_date").is_some_and(|d| closed >= d) {
                     return throw("Cannot Resubmit Ledger entries for vouchers in Closed fiscal year.");
                 }
             }
-            let (child, field) = match row.voucher_type.as_str() {
+            let (child, field) = match s(&row.voucher_type) {
                 "Sales Invoice" => ("Sales Invoice Item", "enable_deferred_revenue"),
                 "Purchase Invoice" => ("Purchase Invoice Item", "enable_deferred_expense"),
                 _ => continue,
             };
-            let filters = [("parent", Value::from(row.voucher_no.as_str()))];
+            let filters = [("parent", Value::from(s(&row.voucher_no)))];
             if ctx.store.find(child, &filters)?.iter().any(|r| flag(r, field)) {
                 return throw(format!(
                     "Documents: {} have deferred revenue/expense enabled for them. Cannot repost.",
-                    row.voucher_no
+                    s(&row.voucher_no)
                 ));
             }
         }
@@ -227,7 +231,7 @@ fn repost_accounting(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
             handled += 1;
             continue;
         }
-        let (status, trace) = if docstatus(ctx, &row.voucher_type, &row.voucher_no)? == 2 {
+        let (status, trace) = if docstatus(ctx, s(&row.voucher_type), s(&row.voucher_no))? == 2 {
             ("Skipped", String::new())
         } else {
             match repost_voucher(
