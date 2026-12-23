@@ -164,6 +164,51 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
 }
 
 #[test]
+fn structure_order_and_accounting_reports() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.clock = clock;
+    fixtures(&mut ctx)?;
+    insert(
+        &mut ctx,
+        "Item",
+        json!({"name": "T", "item_code": "T", "item_name": "T", "stock_uom": "Nos", "has_variants": 1,
+            "item_group": "Barang"}),
+    )?;
+    insert(
+        &mut ctx,
+        "Item",
+        json!({"name": "T-M", "item_code": "T-M", "item_name": "T-M", "stock_uom": "Nos",
+            "variant_of": "T", "item_group": "Barang"}),
+    )?;
+
+    let used = run(&mut ctx, "Item Where Used", json!({"item": "T"}))?;
+    assert_eq!(used.len(), 1);
+    assert_eq!(text(&used[0], "reference_type"), "Item Variant");
+
+    let variants = run(&mut ctx, "Item Variant Details", json!({"item": ["T"]}))?;
+    assert_eq!(variants.len(), 2);
+    assert_eq!(text(&variants[1], "variant_name"), "T-M");
+
+    let range = json!({"from_date": "2026-12-01", "to_date": "2026-12-23"});
+    assert!(run(&mut ctx, "Delayed Item Report", range.clone())?.is_empty());
+    assert!(run(&mut ctx, "Delayed Order Report", range.clone())?.is_empty());
+    assert!(run(&mut ctx, "BOM Search", json!({"item1": "A"}))?.is_empty());
+    assert!(run(&mut ctx, "Product Bundle Balance", json!({}))?.is_empty());
+    let cogs = json!({"company": "_C", "from_date": "2026-12-01", "to_date": "2026-12-23"});
+    assert!(run(&mut ctx, "COGS By Item Group", cogs)?.is_empty());
+    let queue = run(
+        &mut ctx,
+        "FIFO Queue vs Qty After Transaction Comparison",
+        json!({"item_code": "A"}),
+    )?;
+    // saldo tertanam (nol) tidak cocok dengan antrean kosong hanya bila qty berbeda
+    assert!(queue.is_empty());
+    Ok(())
+}
+
+#[test]
 fn price_replenishment_and_movement_reports() -> Result<()> {
     let reg = registry()?;
     let mut store = test_store(&reg)?;

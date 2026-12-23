@@ -9,15 +9,18 @@ use frappe_core::num::flt;
 use frappe_core::report::Column;
 use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 
+pub mod accounting;
 pub mod integrity;
 pub mod inventory;
 pub mod lists;
 pub mod movement;
+pub mod orders;
 pub mod pricing;
 pub mod projected_qty;
 pub mod replenishment;
 pub mod stock_balance;
 pub mod stock_ledger;
+pub mod structure;
 
 pub(crate) use crate::common::flag;
 
@@ -34,8 +37,11 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         reg.report(report);
     }
     let groups = [
+        &accounting::REPORTS[..],
         &inventory::REPORTS[..],
         &movement::REPORTS[..],
+        &orders::REPORTS[..],
+        &structure::REPORTS[..],
         &pricing::REPORTS[..],
         &replenishment::REPORTS[..],
     ];
