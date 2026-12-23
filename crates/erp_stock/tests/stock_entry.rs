@@ -367,7 +367,67 @@ fn quick_stock_balance_and_delivery_settings() -> Result<()> {
             .contains("must be a Print Format for Delivery Note"),
         "{error}"
     );
-    delivery.dispatch_attachment = None;
+    let mut delivery: DeliverySettings = single::get_doc(&mut ctx)?;
+    delivery.stop_delay = 5;
     document::save(&mut ctx, &mut delivery)?;
+    Ok(())
+}
+
+#[test]
+fn stock_projected_qty_report() -> Result<()> {
+    use frappe_core::{report, store};
+
+    setup!(ctx);
+    let receipt = json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt)?;
+    let transfer =
+        json!({"item_code": "A", "qty": 3, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
+    submit(&mut ctx, "Material Transfer", transfer)?;
+    for (name, lft) in [("Gudang - C", 2), ("Cabang - C", 4)] {
+        store::set_value(
+            ctx.store,
+            "Warehouse",
+            name,
+            &[("lft", Value::from(lft)), ("rgt", Value::from(lft + 1))],
+        )?;
+    }
+    ctx.store.insert(
+        "Item Reorder",
+        row(
+            json!({"name": "ro1", "parent": "A", "parenttype": "Item", "parentfield": "reorder_levels",
+            "idx": 1, "warehouse": "Gudang - C", "warehouse_reorder_level": 20, "warehouse_reorder_qty": 5}),
+        )?,
+    )?;
+    ctx.store.insert(
+        "UOM Conversion Detail",
+        row(
+            json!({"name": "uc1", "parent": "A", "parenttype": "Item", "parentfield": "uoms",
+            "idx": 1, "uom": "Box", "conversion_factor": 5}),
+        )?,
+    )?;
+
+    let out = report::run(&mut ctx, "Stock Projected Qty", &row(json!({"company": "_C"}))?)?;
+    assert_eq!(out.result.len(), 3, "{:?}", out.result);
+    let (cabang, gudang, total) = (&out.result[0], &out.result[1], &out.result[2]);
+    assert_eq!(cabang["warehouse"], "Cabang - C");
+    assert_eq!(number(cabang, "actual_qty"), dec(3));
+    assert_eq!(number(cabang, "shortage_qty"), dec(0));
+    assert_eq!(gudang["warehouse"], "Gudang - C");
+    assert_eq!(
+        (number(gudang, "projected_qty"), number(gudang, "re_order_level")),
+        (dec(7), dec(20))
+    );
+    assert_eq!(number(gudang, "shortage_qty"), dec(13));
+    assert_eq!(total["item_code"], "Total");
+    assert_eq!(number(total, "actual_qty"), dec(10));
+
+    let filters = row(json!({"warehouse": "Gudang - C", "include_uom": "Box"}))?;
+    let out = report::run(&mut ctx, "Stock Projected Qty", &filters)?;
+    assert_eq!(out.result.len(), 2);
+    assert_eq!(number(&out.result[0], "actual_qty_box"), Decimal::new(14, 1));
+    assert!(out.columns.iter().any(|c| c.label == "Actual Qty (per Box)"));
+
+    let out = report::run(&mut ctx, "Stock Projected Qty", &row(json!({"brand": "Lain"}))?)?;
+    assert!(out.result.is_empty());
     Ok(())
 }

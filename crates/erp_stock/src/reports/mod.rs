@@ -1,0 +1,145 @@
+//! Laporan stok (Script Report, STK-07): Stock Projected Qty.
+//!
+//! Tiap laporan mengisi [`Report`] dan didaftarkan lewat [`register`]; filter dibaca dari [`Row`] seperti
+//! `frappe._dict(filters)`.
+
+use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::serde_json::{self, Value};
+use frappe_core::num::flt;
+use frappe_core::report::{Column, Report};
+use frappe_core::{Ctx, Registry, Result, Row, permissions};
+
+pub mod projected_qty;
+
+/// Mendaftarkan semua laporan stok.
+pub fn register(reg: &mut Registry) -> &mut Registry {
+    reg.report(projected_qty::REPORT)
+}
+
+/// Nilai teks sebuah kolom (`None`/`null` jadi kosong).
+pub(crate) fn text<'r>(row: &'r Row, key: &str) -> &'r str {
+    row.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+/// Filter teks yang terisi.
+pub(crate) fn filter<'r>(filters: &'r Row, key: &str) -> Option<&'r str> {
+    filters
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
+/// `flt(row.key)` sebagai Decimal.
+pub(crate) fn number(row: &Row, key: &str) -> Decimal {
+    row.get(key).map_or(Decimal::ZERO, flt)
+}
+
+/// Decimal sebagai angka JSON tanpa nol berlebih.
+pub(crate) fn json_number(value: Decimal) -> Value {
+    serde_json::from_str(&value.normalize().to_string()).unwrap_or(Value::Null)
+}
+
+/// Kolom laporan dengan lebar.
+pub(crate) fn column(
+    fieldname: &str,
+    label: &str,
+    fieldtype: &str,
+    options: Option<&str>,
+    width: u32,
+) -> Column {
+    Column {
+        fieldname: fieldname.into(),
+        label: label.into(),
+        fieldtype: fieldtype.into(),
+        options: options.map(str::to_string),
+        width: Some(width),
+        disable_total: false,
+    }
+}
+
+/// `frappe.scrub`.
+pub(crate) fn scrub(text: &str) -> String {
+    text.replace([' ', '-'], "_").to_lowercase()
+}
+
+/// `get_allowed_warehouses_condition`: gudang milik Company yang diizinkan User Permission (`None` = bebas).
+pub(crate) fn allowed_warehouses(ctx: &mut Ctx<'_>) -> Result<Option<Vec<String>>> {
+    let rules = permissions::user_permissions(ctx)?;
+    let Some(companies) = rules.get("Company") else {
+        return Ok(None);
+    };
+    let companies: Vec<&str> = companies
+        .iter()
+        .filter(|r| r.applicable_for.is_empty() || r.applicable_for == "Warehouse")
+        .map(|r| r.doc.as_str())
+        .collect();
+    if companies.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(
+        ctx.store
+            .find("Warehouse", &[])?
+            .iter()
+            .filter(|w| companies.contains(&text(w, "company")))
+            .map(|w| text(w, "name").to_string())
+            .collect(),
+    ))
+}
+
+/// `is_reposting_item_valuation_in_progress`: pesan bila ada Repost Item Valuation yang antre/berjalan.
+pub(crate) fn reposting_message(ctx: &mut Ctx<'_>) -> Result<Option<String>> {
+    let queued = ctx
+        .store
+        .find("Repost Item Valuation", &[("docstatus", Value::from(1))])?
+        .iter()
+        .any(|r| matches!(text(r, "status"), "Queued" | "In Progress"));
+    Ok(queued.then(|| {
+        "Item valuation reposting in progress. Report might show incorrect item valuation.".to_string()
+    }))
+}
+
+/// `update_included_uom_in_report`: kolom `convertible` diikuti kolom per UOM pilihan. `kinds` memetakan
+/// fieldname ke jenis konversi (`qty` dibagi faktor, `rate` dikali), `factors` satu per baris.
+pub(crate) fn include_uom(
+    columns: &mut Vec<Column>,
+    rows: &mut [Row],
+    uom: Option<&str>,
+    kinds: &[(&str, &str)],
+    factors: &[Option<Decimal>],
+) {
+    let Some(uom) = uom else {
+        return;
+    };
+    if factors.is_empty() {
+        return;
+    }
+    let suffix = scrub(uom);
+    let mut out = Vec::with_capacity(columns.len() * 2);
+    for c in columns.drain(..) {
+        let kind = kinds.iter().find(|(f, _)| *f == c.fieldname).map(|(_, k)| *k);
+        let added = kind.map(|kind| Column {
+            fieldname: format!("{}_{suffix}", c.fieldname),
+            label: format!("{} (per {uom})", c.label),
+            fieldtype: if kind == "rate" { "Currency" } else { "Float" }.into(),
+            ..Column::default()
+        });
+        out.push(c);
+        out.extend(added);
+    }
+    *columns = out;
+    for (row, factor) in rows.iter_mut().zip(factors) {
+        for (field, kind) in kinds {
+            if !row.contains_key(*field) {
+                continue;
+            }
+            let value = number(row, field);
+            let converted = match factor.filter(|f| !f.is_zero()) {
+                None => Value::Null,
+                Some(f) if *kind == "rate" => json_number(value * f),
+                Some(f) => json_number(value / f),
+            };
+            row.insert(format!("{field}_{suffix}"), converted);
+        }
+    }
+}

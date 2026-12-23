@@ -17,6 +17,8 @@ fn registry() -> Result<Registry> {
     erp_setup::register(&mut reg)?;
     erp_accounts_core::register(&mut reg)?;
     erp_stock_core::register(&mut reg)?;
+    // tabel anak `Item.allowed_companies` milik crate erp_party (lapisan di atas)
+    reg.load_json(&[include_str!("../../erp_party/doctypes/company_restriction.json")])?;
     Ok(reg)
 }
 

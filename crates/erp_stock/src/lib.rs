@@ -11,6 +11,7 @@ pub mod doctypes {
 
 mod common;
 pub mod quick_stock_balance;
+pub mod reports;
 mod repost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
@@ -37,6 +38,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<StockEntry>()
         .controller::<StockReconciliation>();
     quick_stock_balance::register(reg);
+    reports::register(reg);
     Ok(reg)
 }
 
