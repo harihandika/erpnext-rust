@@ -1,14 +1,15 @@
 //! Repost voucher yang nilai stoknya berubah karena entri mundur atau pembatalan (`repost_gl_entries`): rate
 //! baris diperbarui, lalu General Ledger voucher itu dihapus dan dibuat ulang, seperti Python.
 //!
-//! Hanya voucher tanpa turunan di gudang lain (Material Issue, Delivery Note, Stock Reconciliation). Voucher lain (mis. Material
-//! Transfer) perlu repost antar gudang yang belum diport, jadi seluruh transaksi ditolak.
+//! Didukung: Stock Entry (Material Receipt, Issue, Transfer), Delivery Note, dan Stock Reconciliation. Rate gudang
+//! tujuan sebuah transfer sudah diperbarui oleh Stock Ledger. Voucher lain (mis. Purchase Receipt) belum, jadi
+//! seluruh transaksi ditolak.
 
 use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries};
 use frappe_core::meta::serde_json::Value;
 use frappe_core::{Ctx, Result, document};
 
-use crate::common::{flag, row_of, s, throw};
+use crate::common::{flag, row_of, s, text, throw};
 use crate::{DeliveryNote, StockEntry, StockReconciliation};
 
 fn delete_gl(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<()> {
@@ -32,8 +33,10 @@ pub(crate) fn repost(ctx: &mut Ctx<'_>, revalued: &[(String, String)]) -> Result
                 doc.post_gl(ctx)?;
             }
             "Stock Entry"
-                if row_of(ctx, voucher_type, name)?.get("purpose")
-                    == Some(&Value::from("Material Issue")) =>
+                if matches!(
+                    text(&row_of(ctx, voucher_type, name)?, "purpose"),
+                    "Material Receipt" | "Material Issue" | "Material Transfer"
+                ) =>
             {
                 let mut doc: StockEntry = document::get(ctx, name)?;
                 doc.apply_outgoing_rates(ctx)?;

@@ -10,10 +10,15 @@ pub mod doctypes {
 }
 
 pub mod balance;
+pub mod batch;
 pub mod controllers;
+pub mod item;
+pub mod item_series;
 pub mod ledger;
 pub mod masters;
+pub mod putaway;
 pub mod settings;
+pub mod utils;
 pub mod valuation;
 
 mod plain;
@@ -26,8 +31,10 @@ use frappe_core::{Registry, Result};
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<StockClosingBalance>()
+        .controller::<Batch>()
         .controller::<Bin>()
         .controller::<CustomsTariffNumber>()
+        .controller::<Item>()
         .controller::<ItemAlternative>()
         .controller::<ItemAttribute>()
         .controller::<ItemLeadTime>()
@@ -35,9 +42,11 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<ItemPrice>()
         .controller::<Manufacturer>()
         .controller::<PriceList>()
+        .controller::<PutawayRule>()
         .controller::<QualityInspectionParameter>()
         .controller::<QualityInspectionParameterGroup>()
         .controller::<QualityInspectionTemplate>()
+        .controller::<SerialNo>()
         .controller::<ShipmentParcelTemplate>()
         .controller::<StockEntryType>()
         .controller::<StockLedgerEntry>()
@@ -45,5 +54,6 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<UomCategory>()
         .controller::<Warehouse>()
         .controller::<WarehouseType>();
+    batch::register_jobs(reg);
     Ok(reg)
 }

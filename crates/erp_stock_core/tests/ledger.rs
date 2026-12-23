@@ -228,7 +228,9 @@ fn stock_settings_validation() -> Result<()> {
     settings.enable_stock_reservation = true;
     let error = document::save(&mut ctx, &mut settings).expect_err("konflik");
     assert!(
-        error.to_string().contains("Stock Reservation is enabled"),
+        error
+            .to_string()
+            .contains("<strong>Stock Reservation</strong> is enabled"),
         "{error}"
     );
     Ok(())

@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use erp_stock::StockEntry;
+use erp_stock::{MaterialRequest, PickList, StockEntry};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -16,6 +16,10 @@ fn registry() -> Result<Registry> {
     erp_accounts_core::register(&mut reg)?;
     erp_stock_core::register(&mut reg)?;
     erp_stock::register(&mut reg)?;
+    reg.load_json(&[
+        include_str!("../../erp_selling/doctypes/sales_order.json"),
+        include_str!("../../erp_selling/doctypes/sales_order_item.json"),
+    ])?;
     Ok(reg)
 }
 
@@ -249,8 +253,8 @@ fn validation() -> Result<()> {
     Ok(())
 }
 
-/// Entri mundur mengubah harga pokok pengeluaran sesudahnya: rate baris dan GL-nya di-repost. Transfer yang
-/// nilainya berubah ditolak (belum ada repost antar gudang).
+/// Entri mundur mengubah harga pokok pengeluaran dan transfer sesudahnya: rate baris, saldo gudang tujuan, dan GL
+/// di-repost.
 #[test]
 fn backdated_entries_repost_issues() -> Result<()> {
     setup!(ctx);
@@ -293,13 +297,499 @@ fn backdated_entries_repost_issues() -> Result<()> {
     let error = document::cancel(&mut ctx, &mut first).expect_err("pengeluaran bergantung pada penerimaan");
     assert!(error.to_string().contains("units of Item A needed"), "{error}");
 
-    // transfer sesudahnya berubah nilainya -> ditolak seluruhnya
+    // transfer dan pengeluaran dari gudang tujuan ikut berubah oleh entri mundur
     let transfer =
         json!({"item_code": "A", "qty": 2, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
-    post(&mut ctx, on("Material Transfer", 25, transfer)?)?;
-    let error = post(&mut ctx, on("Material Receipt", 1, receipt(10))?).expect_err("transfer berubah nilai");
-    assert!(error.to_string().contains("is not supported yet"), "{error}");
+    let transfer = post(&mut ctx, on("Material Transfer", 25, transfer)?)?;
+    let used = json!({"item_code": "A", "qty": 1, "s_warehouse": "Cabang - C"});
+    let used = post(&mut ctx, on("Material Issue", 26, used)?)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(1), dec(100)));
+    let mut early = post(&mut ctx, on("Material Receipt", 1, receipt(10))?)?;
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(13), dec(1030)));
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(1), dec(10)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(1030));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(10));
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-1040));
+    let saved: StockEntry = document::get(&mut ctx, &transfer.base.name)?;
+    assert_eq!(
+        (saved.items[0].basic_rate, saved.total_incoming_value),
+        (dec(10), dec(20))
+    );
+    let saved: StockEntry = document::get(&mut ctx, &used.base.name)?;
+    assert_eq!(saved.total_outgoing_value, dec(10));
+
+    // membatalkannya mengembalikan rate di kedua gudang
+    document::cancel(&mut ctx, &mut early)?;
     assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(3), dec(300)));
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(1), dec(100)));
     assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(300));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(100));
+    Ok(())
+}
+
+#[test]
+fn quick_stock_balance_and_delivery_settings() -> Result<()> {
+    use erp_stock::DeliverySettings;
+    use erp_stock::quick_stock_balance::{StockItemArgs, get_stock_item_details};
+    use frappe_core::{single, store};
+
+    setup!(ctx);
+    let receipt = json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt)?;
+    let transfer =
+        json!({"item_code": "A", "qty": 3, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
+    submit(&mut ctx, "Material Transfer", transfer)?;
+    ctx.store.insert(
+        "Warehouse",
+        row(
+            json!({"name": "Semua - C", "company": "_C", "is_group": 1, "lft": 1, "rgt": 6, "docstatus": 0}),
+        )?,
+    )?;
+    for (name, lft) in [("Gudang - C", 2), ("Cabang - C", 4)] {
+        store::set_value(
+            ctx.store,
+            "Warehouse",
+            name,
+            &[("lft", Value::from(lft)), ("rgt", Value::from(lft + 1))],
+        )?;
+    }
+    ctx.store.insert(
+        "Item Barcode",
+        row(
+            json!({"name": "bc1", "parent": "A", "parenttype": "Item", "parentfield": "barcodes",
+            "idx": 1, "barcode": "899001"}),
+        )?,
+    )?;
+    let args = |warehouse: &str, date: &str, item: Option<&str>, barcode: Option<&str>| StockItemArgs {
+        warehouse: warehouse.to_string(),
+        date: date.to_string(),
+        item: item.map(str::to_string),
+        barcode: barcode.map(str::to_string),
+    };
+
+    let one = get_stock_item_details(&mut ctx, args("Gudang - C", "2026-12-22", Some("A"), None))?;
+    assert_eq!((one.item.as_str(), one.qty, one.value), ("A", 7.0, 700.0));
+    assert_eq!(one.barcodes, vec!["899001".to_string()]);
+    let group = get_stock_item_details(&mut ctx, args("Semua - C", "2026-12-22", None, Some("899001")))?;
+    assert_eq!((group.item.as_str(), group.qty, group.value), ("A", 10.0, 1000.0));
+    let before = get_stock_item_details(&mut ctx, args("Gudang - C", "2026-12-21", Some("A"), None))?;
+    assert_eq!((before.qty, before.value), (0.0, 0.0));
+    let error = get_stock_item_details(&mut ctx, args("Gudang - C", "2026-12-22", None, Some("000")))
+        .expect_err("barcode tidak dikenal");
+    assert!(error.to_string().contains("Invalid Barcode"), "{error}");
+    let error = get_stock_item_details(&mut ctx, args("Tidak Ada", "2026-12-22", Some("A"), None))
+        .expect_err("gudang tidak ada");
+    assert!(error.to_string().contains("Insufficient Permission"), "{error}");
+
+    let mut delivery: DeliverySettings = single::get_doc(&mut ctx)?;
+    delivery.dispatch_attachment = Some("Standar".into());
+    let error = document::save(&mut ctx, &mut delivery).expect_err("bukan Print Format Delivery Note");
+    assert!(
+        error
+            .to_string()
+            .contains("must be a Print Format for Delivery Note"),
+        "{error}"
+    );
+    let mut delivery: DeliverySettings = single::get_doc(&mut ctx)?;
+    delivery.stop_delay = 5;
+    document::save(&mut ctx, &mut delivery)?;
+    Ok(())
+}
+
+#[test]
+fn stock_projected_qty_report() -> Result<()> {
+    use frappe_core::{report, store};
+
+    setup!(ctx);
+    let receipt = json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt)?;
+    let transfer =
+        json!({"item_code": "A", "qty": 3, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
+    submit(&mut ctx, "Material Transfer", transfer)?;
+    for (name, lft) in [("Gudang - C", 2), ("Cabang - C", 4)] {
+        store::set_value(
+            ctx.store,
+            "Warehouse",
+            name,
+            &[("lft", Value::from(lft)), ("rgt", Value::from(lft + 1))],
+        )?;
+    }
+    ctx.store.insert(
+        "Item Reorder",
+        row(
+            json!({"name": "ro1", "parent": "A", "parenttype": "Item", "parentfield": "reorder_levels",
+            "idx": 1, "warehouse": "Gudang - C", "warehouse_reorder_level": 20, "warehouse_reorder_qty": 5}),
+        )?,
+    )?;
+    ctx.store.insert(
+        "UOM Conversion Detail",
+        row(
+            json!({"name": "uc1", "parent": "A", "parenttype": "Item", "parentfield": "uoms",
+            "idx": 1, "uom": "Box", "conversion_factor": 5}),
+        )?,
+    )?;
+
+    let out = report::run(&mut ctx, "Stock Projected Qty", &row(json!({"company": "_C"}))?)?;
+    assert_eq!(out.result.len(), 3, "{:?}", out.result);
+    let (cabang, gudang, total) = (&out.result[0], &out.result[1], &out.result[2]);
+    assert_eq!(cabang["warehouse"], "Cabang - C");
+    assert_eq!(number(cabang, "actual_qty"), dec(3));
+    assert_eq!(number(cabang, "shortage_qty"), dec(0));
+    assert_eq!(gudang["warehouse"], "Gudang - C");
+    assert_eq!(
+        (number(gudang, "projected_qty"), number(gudang, "re_order_level")),
+        (dec(7), dec(20))
+    );
+    assert_eq!(number(gudang, "shortage_qty"), dec(13));
+    assert_eq!(total["item_code"], "Total");
+    assert_eq!(number(total, "actual_qty"), dec(10));
+
+    let filters = row(json!({"warehouse": "Gudang - C", "include_uom": "Box"}))?;
+    let out = report::run(&mut ctx, "Stock Projected Qty", &filters)?;
+    assert_eq!(out.result.len(), 2);
+    assert_eq!(number(&out.result[0], "actual_qty_box"), Decimal::new(14, 1));
+    assert!(out.columns.iter().any(|c| c.label == "Actual Qty (per Box)"));
+
+    let out = report::run(&mut ctx, "Stock Projected Qty", &row(json!({"brand": "Lain"}))?)?;
+    assert!(out.result.is_empty());
+    Ok(())
+}
+
+fn request(kind: &str, item: Value) -> Result<MaterialRequest> {
+    Ok(serde_json::from_value(
+        json!({"material_request_type": kind, "company": "_C", "naming_series": "MAT-MR-.YYYY.-",
+        "transaction_date": "2026-12-22", "items": [item]}),
+    )?)
+}
+
+/// (status, per_ordered) tersimpan dan (indented_qty, projected_qty) Bin.
+fn request_state(
+    ctx: &mut Ctx<'_>,
+    name: &str,
+    warehouse: &str,
+) -> Result<(String, Decimal, Decimal, Decimal)> {
+    let doc: MaterialRequest = document::get(ctx, name)?;
+    let rows = ctx.store.find("Bin", &[("warehouse", Value::from(warehouse))])?;
+    Ok((
+        doc.status.unwrap_or_default(),
+        doc.per_ordered.normalize(),
+        number(&rows[0], "indented_qty"),
+        number(&rows[0], "projected_qty"),
+    ))
+}
+
+#[test]
+fn material_request_lifecycle() -> Result<()> {
+    setup!(ctx);
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 20, "basic_rate": 10, "t_warehouse": "Gudang - C"}),
+    )?;
+    let wanted = json!({"item_code": "A", "qty": 10, "schedule_date": "2026-12-25",
+        "warehouse": "Cabang - C", "from_warehouse": "Gudang - C"});
+    let mut doc = request("Material Transfer", wanted.clone())?;
+    document::insert(&mut ctx, &mut doc)?;
+    assert_eq!(doc.base.name, "MAT-MR-2026-00001");
+    assert_eq!(doc.status.as_deref(), Some("Draft"));
+    assert_eq!(
+        doc.title.as_deref(),
+        Some("Material Transfer Request for Barang A")
+    );
+    assert_eq!(doc.items[0].stock_qty, dec(10));
+    assert_eq!(doc.schedule_date, NaiveDate::from_ymd_opt(2026, 12, 25));
+    document::submit(&mut ctx, &mut doc)?;
+    let name = doc.base.name.clone();
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Pending".into(), dec(0), dec(10), dec(10))
+    );
+
+    let line = |qty: i64| {
+        json!({"item_code": "A", "qty": qty, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C",
+        "material_request": name, "material_request_item": doc.items[0].base.name})
+    };
+    submit(&mut ctx, "Material Transfer", line(4))?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Partially Received".into(), dec(40), dec(6), dec(10))
+    );
+
+    let error = submit(&mut ctx, "Material Transfer", line(7)).expect_err("melebihi permintaan");
+    assert!(
+        error
+            .to_string()
+            .contains("cannot be greater than requested quantity"),
+        "{error}"
+    );
+
+    let mut rest = submit(&mut ctx, "Material Transfer", line(6))?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Transferred".into(), dec(100), dec(0), dec(10))
+    );
+    document::cancel(&mut ctx, &mut rest)?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Partially Received".into(), dec(40), dec(6), dec(10))
+    );
+
+    MaterialRequest::update_status(&mut ctx, &name, "Stopped")?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Stopped".into(), dec(40), dec(0), dec(4))
+    );
+    let error = submit(&mut ctx, "Material Transfer", line(1)).expect_err("sudah dihentikan");
+    assert!(error.to_string().contains("cancelled or stopped"), "{error}");
+    MaterialRequest::update_status(&mut ctx, &name, "Pending")?;
+    assert_eq!(
+        request_state(&mut ctx, &name, "Cabang - C")?,
+        ("Partially Received".into(), dec(40), dec(6), dec(10))
+    );
+
+    // Material Issue mengurangi qty diminta; cancel mengembalikannya
+    let mut issue = request(
+        "Material Issue",
+        json!({"item_code": "A", "qty": 5, "schedule_date": "2026-12-25", "warehouse": "Gudang - C"}),
+    )?;
+    document::insert(&mut ctx, &mut issue)?;
+    document::submit(&mut ctx, &mut issue)?;
+    let indented = |ctx: &mut Ctx<'_>| erp_stock::material_request::indented_qty(ctx, "A", "Gudang - C");
+    assert_eq!(indented(&mut ctx)?, -5.0);
+    document::cancel(&mut ctx, &mut issue)?;
+    assert_eq!(indented(&mut ctx)?, 0.0);
+    let cancelled: MaterialRequest = document::get(&mut ctx, &issue.base.name)?;
+    assert_eq!(cancelled.status.as_deref(), Some("Cancelled"));
+
+    // validasi
+    for (item, message) in [
+        (
+            json!({"item_code": "A", "qty": 1, "warehouse": "Gudang - C"}),
+            "Please enter the Required By",
+        ),
+        (
+            json!({"item_code": "A", "qty": 1, "schedule_date": "2026-12-01", "warehouse": "Gudang - C"}),
+            "cannot be before",
+        ),
+        (
+            json!({"item_code": "A", "qty": 1, "schedule_date": "2026-12-25"}),
+            "Warehouse is mandatory",
+        ),
+        (
+            json!({"item_code": "A", "qty": 1, "schedule_date": "2026-12-25",
+                "warehouse": "Gudang - C", "from_warehouse": "Gudang - C"}),
+            "cannot be same",
+        ),
+    ] {
+        let mut bad = request("Material Transfer", item)?;
+        let error = document::insert(&mut ctx, &mut bad).expect_err(message);
+        assert!(error.to_string().contains(message), "{error}");
+    }
+    let mut twice = request("Material Transfer", wanted.clone())?;
+    twice.items.push(serde_json::from_value(wanted)?);
+    let error = document::insert(&mut ctx, &mut twice).expect_err("baris ganda");
+    assert!(error.to_string().contains("multiple times"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn stock_balance_report() -> Result<()> {
+    use frappe_core::{report, store};
+
+    setup!(ctx);
+    for (qty, rate, day) in [(10, 100, 1), (5, 130, 10)] {
+        let line = json!({"item_code": "A", "qty": qty, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+        let mut doc = entry("Material Receipt", line)?;
+        doc.set_posting_time = true;
+        doc.posting_date = NaiveDate::from_ymd_opt(2026, 12, day);
+        doc.posting_time = Some(Default::default());
+        document::insert(&mut ctx, &mut doc)?;
+        document::submit(&mut ctx, &mut doc)?;
+    }
+    submit(
+        &mut ctx,
+        "Material Transfer",
+        json!({"item_code": "A", "qty": 4, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"}),
+    )?;
+    for (name, lft) in [("Gudang - C", 2), ("Cabang - C", 4)] {
+        store::set_value(
+            ctx.store,
+            "Warehouse",
+            name,
+            &[("lft", Value::from(lft)), ("rgt", Value::from(lft + 1))],
+        )?;
+    }
+
+    let filters = row(json!({"company": "_C", "from_date": "2026-12-05", "to_date": "2026-12-31"}))?;
+    let out = report::run(&mut ctx, "Stock Balance", &filters)?;
+    // baris Total di akhir
+    assert_eq!(out.result.len(), 3, "{:?}", out.result);
+    let find = |warehouse: &str| {
+        out.result
+            .iter()
+            .find(|r| r.get("warehouse").and_then(Value::as_str) == Some(warehouse))
+            .expect("baris gudang")
+    };
+    let gudang = find("Gudang - C");
+    let values = |r: &Row| {
+        [
+            "opening_qty",
+            "opening_val",
+            "in_qty",
+            "in_val",
+            "out_qty",
+            "out_val",
+            "bal_qty",
+            "bal_val",
+        ]
+        .map(|f| number(r, f))
+    };
+    assert_eq!(values(gudang), [10, 1000, 5, 650, 4, 400, 11, 1250].map(dec));
+    assert_eq!(values(find("Cabang - C")), [0, 0, 4, 400, 0, 0, 4, 400].map(dec));
+
+    let filters =
+        row(json!({"from_date": "2026-12-05", "to_date": "2026-12-09", "warehouse": "Gudang - C"}))?;
+    let out = report::run(&mut ctx, "Stock Balance", &filters)?;
+    assert_eq!(out.result.len(), 2);
+    assert_eq!(values(&out.result[0]), [10, 1000, 0, 0, 0, 0, 10, 1000].map(dec));
+
+    let filters = row(json!({"from_date": "2026-12-05", "to_date": "2026-12-31", "item_code": ["Z"]}))?;
+    assert!(
+        report::run(&mut ctx, "Stock Balance", &filters)?
+            .result
+            .is_empty()
+    );
+    assert!(report::run(&mut ctx, "Stock Balance", &Row::new()).is_err());
+    Ok(())
+}
+
+fn pick_list(purpose: &str, location: Value) -> Result<PickList> {
+    Ok(serde_json::from_value(
+        json!({"company": "_C", "purpose": purpose, "naming_series": "STO-PICK-.YYYY.-",
+        "locations": [location]}),
+    )?)
+}
+
+/// (gudang, stock_qty) tiap baris.
+fn allocation(doc: &PickList) -> Vec<(String, Decimal)> {
+    doc.locations
+        .iter()
+        .map(|r| (r.warehouse.clone().unwrap_or_default(), r.stock_qty.normalize()))
+        .collect()
+}
+
+fn pick_status(ctx: &mut Ctx<'_>, name: &str) -> Result<String> {
+    let doc: PickList = document::get(ctx, name)?;
+    Ok(doc.status.unwrap_or_default())
+}
+
+#[test]
+fn pick_list_allocation_and_transfer() -> Result<()> {
+    setup!(ctx);
+    for (qty, warehouse) in [(10, "Gudang - C"), (5, "Cabang - C")] {
+        submit(
+            &mut ctx,
+            "Material Receipt",
+            json!({"item_code": "A", "qty": qty, "basic_rate": 10, "t_warehouse": warehouse}),
+        )?;
+    }
+    let mut first = pick_list("Material Transfer", json!({"item_code": "A", "qty": 12}))?;
+    document::insert(&mut ctx, &mut first)?;
+    assert_eq!(first.status.as_deref(), Some("Draft"));
+    assert_eq!(
+        allocation(&first),
+        [("Gudang - C".into(), dec(10)), ("Cabang - C".into(), dec(2))]
+    );
+    document::submit(&mut ctx, &mut first)?;
+    assert_eq!(first.locations[0].picked_qty, dec(10));
+    let name = first.base.name.clone();
+    assert_eq!(pick_status(&mut ctx, &name)?, "Open");
+
+    // sisa stok yang tidak dipegang daftar lain hanya 3 di cabang
+    let mut second = pick_list("Material Transfer", json!({"item_code": "A", "qty": 4}))?;
+    document::insert(&mut ctx, &mut second)?;
+    assert_eq!(allocation(&second), [("Cabang - C".into(), dec(3))]);
+
+    let mut manual = pick_list(
+        "Material Transfer",
+        json!({"item_code": "A", "qty": 5, "picked_qty": 5, "warehouse": "Cabang - C"}),
+    )?;
+    manual.pick_manually = true;
+    let error = document::insert(&mut ctx, &mut manual).expect_err("stok dipegang");
+    assert!(
+        error.to_string().contains("greater than available stock"),
+        "{error}"
+    );
+
+    let transfer = |ctx: &mut Ctx<'_>, at: usize, qty: i64, from: &str, to: &str| -> Result<StockEntry> {
+        let mut doc = entry(
+            "Material Transfer",
+            json!({"item_code": "A", "qty": qty, "s_warehouse": from, "t_warehouse": to,
+                "pick_list_item": first.locations[at].base.name}),
+        )?;
+        doc.pick_list = Some(name.clone());
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    transfer(&mut ctx, 0, 10, "Gudang - C", "Cabang - C")?;
+    assert_eq!(pick_status(&mut ctx, &name)?, "Partially Transferred");
+    let error = transfer(&mut ctx, 0, 1, "Gudang - C", "Cabang - C").expect_err("melebihi picked");
+    assert!(error.to_string().contains("transferred more than"), "{error}");
+
+    let mut rest = transfer(&mut ctx, 1, 2, "Cabang - C", "Gudang - C")?;
+    assert_eq!(pick_status(&mut ctx, &name)?, "Completed");
+    document::cancel(&mut ctx, &mut rest)?;
+    assert_eq!(pick_status(&mut ctx, &name)?, "Partially Transferred");
+    Ok(())
+}
+
+#[test]
+fn pick_list_updates_sales_order() -> Result<()> {
+    setup!(ctx);
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 10, "basic_rate": 10, "t_warehouse": "Gudang - C"}),
+    )?;
+    ctx.store.insert(
+        "Sales Order",
+        row(json!({"name": "SO-1", "company": "_C", "status": "To Deliver and Bill", "docstatus": 1}))?,
+    )?;
+    ctx.store.insert(
+        "Sales Order Item",
+        row(
+            json!({"name": "SOI-1", "parent": "SO-1", "parenttype": "Sales Order", "parentfield": "items",
+            "idx": 1, "item_code": "A", "qty": 4, "stock_qty": 4, "uom": "Nos", "conversion_factor": 1,
+            "docstatus": 1}),
+        )?,
+    )?;
+    let line =
+        |qty: i64| json!({"item_code": "A", "qty": qty, "sales_order": "SO-1", "sales_order_item": "SOI-1"});
+    let picked = |ctx: &mut Ctx<'_>| -> Result<(Decimal, Decimal)> {
+        let item = ctx
+            .store
+            .find("Sales Order Item", &[("name", Value::from("SOI-1"))])?;
+        let order = ctx.store.find("Sales Order", &[("name", Value::from("SO-1"))])?;
+        Ok((number(&item[0], "picked_qty"), number(&order[0], "per_picked")))
+    };
+
+    let mut doc = pick_list("Delivery", line(4))?;
+    document::insert(&mut ctx, &mut doc)?;
+    document::submit(&mut ctx, &mut doc)?;
+    assert_eq!(picked(&mut ctx)?, (dec(4), dec(100)));
+    assert_eq!(pick_status(&mut ctx, &doc.base.name)?, "Open");
+    document::cancel(&mut ctx, &mut doc)?;
+    assert_eq!(picked(&mut ctx)?, (dec(0), dec(0)));
+    assert_eq!(pick_status(&mut ctx, &doc.base.name)?, "Cancelled");
+
+    let mut over = pick_list("Delivery", line(5))?;
+    document::insert(&mut ctx, &mut over)?;
+    let error = document::submit(&mut ctx, &mut over).expect_err("melebihi pesanan");
+    assert!(
+        error.to_string().contains("more than required quantity"),
+        "{error}"
+    );
+    assert_eq!(picked(&mut ctx)?, (dec(0), dec(0)));
     Ok(())
 }

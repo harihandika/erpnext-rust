@@ -4,8 +4,11 @@
 //! yang terkena, mulai dari waktu posting paling awal, sampai entri terakhir. Hasil akhirnya sama dengan Python
 //! (posting sekarang lalu repost entri sesudahnya), tetapi dikerjakan langsung dalam satu transaksi.
 //!
-//! Belum: serial/batch, Standard Cost, inventory dimension, stok cadangan, repost antar gudang (rate transfer dan
-//! barang jadi yang bergantung), Repost Item Valuation, GL perpetual inventory, dan entri penyesuaian.
+//! Transfer antar gudang (baris voucher yang punya entri keluar dan masuk): bila nilai keluar berubah, rate entri
+//! masuk mengikuti dan gudang tujuan dihitung ulang, berantai.
+//!
+//! Belum: serial/batch, Standard Cost, inventory dimension, stok cadangan, rate barang jadi yang bergantung pada
+//! bahan baku (Manufacture/Repack), Repost Item Valuation, GL perpetual inventory, dan entri penyesuaian.
 
 use frappe_core::document;
 use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime, NaiveTime};
@@ -218,6 +221,71 @@ struct Shortage {
     quantity: f64,
 }
 
+/// (item, gudang, company) yang perlu dihitung ulang, dengan waktu posting paling awal yang terkena.
+type Pending = Vec<((String, String, String), String)>;
+
+fn touch(pending: &mut Pending, key: (String, String, String), at: String) {
+    match pending.iter_mut().find(|(k, _)| *k == key) {
+        Some((_, from)) => {
+            if at < *from {
+                *from = at;
+            }
+        }
+        None => pending.push((key, at)),
+    }
+}
+
+/// Entri keluar yang nilainya berubah; entri masuk pasangannya (bila ada) perlu mengikuti.
+struct Outward {
+    voucher_type: String,
+    voucher_no: String,
+    detail: String,
+    rate: f64,
+}
+
+/// `update_rate_on_dependant_entry`: rate entri masuk di gudang tujuan mengikuti rate keluar baris yang sama.
+/// Gudang yang rate masuknya berubah ditambahkan ke `pending`.
+fn update_dependants(
+    ctx: &mut Ctx<'_>,
+    item_code: &str,
+    warehouse: &str,
+    outwards: &[Outward],
+    pending: &mut Pending,
+) -> Result<()> {
+    for out in outwards {
+        let filters = [
+            ("voucher_type", Value::from(out.voucher_type.as_str())),
+            ("voucher_no", Value::from(out.voucher_no.as_str())),
+            ("voucher_detail_no", Value::from(out.detail.as_str())),
+            ("is_cancelled", Value::from(0)),
+        ];
+        for row in ctx.store.find(StockLedgerEntry::DOCTYPE, &filters)? {
+            let inward = number(&row, "actual_qty") > 0.0
+                && text(&row, "item_code") == item_code
+                && text(&row, "warehouse") != warehouse;
+            if !inward || (number(&row, "incoming_rate") - out.rate).abs() < 1e-9 {
+                continue;
+            }
+            store::set_value(
+                ctx.store,
+                StockLedgerEntry::DOCTYPE,
+                text(&row, "name"),
+                &[("incoming_rate", json(out.rate))],
+            )?;
+            touch(
+                pending,
+                (
+                    item_code.into(),
+                    text(&row, "warehouse").into(),
+                    text(&row, "company").into(),
+                ),
+                text(&row, "posting_datetime").into(),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Hitung ulang semua entri (item, gudang) sejak `from`, lalu perbarui Bin.
 #[allow(clippy::too_many_arguments)] // satu pemanggil; kunci saldo, aturan, dan keluaran
 fn recompute(
@@ -229,7 +297,8 @@ fn recompute(
     allow_negative_stock: bool,
     current: (&str, &str),
     revalued: &mut Vec<(String, String)>,
-) -> Result<()> {
+) -> Result<Vec<Outward>> {
+    let mut outwards = Vec::new();
     let rules = rules(ctx, item_code, company, allow_negative_stock)?;
     let rows = entries(ctx, item_code, warehouse)?;
     let start = rows
@@ -304,6 +373,14 @@ fn recompute(
         let changed = (number(row, "stock_value_difference") - outcome.stock_value_difference).abs()
             >= 0.5 / 10f64.powi(i32::try_from(rules.currency_precision).unwrap_or(2));
         let other = (voucher_type.as_str(), voucher_no.as_str()) != current;
+        if changed && movement.actual_qty < 0.0 && !detail.is_empty() {
+            outwards.push(Outward {
+                voucher_type: voucher_type.clone(),
+                voucher_no: voucher_no.clone(),
+                detail: detail.clone(),
+                rate: (outcome.stock_value_difference / movement.actual_qty).abs(),
+            });
+        }
         if changed
             && other
             && !revalued
@@ -338,7 +415,8 @@ fn recompute(
             ),
         ));
     }
-    update_bin(ctx, item_code, warehouse, &balance)
+    update_bin(ctx, item_code, warehouse, &balance)?;
+    Ok(outwards)
 }
 
 /// `get_or_make_bin`.
@@ -411,17 +489,7 @@ pub fn make_sl_entries(
         s(&first.voucher_no).to_string(),
     );
     ctx.transaction(|ctx| {
-        // (item, gudang, company) -> waktu posting paling awal
-        let mut affected: Vec<((String, String, String), String)> = Vec::new();
-        let mut touch =
-            |key: (String, String, String), at: String| match affected.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, from)) => {
-                    if at < *from {
-                        *from = at;
-                    }
-                }
-                None => affected.push((key, at)),
-            };
+        let mut pending: Pending = Vec::new();
         if cancelled {
             let filters = [
                 ("voucher_type", Value::from(voucher_type.as_str())),
@@ -430,6 +498,7 @@ pub fn make_sl_entries(
             ];
             for row in ctx.store.find_for_update(StockLedgerEntry::DOCTYPE, &filters)? {
                 touch(
+                    &mut pending,
                     (
                         text(&row, "item_code").into(),
                         text(&row, "warehouse").into(),
@@ -480,6 +549,7 @@ pub fn make_sl_entries(
                 .map(|d| d.format("%Y-%m-%d %H:%M:%S%.6f").to_string())
                 .unwrap_or_default();
             touch(
+                &mut pending,
                 (
                     s(&sle.item_code).into(),
                     s(&sle.warehouse).into(),
@@ -489,8 +559,17 @@ pub fn make_sl_entries(
             );
         }
         let mut revalued = Vec::new();
-        for ((item_code, warehouse, company), from) in affected {
-            recompute(
+        // transfer bolak-balik pada waktu yang sama bisa berulang sampai rate-nya stabil; dibatasi
+        let mut rounds = 0_u32;
+        while !pending.is_empty() {
+            let ((item_code, warehouse, company), from) = pending.remove(0);
+            rounds += 1;
+            if rounds > 10_000 {
+                return Err(Error::validation(format!(
+                    "Reposting of Item {item_code} does not converge"
+                )));
+            }
+            let outwards = recompute(
                 ctx,
                 &item_code,
                 &warehouse,
@@ -500,6 +579,7 @@ pub fn make_sl_entries(
                 (&voucher_type, &voucher_no),
                 &mut revalued,
             )?;
+            update_dependants(ctx, &item_code, &warehouse, &outwards, &mut pending)?;
         }
         Ok(revalued)
     })

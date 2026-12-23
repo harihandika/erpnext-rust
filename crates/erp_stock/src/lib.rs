@@ -10,6 +10,11 @@ pub mod doctypes {
 }
 
 mod common;
+pub mod material_request;
+pub mod pick_list;
+pub mod quality_inspection;
+pub mod quick_stock_balance;
+pub mod reports;
 mod repost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
@@ -27,12 +32,20 @@ use frappe_core::{Registry, Result};
 /// terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
+        .controller::<DeliverySettings>()
         .controller::<ItemVariantSettings>()
+        .controller::<MaterialRequest>()
+        .controller::<PickList>()
+        .controller::<QualityInspection>()
+        .controller::<QuickStockBalance>()
         .controller::<StockRepostingSettings>()
         .controller::<DeliveryNote>()
         .controller::<PurchaseReceipt>()
         .controller::<StockEntry>()
         .controller::<StockReconciliation>();
+    material_request::register(reg);
+    quick_stock_balance::register(reg);
+    reports::register(reg);
     Ok(reg)
 }
 
