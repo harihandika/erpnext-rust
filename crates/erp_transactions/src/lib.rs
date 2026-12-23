@@ -23,6 +23,7 @@ pub mod pricing_rule;
 pub mod pricing_transaction;
 pub mod print_settings;
 pub mod queries;
+pub mod returns;
 pub mod selling_controller;
 pub mod set_missing;
 pub mod status_updater;

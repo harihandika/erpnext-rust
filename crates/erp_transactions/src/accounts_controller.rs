@@ -6,7 +6,7 @@
 //! Dokumen dalam bentuk JSON ([`crate::value`]). Crate modul memanggil [`validate`] dari hook `validate`
 //! controllernya, atau memanggil bagian-bagiannya satu per satu.
 //!
-//! Belum: uang muka (`set_advances`, gain/loss), deferred accounting, transfer internal, Shipping Rule, accounting dimension, retur (`validate_return`),
+//! Belum: uang muka (`set_advances`, gain/loss), deferred accounting, transfer internal, Shipping Rule, accounting dimension,
 //! `validate_against_voucher_outstanding`, regional/e-invoice, dan diskon hasil mapping.
 
 use erp_accounts_core::controllers::get_fiscal_year;
@@ -361,6 +361,7 @@ pub fn validate(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company_curre
     crate::payment_schedule::validate_all_documents_schedule(ctx, doctype, doc)?;
     crate::party::validate_party(ctx, doctype, doc, company_currency)?;
     set_default_letter_head(ctx, doctype, doc)?;
+    crate::returns::validate_return(ctx, doctype, doc)?;
     crate::pricing_transaction::validate_transaction_rules(ctx, doctype, company_currency, doc)
 }
 

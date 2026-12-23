@@ -35,6 +35,7 @@ pub mod float;
 pub mod format;
 pub mod links;
 pub mod logging;
+pub mod mapper;
 pub mod method;
 pub mod naming;
 pub mod nestedset;
