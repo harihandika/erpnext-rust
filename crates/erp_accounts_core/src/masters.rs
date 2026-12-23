@@ -783,7 +783,7 @@ impl Controller for Shareholder {
                 changed
             }
         };
-        // Share Transfer (belum diport) menyetel flag `from_share_transfer`; sementara lewat `ignore_validate`.
+        // Share Transfer (`erp_accounts`) menyimpan dengan `ignore_validate` (`flags.from_share_transfer`).
         if changed {
             return throw("Share balances can only be changed through Share Transfer");
         }
