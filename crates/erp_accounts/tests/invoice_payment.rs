@@ -863,3 +863,25 @@ fn pos_session_open_sell_close() -> Result<()> {
     assert!(released.pos_closing_entry.unwrap_or_default().is_empty());
     Ok(())
 }
+
+/// Sales dan Purchase Register: kolom akun dan pajak per faktur tersubmit.
+#[test]
+fn sales_register_lists_accounts_and_taxes() -> Result<()> {
+    setup!(ctx);
+    let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 2, "rate": 50_000}]))?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    let filters = row(json!({"company": "_C", "from_date": "2026-01-01", "to_date": "2026-12-31"}))?;
+    let out = frappe_core::report::run(&mut ctx, "Sales Register", &filters)?;
+    assert_eq!(out.result.len(), 1);
+    let line = &out.result[0];
+    assert_eq!(number(line, "penjualan___c"), dec("100000"));
+    assert_eq!(number(line, "ppn_keluaran___c"), dec("11000"));
+    assert_eq!(number(line, "net_total"), dec("100000"));
+    assert_eq!(number(line, "tax_total"), dec("11000"));
+    assert_eq!(number(line, "grand_total"), dec("111000"));
+    assert_eq!(number(line, "outstanding_amount"), dec("111000"));
+    let empty = frappe_core::report::run(&mut ctx, "Purchase Register", &filters)?;
+    assert!(empty.result.is_empty());
+    Ok(())
+}
