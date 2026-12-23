@@ -381,7 +381,6 @@ impl PeriodClosingVoucher {
             credit: line.credit,
             debit_in_account_currency: line.debit_in_account_currency,
             credit_in_account_currency: line.credit_in_account_currency,
-            is_period_closing_voucher_entry: true,
             voucher_type: Some(PCV.into()),
             voucher_no: Some(self.base.name.clone()),
             fiscal_year: self.fiscal_year.clone(),

@@ -16,6 +16,7 @@ pub mod journal_entry;
 pub mod payment_entry;
 pub mod period_closing;
 pub mod purchase_invoice;
+pub mod reports;
 pub mod sales_invoice;
 
 mod settings;
@@ -38,6 +39,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PeriodClosingVoucher>()
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
+    reports::register(reg);
     Ok(reg)
 }
 
