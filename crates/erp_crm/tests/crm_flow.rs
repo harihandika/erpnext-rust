@@ -734,12 +734,16 @@ fn opportunity_takes_party_contact() -> Result<()> {
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
     users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
-    let lead: Lead = insert(
+    let lead: Lead = insert(&mut ctx, json!({"first_name": "Dewi"}))?;
+    // hanya kontak utama atau penagihan yang menjadi bawaan
+    let contact: Contact = insert(
         &mut ctx,
-        json!({"first_name": "Dewi", "email_id": "dewi@example.com"}),
+        json!({"first_name": "Dewi Utama", "is_primary_contact": 1,
+            "email_ids": [{"email_id": "dewi@example.com", "is_primary": 1}],
+            "links": [{"link_doctype": "Lead", "link_name": lead.base.name}]}),
     )?;
     let opp = opportunity(&mut ctx, &lead.base.name)?;
-    assert!(opp.contact_person.is_some());
+    assert_eq!(opp.contact_person, Some(contact.base.name));
     assert_eq!(opp.contact_email.as_deref(), Some("dewi@example.com"));
 
     resource::create_doc(
