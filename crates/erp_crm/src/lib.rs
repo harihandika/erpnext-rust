@@ -10,6 +10,7 @@
 //! - [`contract`]: Contract, Contract Template, job status kontrak.
 //! - [`campaign`]: Campaign dan CRM Settings.
 //! - [`jobs`]: job Event hari ini.
+//! - [`reports`]: Script Report CRM.
 //! - [`util`]: kunci nomor telepon dan fungsi bantu.
 
 /// Struct DocType hasil codegen.
@@ -30,6 +31,7 @@ pub mod jobs;
 pub mod lead;
 pub mod opportunity;
 pub mod prospect;
+pub mod reports;
 pub mod util;
 
 pub use doctypes::*;
@@ -64,7 +66,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         meta.autoname = None;
         reg.add(meta);
     }
-    Ok(reg
+    Ok(reports::register(reg)
         .doc_event("Event", DocEvent::AfterInsert, events::link_events_with_prospect)
         .doc_event("Contact", DocEvent::Validate, events::update_lead_phone_numbers)
         .scheduler_event(
