@@ -162,7 +162,8 @@ fn valuation_tax_enters_stock_value_and_discounted_delivery() -> Result<()> {
     );
 
     let mut dn: DeliveryNote = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
-        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C", "apply_discount_on": "Grand Total",
+        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C", "selling_price_list": "Standard Selling",
+        "apply_discount_on": "Grand Total",
         "additional_discount_percentage": 10, "items": [{"item_code": "A", "qty": 4, "rate": 1500}]}))?;
     document::insert(&mut ctx, &mut dn)?;
     document::submit(&mut ctx, &mut dn)?;
