@@ -460,6 +460,7 @@ version = "0.1.0"
 dependencies = [
  "erp-setup",
  "erp-stock-core",
+ "erp-support",
  "frappe-core",
  "frappe-meta",
 ]
