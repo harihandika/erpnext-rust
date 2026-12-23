@@ -12,6 +12,7 @@ pub mod doctypes {
 mod plain;
 
 pub mod costing;
+pub mod overview;
 pub mod project;
 pub mod reports;
 
