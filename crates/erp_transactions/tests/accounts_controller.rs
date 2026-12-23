@@ -507,6 +507,12 @@ fn update_invoice_status_marks_overdue() -> Result<()> {
     assert_eq!(status(&mut ctx, "SI-D")?, "Overdue");
     assert_eq!(status(&mut ctx, "SI-E")?, "Paid");
     assert_eq!(status(&mut ctx, "SI-F")?, "Unpaid");
+    // diulang: tidak ada status yang berubah lagi
+    update_invoice_status(&mut ctx)?;
+    assert_eq!(status(&mut ctx, "SI-A")?, "Overdue");
+    assert_eq!(status(&mut ctx, "SI-B")?, "Partly Paid");
+    assert_eq!(status(&mut ctx, "SI-C")?, "Overdue and Discounted");
+    assert_eq!(status(&mut ctx, "SI-F")?, "Unpaid");
     assert!(reg_has_job(&registry()?), "job update_invoice_status terdaftar");
     Ok(())
 }
