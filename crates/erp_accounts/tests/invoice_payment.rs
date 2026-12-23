@@ -885,3 +885,42 @@ fn sales_register_lists_accounts_and_taxes() -> Result<()> {
     assert!(empty.result.is_empty());
     Ok(())
 }
+
+/// Endpoint Journal Entry: jurnal pembayaran faktur dan outstanding rujukan.
+#[test]
+fn journal_entry_against_invoice_endpoint() -> Result<()> {
+    setup!(ctx);
+    let values = [("default_bank_account", Value::from("Kas - C"))];
+    frappe_core::store::set_value(ctx.store, "Company", "_C", &values)?;
+    let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000}]))?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    let call = |ctx: &mut Ctx<'_>, path: &str, args: Value| -> Result<Value> {
+        let path = format!("erpnext.accounts.doctype.journal_entry.{path}");
+        frappe_core::method::execute(ctx, &path, "POST", row(args)?)
+    };
+    let found = call(
+        &mut ctx,
+        "journal_entry.get_outstanding",
+        json!({"doctype": "Sales Invoice", "docname": si.base.name, "company": "_C",
+            "account_currency": "IDR"}),
+    )?;
+    assert_eq!(found["credit_in_account_currency"], json!(111_000.0));
+    assert_eq!(found["party"], json!("Budi"));
+    let entry = call(
+        &mut ctx,
+        "mapper.get_payment_entry_against_invoice",
+        json!({"dt": "Sales Invoice", "dn": si.base.name}),
+    )?;
+    let mut entry: erp_accounts::JournalEntry = serde_json::from_value(entry)?;
+    assert_eq!(entry.total_debit.normalize(), dec("111000"));
+    assert_eq!(entry.accounts[1].account.as_deref(), Some("Kas - C"));
+    entry.naming_series = Some("ACC-JV-.YYYY.-".into());
+    entry.cheque_no = Some("TRF-1".into());
+    entry.cheque_date = entry.posting_date;
+    document::insert(&mut ctx, &mut entry)?;
+    document::submit(&mut ctx, &mut entry)?;
+    let paid: SalesInvoice = document::get(&mut ctx, &si.base.name)?;
+    assert!(paid.outstanding_amount.is_zero());
+    Ok(())
+}

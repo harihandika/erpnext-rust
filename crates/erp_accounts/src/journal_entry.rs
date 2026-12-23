@@ -10,6 +10,8 @@
 //! pajak, aset, inter company, invoice discounting, akun stok saat perpetual inventory, batas kredit,
 //! `get_outstanding_invoices`, dan rujukan selain invoice, order, Journal Entry, dan revaluasi kurs.
 
+mod api;
+
 use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
@@ -850,6 +852,7 @@ pub fn map_reverse_journal_entry(ctx: &mut Ctx<'_>, source: &str) -> Result<Jour
 
 /// Endpoint Journal Entry.
 pub fn register(reg: &mut Registry) {
+    api::register(reg);
     reg.whitelist(
         "erpnext.accounts.doctype.journal_entry.mapper.make_reverse_journal_entry",
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
