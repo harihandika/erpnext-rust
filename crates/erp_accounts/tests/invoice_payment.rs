@@ -82,8 +82,13 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     Ok(())
 }
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 macro_rules! setup {
     ($ctx:ident) => {
+        let _db = DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let reg = registry()?;
         let mut store = test_store(&reg)?;
         let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");
@@ -589,4 +594,73 @@ fn payment_request_follows_payment_entry() -> Result<()> {
         (Some("Requested"), dec("111000"))
     );
     Ok(())
+}
+
+/// Poin diperoleh dari invoice, ditukar di invoice berikutnya, dan dikembalikan saat dibatalkan.
+#[test]
+fn loyalty_points_earned_and_redeemed() -> Result<()> {
+    setup!(ctx);
+    for (doctype, value) in [
+        (
+            "Loyalty Program",
+            json!({"name": "Setia", "loyalty_program_name": "Setia", "company": "_C",
+                "from_date": "2026-01-01", "conversion_factor": 100, "expiry_duration": 30,
+                "expense_account": "Beban - C", "cost_center": "Utama - C"}),
+        ),
+        (
+            "Loyalty Program Collection",
+            json!({"name": "R1", "parent": "Setia", "parenttype": "Loyalty Program",
+                "parentfield": "collection_rules", "idx": 1, "tier_name": "Perunggu", "min_spent": 0,
+                "collection_factor": 1000}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+    let item = json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000}]);
+    let mut first = invoice(item.clone())?;
+    first.loyalty_program = Some("Setia".into());
+    document::insert(&mut ctx, &mut first)?;
+    document::submit(&mut ctx, &mut first)?;
+    assert_eq!(points(&mut ctx)?, 111);
+
+    let mut second = invoice(item)?;
+    second.loyalty_program = Some("Setia".into());
+    second.redeem_loyalty_points = true;
+    second.loyalty_points = 200;
+    let refused = message(document::insert(&mut ctx, &mut second));
+    assert_eq!(refused, "You don't have enough Loyalty Points to redeem");
+    second.loyalty_points = 50;
+    document::insert(&mut ctx, &mut second)?;
+    assert_eq!(second.loyalty_amount.normalize(), dec("5000"));
+    assert_eq!(second.outstanding_amount.normalize(), dec("106000"));
+    document::submit(&mut ctx, &mut second)?;
+    assert_eq!(balance(&mut ctx, "Beban - C")?, dec("5000"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("217000"));
+    assert_eq!(
+        state(&mut ctx, &second.base.name)?,
+        (dec("106000"), "Partly Paid".into())
+    );
+    assert_eq!(points(&mut ctx)?, 167);
+
+    let blocked = message(document::cancel(&mut ctx, &mut first));
+    assert!(blocked.contains("has been redeemed"), "{blocked}");
+    document::cancel(&mut ctx, &mut second)?;
+    assert_eq!(points(&mut ctx)?, 111);
+    assert_eq!(balance(&mut ctx, "Beban - C")?, dec("0"));
+    Ok(())
+}
+
+/// Saldo poin semua entri.
+fn points(ctx: &mut Ctx<'_>) -> Result<i64> {
+    Ok(ctx
+        .store
+        .find("Loyalty Point Entry", &[])?
+        .iter()
+        .map(|r| {
+            r.get("loyalty_points")
+                .map_or(0, |v| frappe_core::num::cint(v, 0))
+        })
+        .sum())
 }

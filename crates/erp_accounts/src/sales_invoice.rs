@@ -8,7 +8,7 @@
 //! Default pihak, nilai baris, Pricing Rule, dan jadwal pembayaran (termasuk dari Order) lewat
 //! `erp_transactions::set_missing` dan `accounts_controller`.
 //!
-//! Belum (ditolak atau tidak dikerjakan): `update_stock`, POS, retur, debit note, uang muka, loyalty, write off,
+//! Belum (ditolak atau tidak dikerjakan): `update_stock`, POS, retur, debit note, uang muka, write off,
 //! deferred revenue, aset tetap, transfer internal, discount accounting, batas kredit, pemotongan pajak.
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
@@ -35,6 +35,7 @@ use crate::common::{
     Money, Side, Voucher, clear_unset_prices, decimal, flag, float, json, row_of, s, set, text, through_json,
     throw,
 };
+use crate::loyalty::{check_redemption_total, on_invoice_cancel, on_invoice_submit, set_redemption};
 
 const TAX_FIELDS: &[&str] = &[
     "tax_amount",
@@ -71,7 +72,6 @@ impl SalesInvoice {
             (self.is_pos, "POS"),
             (self.is_return, "Return / Credit Note"),
             (self.is_debit_note, "Debit Note"),
-            (self.redeem_loyalty_points, "Loyalty Points"),
             (!self.advances.is_empty(), "Advances"),
             (!self.write_off_amount.is_zero(), "Write Off"),
             (self.is_cash_or_non_trade_discount, "Cash Discount"),
@@ -287,6 +287,8 @@ impl SalesInvoice {
             "additional_discount_percentage": float(self.additional_discount_percentage),
             "discount_amount": float(self.discount_amount),
             "disable_rounded_total": self.disable_rounded_total,
+            "redeem_loyalty_points": self.redeem_loyalty_points,
+            "loyalty_amount": float(self.loyalty_amount),
         }))?;
         calculate(&mut document, &settings)?;
 
@@ -311,6 +313,8 @@ impl SalesInvoice {
             ($($field:ident),*) => {$( self.$field = decimal(document.$field); )*};
         }
         total_fields!(write_totals);
+        self.paid_amount = decimal(document.paid_amount);
+        self.base_paid_amount = decimal(document.base_paid_amount);
         Ok(())
     }
 
@@ -442,6 +446,51 @@ impl SalesInvoice {
             entry.cost_center.clone_from(&item.cost_center);
             gl_map.push(entry.into());
         }
+        // make_loyalty_point_redemption_gle
+        if self.redeem_loyalty_points && self.loyalty_points != 0 {
+            let amount = money.flt(float(self.loyalty_amount));
+            let Some(expense) = set(&self.loyalty_redemption_account) else {
+                return throw("Loyalty Redemption Account is required");
+            };
+            let party_currency = s(&self.party_account_currency);
+            let in_party = pick(party_currency, amount, money.flt(amount / rate));
+            let against = format!("Expense account - {expense} for the Loyalty Program");
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: debit_to,
+                    against: &against,
+                    account_currency: party_currency,
+                    base: -amount,
+                    in_account: -in_party,
+                    in_transaction: -amount,
+                },
+                transaction,
+            )?;
+            entry.party_type = Some("Customer".into());
+            entry.party = Some(customer.clone());
+            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher_type = Some("Sales Invoice".into());
+            entry.cost_center.clone_from(&self.cost_center);
+            gl_map.push(entry.into());
+            let own = account_currency(ctx, expense)?;
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: expense,
+                    against: &customer,
+                    account_currency: &own,
+                    base: amount,
+                    in_account: pick(&own, amount, money.flt(amount / rate)),
+                    in_transaction: amount,
+                },
+                transaction,
+            )?;
+            entry.cost_center = set(&self.cost_center)
+                .or_else(|| set(&self.loyalty_redemption_cost_center))
+                .map(str::to_string);
+            gl_map.push(entry.into());
+        }
         // make_gle_for_rounding_adjustment
         let adjustment = money.flt(float(self.rounding_adjustment));
         if adjustment != 0.0 && !self.base_rounding_adjustment.is_zero() {
@@ -545,6 +594,13 @@ impl Controller for SalesInvoice {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         self.reject_unsupported()?;
+        if set(&self.loyalty_program).is_none() && ctx.registry.has("Customer") {
+            if let Some(customer) = set(&self.customer) {
+                let row = row_of(ctx, "Customer", customer)?;
+                self.loyalty_program =
+                    Some(text(&row, "loyalty_program").to_string()).filter(|p| !p.is_empty());
+            }
+        }
         // `AccountsController.validate`: `set_missing_values`, hitung, lalu validasi bersama (price list, tahun
         // buku, pajak, jadwal pembayaran termasuk dari Order, pihak, letter head, Pricing Rule transaksi)
         self.set_posting_date(ctx);
@@ -553,7 +609,10 @@ impl Controller for SalesInvoice {
             set_missing_values(ctx, Self::DOCTYPE, doc, true)
         })?;
         let company_currency = self.set_defaults(ctx)?;
+        // `set_loyalty_amount`: total menghitung nilai penukaran sebagai terbayar
+        set_redemption(ctx, self)?;
         self.calculate(ctx, &company_currency)?;
+        check_redemption_total(self)?;
         through_json(self, |doc| {
             accounts_controller::validate(ctx, Self::DOCTYPE, doc, &company_currency)
         })?;
@@ -584,11 +643,13 @@ impl Controller for SalesInvoice {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         validate_posted_expenses(ctx, "Sales Invoice", &self.base.name)?;
+        on_invoice_submit(ctx, self)?;
         refresh_status(ctx, "Sales Invoice", &self.base.name)?;
         self.apply_links(ctx, true)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        on_invoice_cancel(ctx, self)?;
         remove_from_bank_transaction(ctx, "Sales Invoice", &self.base.name)?;
         reverse_gl_entries(ctx, "Sales Invoice", &self.base.name, PostingOptions::default())?;
         store::set_value(
