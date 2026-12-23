@@ -678,7 +678,7 @@ fn open_activities_follow_the_lead() -> Result<()> {
 
     let prospect: Prospect = insert(
         &mut ctx,
-        json!({"company_name": "PT Sari", "leads": [{"lead": name}]}),
+        json!({"company_name": "PT Sari", "company": "_Test Company", "leads": [{"lead": name}]}),
     )?;
     assert_eq!(
         links_to_reference(

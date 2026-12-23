@@ -10,8 +10,7 @@ use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
-    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, builtin, document, resource, single, store,
-    test_store, users,
+    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, builtin, document, single, store, test_store, users,
 };
 
 thread_local! {
@@ -454,13 +453,13 @@ fn first_sent_reply_sets_response_time() -> Result<()> {
     let ticket: Issue = insert(&mut ctx, json!({"subject": "Balasan"}))?;
     assert!(ticket.service_level_agreement.is_some());
     set_time(0, 11, 0);
-    let reply = json!({"reference_doctype": "Issue", "reference_name": ticket.base.name,
-        "sent_or_received": "Sent"});
-    resource::create_doc(
-        &mut ctx,
-        "Communication",
-        reply.as_object().cloned().unwrap_or_default(),
-    )?;
+    // DocType tiruan tidak punya controller: baris disisipkan langsung lalu event dipanggil.
+    let reply = json!({"name": "balasan-1", "reference_doctype": "Issue", "reference_name": ticket.base.name,
+        "sent_or_received": "Sent", "docstatus": 0, "idx": 0, "owner": "Administrator",
+        "modified_by": "Administrator", "creation": "2026-01-05 11:00:00", "modified": "2026-01-05 11:00:00"});
+    let mut reply = reply.as_object().cloned().unwrap_or_default();
+    ctx.store.insert("Communication", reply.clone())?;
+    issue::set_first_response_time(&mut ctx, "Communication", &mut reply)?;
     let ticket: Issue = document::get(&mut ctx, &ticket.base.name)?;
     assert!(ticket.first_response_time > Decimal::ZERO);
     Ok(())
