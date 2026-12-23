@@ -37,6 +37,7 @@ pub mod transaction_base;
 pub mod trends;
 pub mod uom;
 pub mod value;
+pub mod website_list_for_contact;
 
 pub use accounts_controller::register;
 
