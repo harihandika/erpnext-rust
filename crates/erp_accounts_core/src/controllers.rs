@@ -656,6 +656,7 @@ impl Controller for PartyLink {
     }
 }
 
+impl Controller for AccountClosingBalance {}
 impl Controller for BankAccountSubtype {}
 impl Controller for BankAccountType {}
 impl Controller for FinanceBook {}

@@ -14,6 +14,7 @@ use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::meta::{DocStatus, DocTypeInfo};
 use frappe_core::num::{Rounding, cint, flt, rounded};
+use frappe_core::query::{self, Filter, ListQuery};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, permissions};
 
@@ -102,7 +103,8 @@ fn exchange_gain_loss(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -
         .is_some_and(|r| text(&r, "voucher_type") == "Exchange Gain Or Loss"))
 }
 
-fn dimension_fields(ctx: &mut Ctx<'_>) -> Result<Vec<String>> {
+/// `get_accounting_dimensions()`: fieldname Accounting Dimension yang aktif.
+pub fn dimension_fields(ctx: &mut Ctx<'_>) -> Result<Vec<String>> {
     if !ctx.registry.has("Accounting Dimension") {
         return Ok(Vec::new());
     }
@@ -215,8 +217,117 @@ pub fn toggle_negative(posting: &mut Posting) {
     }
 }
 
+/// `get_cost_center_allocation_data`: (cost center, persen) Cost Center Allocation yang berlaku.
+pub fn cost_center_allocation(
+    ctx: &mut Ctx<'_>,
+    company: &str,
+    posting_date: Option<NaiveDate>,
+    cost_center: &str,
+) -> Result<Vec<(String, Decimal)>> {
+    if cost_center.is_empty() || !ctx.registry.has("Cost Center Allocation") {
+        return Ok(Vec::new());
+    }
+    let date = posting_date.map(|d| d.to_string()).unwrap_or_default();
+    let filters = vec![
+        Filter::eq("docstatus", 1),
+        Filter::eq("company", company),
+        Filter::new("valid_from", "<=", date),
+        Filter::eq("main_cost_center", cost_center),
+    ];
+    let found = query::get_all(
+        ctx,
+        "Cost Center Allocation",
+        &ListQuery::filtered(filters)
+            .fields(&["name"])
+            .order_by("valid_from desc, creation desc")
+            .limit(1),
+    )?;
+    let Some(name) = found.first().map(|r| text(r, "name").to_string()) else {
+        return Ok(Vec::new());
+    };
+    let mut rows = ctx.store.find(
+        "Cost Center Allocation Percentage",
+        &[("parent", Value::from(name.as_str()))],
+    )?;
+    rows.sort_by_key(|r| r.get("idx").map_or(0, |v| cint(v, 0)));
+    Ok(rows
+        .iter()
+        .map(|r| {
+            (
+                text(r, "cost_center").to_string(),
+                flt(r.get("percentage").unwrap_or(&Value::Null)),
+            )
+        })
+        .collect())
+}
+
+/// `distribute_gl_based_on_cost_center_allocation`: baris dengan cost center utama dipecah per persentase.
+fn distribute_by_allocation(ctx: &mut Ctx<'_>, gl_map: Vec<Posting>) -> Result<Vec<Posting>> {
+    if !ctx.registry.has("Cost Center Allocation") {
+        return Ok(gl_map);
+    }
+    let company = s(&gl_map[0].entry.company).to_string();
+    let date = gl_map[0].entry.posting_date;
+    let round_off_account = text(&company_row(ctx, &company)?, "round_off_account").to_string();
+    let p = precision(ctx);
+    let mut out = Vec::with_capacity(gl_map.len());
+    for mut posting in gl_map {
+        let allocation = cost_center_allocation(ctx, &company, date, s(&posting.entry.cost_center))?;
+        if allocation.is_empty() {
+            out.push(posting);
+            continue;
+        }
+        if s(&posting.entry.account) == round_off_account {
+            posting.entry.cost_center = Some(allocation[0].0.clone());
+            out.push(posting);
+            continue;
+        }
+        // split_gl_entry_by_cost_center_allocation
+        let e = &posting.entry;
+        let source = [
+            e.debit,
+            e.credit,
+            e.debit_in_account_currency,
+            e.credit_in_account_currency,
+            e.debit_in_transaction_currency,
+            e.credit_in_transaction_currency,
+        ];
+        let mut cumulative = Decimal::ZERO;
+        let mut allocated = [Decimal::ZERO; 6];
+        for (cost_center, percentage) in allocation {
+            cumulative += percentage;
+            let parts: Vec<Decimal> = source
+                .iter()
+                .zip(allocated.iter_mut())
+                .map(|(value, done)| {
+                    let till_now = round(ctx, *value * cumulative / Decimal::from(100), p);
+                    let part = round(ctx, till_now - *done, p);
+                    *done = till_now;
+                    part
+                })
+                .collect();
+            let mut split = posting.clone();
+            let e = &mut split.entry;
+            e.cost_center = Some(cost_center);
+            e.debit = parts[0];
+            e.credit = parts[1];
+            e.debit_in_account_currency = parts[2];
+            e.credit_in_account_currency = parts[3];
+            e.debit_in_transaction_currency = parts[4];
+            e.credit_in_transaction_currency = parts[5];
+            out.push(split);
+        }
+    }
+    Ok(out)
+}
+
 /// `process_gl_map`.
 pub fn process_gl_map(ctx: &mut Ctx<'_>, gl_map: Vec<Posting>, merge_entries: bool) -> Result<Vec<Posting>> {
+    let gl_map = if !gl_map.is_empty() && s(&gl_map[0].entry.voucher_type) != "Period Closing Voucher" {
+        distribute_by_allocation(ctx, gl_map)?
+    } else {
+        gl_map
+    };
     let mut gl_map = if merge_entries && !gl_map.is_empty() {
         merge(ctx, gl_map)?
     } else {
@@ -454,7 +565,8 @@ fn validate_accounting_period(ctx: &mut Ctx<'_>, entry: &GlEntry) -> Result<()> 
     Ok(())
 }
 
-fn check_freezing_date(
+/// `check_freezing_date`: tanggal sebelum `accounts_frozen_till_date` Company ditolak, kecuali role yang diizinkan.
+pub fn check_freezing_date(
     ctx: &mut Ctx<'_>,
     date: Option<NaiveDate>,
     company: &str,
@@ -768,6 +880,23 @@ fn update_outstanding(ctx: &mut Ctx<'_>, entries: &[GlEntry], options: PostingOp
     Ok(())
 }
 
+/// `validate_frozen_account`: akun `freeze_account = Yes` hanya boleh diposting role yang diizinkan Company.
+pub fn validate_frozen_account(ctx: &mut Ctx<'_>, company: &str, account: &str, adv_adj: bool) -> Result<()> {
+    let row = store::get(ctx.store, Account::DOCTYPE, account)?.unwrap_or_default();
+    if text(&row, "freeze_account") != "Yes" || adv_adj {
+        return Ok(());
+    }
+    let company = company_row(ctx, company)?;
+    let role = text(&company, "role_allowed_for_frozen_entries").to_string();
+    if role.is_empty() {
+        return throw(format!("Account {account} is frozen"));
+    }
+    if !has_role(ctx, &role)? {
+        return throw(format!("Not authorized to edit frozen Account {account}"));
+    }
+    Ok(())
+}
+
 impl Controller for GlEntry {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         if s(&self.fiscal_year).is_empty() {
@@ -916,21 +1045,7 @@ impl Controller for GlEntry {
                 ));
             }
         }
-        // validate_frozen_account
-        if text(&account, "freeze_account") == "Yes" {
-            let company = company_row(ctx, s(&self.company))?;
-            let role = text(&company, "role_allowed_for_frozen_entries").to_string();
-            if role.is_empty() {
-                return throw(format!("Account {} is frozen", s(&self.account)));
-            }
-            if !has_role(ctx, &role)? {
-                return throw(format!(
-                    "Not authorized to edit frozen Account {}",
-                    s(&self.account)
-                ));
-            }
-        }
-        Ok(())
+        validate_frozen_account(ctx, s(&self.company), s(&self.account), false)
     }
 
     fn on_cancel(&mut self, _ctx: &mut Ctx<'_>) -> Result<()> {

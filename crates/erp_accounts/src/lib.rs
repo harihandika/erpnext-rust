@@ -11,8 +11,10 @@ pub mod doctypes {
 
 #[macro_use]
 mod common;
+pub mod budget;
 pub mod journal_entry;
 pub mod payment_entry;
+pub mod period_closing;
 pub mod purchase_invoice;
 pub mod sales_invoice;
 
@@ -29,8 +31,11 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<LedgerHealthMonitor>()
         .controller::<PeggedCurrencies>()
         .controller::<SubscriptionSettings>()
+        .controller::<Budget>()
+        .controller::<CostCenterAllocation>()
         .controller::<JournalEntry>()
         .controller::<PaymentEntry>()
+        .controller::<PeriodClosingVoucher>()
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
     Ok(reg)

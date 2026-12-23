@@ -186,3 +186,30 @@ impl Voucher<'_> {
         })
     }
 }
+
+/// Kurs terbaru dari Currency Exchange pada atau sebelum `date`.
+pub(crate) fn exchange_rate(
+    ctx: &mut Ctx<'_>,
+    from: &str,
+    to: &str,
+    date: Option<NaiveDate>,
+) -> Result<Option<Decimal>> {
+    if !ctx.registry.has("Currency Exchange") {
+        return Ok(None);
+    }
+    let date = date
+        .unwrap_or_else(|| ctx.now().date())
+        .format("%Y-%m-%d")
+        .to_string();
+    let filters = [
+        ("from_currency", Value::from(from)),
+        ("to_currency", Value::from(to)),
+    ];
+    Ok(ctx
+        .store
+        .find("Currency Exchange", &filters)?
+        .into_iter()
+        .filter(|r| text(r, "date") <= date.as_str())
+        .max_by(|a, b| text(a, "date").cmp(text(b, "date")))
+        .and_then(|r| r.get("exchange_rate").map(frappe_core::num::flt)))
+}

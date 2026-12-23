@@ -22,6 +22,7 @@ use frappe_core::num::cint;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
+use crate::common::exchange_rate;
 use crate::{JournalEntry, JournalEntryAccount};
 
 fn set(value: &Option<String>) -> Option<&str> {
@@ -459,33 +460,6 @@ impl JournalEntry {
         }
         Ok(options)
     }
-}
-
-/// Kurs terbaru dari Currency Exchange pada atau sebelum `date`.
-fn exchange_rate(
-    ctx: &mut Ctx<'_>,
-    from: &str,
-    to: &str,
-    date: Option<frappe_core::meta::chrono::NaiveDate>,
-) -> Result<Option<Decimal>> {
-    if !ctx.registry.has("Currency Exchange") {
-        return Ok(None);
-    }
-    let date = date
-        .unwrap_or_else(|| ctx.now().date())
-        .format("%Y-%m-%d")
-        .to_string();
-    let filters = [
-        ("from_currency", Value::from(from)),
-        ("to_currency", Value::from(to)),
-    ];
-    Ok(ctx
-        .store
-        .find("Currency Exchange", &filters)?
-        .into_iter()
-        .filter(|r| text(r, "date") <= date.as_str())
-        .max_by(|a, b| text(a, "date").cmp(text(b, "date")))
-        .and_then(|r| r.get("exchange_rate").map(frappe_core::num::flt)))
 }
 
 impl Controller for JournalEntry {
