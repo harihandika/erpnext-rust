@@ -273,14 +273,13 @@ fn rules_of(ctx: &mut Ctx<'_>, items: &[String], company: &str) -> Result<HashMa
     Ok(out)
 }
 
-/// `apply_putaway_rule`: baris baru (atau `None` bila tidak ada yang berubah) dan qty yang tidak tertampung.
+/// Hasil [`apply_putaway_rule`]: baris baru (atau `None` bila tidak ada yang berubah) dan (item, qty) yang tidak
+/// tertampung.
+pub type Applied = (Option<Vec<Row>>, Vec<(String, f64)>);
+
+/// `apply_putaway_rule`: bagi baris menurut kapasitas Putaway Rule.
 /// `doctype` adalah `Purchase Receipt` atau `Stock Entry`; `items` baris dokumen.
-pub fn apply_putaway_rule(
-    ctx: &mut Ctx<'_>,
-    doctype: &str,
-    items: &[Row],
-    company: &str,
-) -> Result<(Option<Vec<Row>>, Vec<(String, f64)>)> {
+pub fn apply_putaway_rule(ctx: &mut Ctx<'_>, doctype: &str, items: &[Row], company: &str) -> Result<Applied> {
     if !matches!(doctype, "Purchase Receipt" | "Stock Entry") {
         return Err(Error::validation(
             "Putaway Rule cannot be applied to this document",
