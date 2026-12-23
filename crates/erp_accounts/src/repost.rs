@@ -79,10 +79,11 @@ impl Controller for RepostPaymentLedger {
                     if date < self.posting_date {
                         continue;
                     }
-                    let mut item = RepostPaymentLedgerItems::default();
-                    item.voucher_type = Some(voucher_type.into());
-                    item.voucher_no = Some(text(&row, "name").into());
-                    self.repost_vouchers.push(item);
+                    self.repost_vouchers.push(RepostPaymentLedgerItems {
+                        voucher_type: Some(voucher_type.into()),
+                        voucher_no: Some(text(&row, "name").into()),
+                        ..RepostPaymentLedgerItems::default()
+                    });
                 }
             }
         }
