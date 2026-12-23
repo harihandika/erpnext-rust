@@ -3,13 +3,13 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): `bd6ddb1` (run 51287710088).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): `55a299f` (run 51337713538).
 
-Sesudah itu format, clippy, dan tes memori lulus sampai `860782f`; tes PostgreSQL gagal "out of shared memory /
-max_locks_per_transaction" (runner 4 core). Perbaikannya dibuat sesi trx-engine dan, atas izin sesi induk,
-di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi `dcca53d` (`crates/frappe_core/src/pg.rs`, skema tes
-dibuat dan dihapus bertahap; CI trx-engine run 51295397819 lulus). Ini satu-satunya perubahan `frappe_core` di
-branch ini. Bila trx-engine mengubah perbaikan itu lagi, ambil versi barunya.
+Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
+dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
+`dcca53d` (`crates/frappe_core/src/pg.rs`, skema tes dibuat dan dihapus bertahap; CI trx-engine run 51295397819
+lulus). Ini satu-satunya perubahan `frappe_core` di branch ini. Bila trx-engine mengubah perbaikan itu lagi,
+ambil versi barunya.
 
 | Commit | Isi | Status usulan |
 |---|---|---|
@@ -21,6 +21,9 @@ branch ini. Bila trx-engine mengubah perbaikan itu lagi, ambil versi barunya.
 | `4bd940f` | ACC-05-020 Payment Request (validasi, status, Payment Entry, `make_payment_request`, `make_payment_entry`), `get_payment_entry` (bagian ACC-09-037) | dikerjakan |
 | `860782f` | Loyalty lewat Sales Invoice (perolehan, penukaran, GL, tier); ACC-09-033 endpoint `loyalty_program.py`, ACC-09-057 `set_loyalty_program` | endpoint selesai |
 | `0b40af8` | Subscription (periode, status, invoice, batal/mulai ulang), ACC-05-025 Process Subscription, ACC-08-006 job `create_subscription_process` | dikerjakan |
+| `1c922e6` | POS pada Sales Invoice: POS Profile, pembayaran, kembalian, write off, GL, sesi kasir wajib | bagian ACC-05-029: dikerjakan |
+| `e7a1a33` | ACC-05-016 POS Opening Entry, ACC-05-013 POS Closing Entry (mode Sales Invoice); `get_invoices`, `get_cashiers` (bagian ACC-09-043) | dikerjakan |
+| `d271eaf` | ACC-07-023 Customer Ledger Summary, ACC-07-051 Supplier Ledger Summary (belum golden test) | dikerjakan |
 
 Catatan untuk tugas di atas:
 
@@ -34,6 +37,8 @@ Catatan untuk tugas di atas:
 - Subscription: controllernya ada di `erp_accounts` (pembungkus `Billing`) karena doctype-nya di
   `erp_accounts_core`; method dokumen diekspos sebagai `...subscription.subscription.<method>` dengan `name`.
   Belum: dimensi akuntansi, deferred revenue/expense, heatmap, harga lewat Pricing Rule.
+- POS: hanya mode Sales Invoice (bawaan POS Settings). Belum: POS Invoice dan Merge Log (ACC-05-014/015),
+  antrean dan `retry` closing, penukaran loyalty di POS, stok.
 
 ## Tugas
 
@@ -68,7 +73,7 @@ Catatan untuk tugas di atas:
 | ACC-09-026 endpoint `exchange_rate_revaluation.py` | selesai | 5 dari 5 dengan cek permission. Tes: `tests/revaluation.rs`. |
 | ACC-05-017 Payment Entry | dikerjakan | Terima/bayar/internal transfer satu mata uang, deductions (biaya bank, Dunning) dan Difference Amount, uang muka Sales/Purchase Order (`advance_paid`), alokasi per termin (`paid_amount` Payment Schedule), default akun dan nama pihak, supplier diblokir/pihak beku. **Belum:** multi mata uang dan selisih kurs, pajak, diskon termin, uang muka di akun terpisah, referensi Journal Entry, Payment Request. Tes: `tests/invoice_payment.rs`, `tests/buy_sell_cycle.rs`. |
 | ACC-05-012 Journal Entry | dikerjakan | Referensi Sales/Purchase Invoice (outstanding, status, Dunning) dan Sales/Purchase Order (uang muka), seperti `JournalEntryReferenceValidator`. **Belum:** pajak, aset, inter company, invoice discounting, batas kredit, `get_outstanding_invoices`. |
-| ACC-05-029 Sales Invoice, ACC-05-026 Purchase Invoice | dikerjakan | Kini memakai `set_missing_values` dan `accounts_controller::validate`: default pihak, harga dari Item Price, Pricing Rule, jadwal pembayaran dari template atau Order, validasi price list/tahun buku/pajak/pihak, job `update_invoice_status`. **Belum:** update stock, POS, retur, uang muka (`advances`), loyalty, write off, deferred, aset tetap, pemotongan pajak, batas kredit. |
+| ACC-05-029 Sales Invoice, ACC-05-026 Purchase Invoice | dikerjakan | Kini memakai `set_missing_values` dan `accounts_controller::validate`: default pihak, harga dari Item Price, Pricing Rule, jadwal pembayaran dari template atau Order, validasi price list/tahun buku/pajak/pihak, job `update_invoice_status`. **Belum:** update stock, retur, uang muka (`advances`), write off non-POS, deferred, aset tetap, pemotongan pajak, batas kredit. |
 | ACC-03-010 Payment Reconciliation | dikerjakan | Payment Entry terhadap Sales/Purchase Invoice: ambil data, alokasi, validasi, rekonsiliasi (referensi ditambahkan, Payment Ledger diposting ulang, GL tetap); pembatalan pembayaran melepas entrinya. **Belum:** Journal Entry, nota debit/kredit, order, selisih kurs, dimensi, Process Payment Reconciliation. Tes: `tests/banking.rs`. |
 | ACC-09-040 endpoint `payment_reconciliation.py` | dikerjakan | 4 dari 6. Belum: `calculate_difference_on_allocation_change` dan `get_queries_for_dimension_filters` (menunggu multi mata uang dan dimensi). |
 | ACC-07-024 Day Book | dikerjakan | Port lengkap, termasuk baris anak `detailed`. Belum golden test. Tes: `tests/banking.rs`. |
@@ -107,9 +112,8 @@ Catatan untuk tugas di atas:
 
 ## Belum dikerjakan
 
-- Laporan: Customer/Supplier Ledger Summary, Cash Flow, Financial Ratios, Dimension-wise Accounts Balance,
-  Budget Variance, Consolidated Trial Balance/Financial Statement, Sales/Purchase Register, Share Ledger/Balance,
-  Sales Partners Commission, Cheques and Deposits Incorrectly Cleared.
+- Laporan: Cash Flow, Financial Ratios, Dimension-wise Accounts Balance, Budget Variance, Consolidated Trial
+  Balance/Financial Statement, Sales/Purchase Register.
 - Endpoint master data ACC-09 (account, chart of accounts, cost center, journal entry template, dan lain-lain);
   sebagian milik `erp_accounts_core`.
 - Job terjadwal ACC-08 (fiscal year otomatis, revaluasi otomatis, ledger health).
