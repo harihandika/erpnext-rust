@@ -12,8 +12,8 @@ use frappe_core::store;
 use frappe_core::{Ctx, Result};
 
 use crate::util::{
-    bold, date, datetime, find, fmt_date, get_row, int, s, text, throw, user_of_sales_person,
-    validate_serial_no_for_customer, value,
+    bold, date, datetime, find, fmt_date, get_row, int, s, split_serial_nos, text, throw,
+    user_of_sales_person, validate_serial_no_for_customer, value,
 };
 use crate::{MaintenanceSchedule, MaintenanceScheduleDetail, MaintenanceVisit, MaintenanceVisitPurpose};
 
@@ -255,7 +255,7 @@ impl MaintenanceVisit {
             if claim.is_empty() || s(&d.prevdoc_doctype) != WARRANTY_CLAIM {
                 continue;
             }
-            let mut others = self.other_visits_of_claim(ctx, claim)?;
+            let others = self.other_visits_of_claim(ctx, claim)?;
             // Kunjungan yang belum tuntas tidak boleh membuka klaim yang sudah ditutup kunjungan tuntas.
             if s(&self.completion_status) != FULLY_COMPLETED
                 && others.iter().any(|v| v.completion_status == FULLY_COMPLETED)
@@ -270,8 +270,7 @@ impl MaintenanceVisit {
                     claim_status(s(&self.completion_status)),
                 )
             } else {
-                others.sort_by(|a, b| b.name.cmp(&a.name));
-                match others.into_iter().next() {
+                match others.into_iter().max_by(|a, b| a.name.cmp(&b.name)) {
                     Some(v) => (
                         v.mntc_date,
                         v.service_person,
@@ -361,6 +360,55 @@ impl MaintenanceVisit {
         }
         Ok(())
     }
+}
+
+/// `was_delivered_to`: Serial No pernah dikirim ke pelanggan ini (misalnya kembali untuk diperbaiki). Delivery
+/// Note dan Sales Invoice ada di lapisan lain; bila tidak dimuat, dianggap belum pernah dikirim.
+fn was_delivered_to(ctx: &mut Ctx<'_>, serial_no: &str, item_code: &str, customer: &str) -> Result<bool> {
+    let mut vouchers: Vec<(String, String)> = Vec::new();
+    for entry in find(
+        ctx,
+        "Serial and Batch Entry",
+        &[("serial_no", Value::from(serial_no))],
+    )? {
+        if int(&entry, "docstatus") == 1
+            && int(&entry, "is_cancelled") == 0
+            && text(&entry, "type_of_transaction") == "Outward"
+        {
+            vouchers.push((
+                text(&entry, "voucher_type").to_string(),
+                text(&entry, "voucher_no").to_string(),
+            ));
+        }
+    }
+    // Pengiriman lama yang tercatat langsung di Stock Ledger Entry.
+    for entry in find(
+        ctx,
+        "Stock Ledger Entry",
+        &[("item_code", Value::from(item_code))],
+    )? {
+        let outward =
+            frappe_core::num::flt(entry.get("actual_qty").unwrap_or(&Value::Null)).is_sign_negative();
+        if outward
+            && int(&entry, "is_cancelled") == 0
+            && split_serial_nos(text(&entry, "serial_no"))
+                .iter()
+                .any(|n| n == serial_no)
+        {
+            vouchers.push((
+                text(&entry, "voucher_type").to_string(),
+                text(&entry, "voucher_no").to_string(),
+            ));
+        }
+    }
+    for (doctype, name) in vouchers {
+        if matches!(doctype.as_str(), "Delivery Note" | "Sales Invoice")
+            && get_row(ctx, &doctype, &name)?.is_some_and(|r| text(&r, "customer") == customer)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 struct VisitRow {

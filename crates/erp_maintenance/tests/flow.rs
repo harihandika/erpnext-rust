@@ -297,6 +297,16 @@ fn visits_update_schedule_rows() -> Result<()> {
     );
     let e = message(insert::<MaintenanceVisit>(&mut ctx, with("purposes", json!([]))));
     assert!(e.contains("Add Items in the Purpose Table"), "{e}");
+    serial(&mut ctx, "SN-9", json!("Gudang"))?;
+    let mut in_stock = purpose("Barang");
+    if let Some(obj) = in_stock.as_object_mut() {
+        obj.insert("serial_no".into(), json!("SN-9"));
+    }
+    let e = message(insert::<MaintenanceVisit>(
+        &mut ctx,
+        with("purposes", json!([in_stock])),
+    ));
+    assert!(e.contains("is still in stock in Warehouse"), "{e}");
     Ok(())
 }
 
