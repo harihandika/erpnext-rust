@@ -65,6 +65,30 @@ fn lead_and_opportunity_endpoints() -> Result<()> {
     )?;
     assert_eq!(quotation["quotation_to"], json!("Lead"));
     assert_eq!(quotation["opportunity"], json!(opportunity));
+    // mapper lain dari Lead dan Opportunity
+    for (path, source, key) in [
+        ("lead.mapper.make_quotation", &lead, "quotation_to"),
+        ("lead.mapper.make_opportunity", &lead, "opportunity_from"),
+        (
+            "opportunity.mapper.make_customer",
+            &opportunity,
+            "opportunity_name",
+        ),
+        (
+            "opportunity.mapper.make_request_for_quotation",
+            &opportunity,
+            "doctype",
+        ),
+        (
+            "opportunity.mapper.make_supplier_quotation",
+            &opportunity,
+            "opportunity",
+        ),
+    ] {
+        let path = format!("erpnext.crm.doctype.{path}");
+        let doc = call(&mut ctx, &path, json!({"source_name": source}))?;
+        assert!(!doc[key].is_null(), "{path}: {doc}");
+    }
 
     let docs = json!({"doctype": "Lead", "name": lead}).to_string();
     call(

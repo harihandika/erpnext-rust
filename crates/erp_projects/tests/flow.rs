@@ -6,8 +6,8 @@ use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
-    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, Row, builtin, defaults, document, single, store,
-    test_store, users,
+    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, Row, builtin, defaults, document, method, single,
+    store, test_store, users,
 };
 
 // PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
@@ -564,6 +564,20 @@ fn timesheet_costs_overlap_and_task_update() -> Result<()> {
     assert_eq!(p.total_costing_amount, Decimal::from(20));
     assert_eq!(p.total_billable_amount, Decimal::from(40));
     assert_eq!(p.actual_start_date, Some(day("2026-01-05")));
+
+    // make_sales_invoice: dokumen belum tersimpan dengan baris timesheet yang belum ditagih.
+    let args = json!({"source_name": sheet.base.name, "item_code": "Jasa"});
+    let invoice = method::execute(
+        &mut ctx,
+        "erpnext.projects.doctype.timesheet.timesheet.make_sales_invoice",
+        "POST",
+        args.as_object().cloned().unwrap_or_default(),
+    )?;
+    assert_eq!(invoice["project"], json!(project.base.name));
+    assert_eq!(invoice["items"][0]["qty"], json!(2.0));
+    assert_eq!(invoice["items"][0]["rate"], json!(20.0));
+    assert_eq!(invoice["total_billing_amount"], json!(40.0));
+    assert_eq!(invoice["timesheets"].as_array().map(Vec::len), Some(1));
 
     // test_user_time_overlap
     let overlap = time_log("2026-01-05 10:00:00", "2026-01-05 12:00:00", json!({}));

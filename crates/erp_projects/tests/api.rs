@@ -1,8 +1,18 @@
 //! Fungsi whitelist Projects lewat `method::execute`: daftar tugas, costing, Overview, salin, dan status proyek.
 
+use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::query::{self, Filter, ListQuery};
-use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, builtin, method, resource, test_store, users};
+use frappe_core::{
+    CORE_DOCTYPE_JSON, Ctx, Registry, Result, builtin, method, resource, single, test_store, users,
+};
+
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -60,6 +70,7 @@ fn project_of(ctx: &mut Ctx<'_>, project_name: &str) -> Result<String> {
 #[test]
 fn project_endpoints() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -151,5 +162,52 @@ fn project_endpoints() -> Result<()> {
     let tasks = call(&mut ctx, "GET", path, json!({"project": project}))?;
     assert_eq!(tasks[0]["status"], json!("Completed"));
     assert_eq!(tasks[1]["status"], json!("Completed"));
+    Ok(())
+}
+
+/// `update_project_sales_billing` (PRJ-08-005): total penjualan, tagihan, dan pembelian proyek dihitung ulang.
+#[test]
+fn sales_billing_job_updates_project_totals() -> Result<()> {
+    let reg = registry()?;
+    let _db = lock_db();
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.flags.ignore_links = true;
+    users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
+    single::set_value(
+        &mut ctx,
+        "Selling Settings",
+        &[("sales_update_frequency", json!("Daily"))],
+    )?;
+    let project = create(
+        &mut ctx,
+        "Project",
+        json!({"project_name": "Uji Tagihan", "company": "_Test Company"}),
+    )?;
+    for (doctype, child, name, amount) in [
+        ("Sales Order", "Sales Order Item", "SO-UJI-9", 800),
+        ("Sales Invoice", "Sales Invoice Item", "SI-UJI-9", 500),
+        ("Purchase Invoice", "Purchase Invoice Item", "PI-UJI-9", 200),
+    ] {
+        put(
+            &mut ctx,
+            doctype,
+            name,
+            json!({"project": project, "posting_date": "2026-02-01", "docstatus": 1}),
+        )?;
+        put(
+            &mut ctx,
+            child,
+            &format!("{name}-1"),
+            json!({"parent": name, "parenttype": doctype, "parentfield": "items", "docstatus": 1,
+                "base_net_amount": amount}),
+        )?;
+    }
+    erp_projects::project::update_project_sales_billing(&mut ctx)?;
+    let doc: erp_projects::Project = frappe_core::document::get(&mut ctx, &project)?;
+    assert_eq!(doc.total_sales_amount, Decimal::from(800));
+    assert_eq!(doc.total_billed_amount, Decimal::from(500));
+    assert_eq!(doc.total_purchase_cost, Decimal::from(200));
+    assert_eq!(doc.gross_margin, Decimal::from(300));
     Ok(())
 }
