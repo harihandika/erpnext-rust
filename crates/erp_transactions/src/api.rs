@@ -166,7 +166,7 @@ pub fn get_existing_drafts(ctx: &mut Ctx<'_>, args: ExistingDrafts) -> Result<Ve
         };
         for field in &meta.fields {
             let mut filters = Vec::new();
-            match (field.fieldtype, field.options.as_deref()) {
+            match (&field.fieldtype, field.options.as_deref()) {
                 (FieldType::Link, Some(options)) if options == args.source_doctype => {}
                 (FieldType::DynamicLink, Some(type_field)) => {
                     filters.push(Filter::eq(type_field, args.source_doctype.as_str()));
