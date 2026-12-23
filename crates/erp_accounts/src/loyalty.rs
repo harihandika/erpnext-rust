@@ -295,6 +295,29 @@ pub(crate) fn on_invoice_cancel(ctx: &mut Ctx<'_>, invoice: &SalesInvoice) -> Re
     set_customer_tier(ctx, customer, program, company)
 }
 
+/// `get_loyalty_program_details`: isi program pelanggan, tanpa saldo poin.
+fn program_details(ctx: &mut Ctx<'_>, args: &Row) -> Result<Value> {
+    let arg = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let customer = arg("customer");
+    require(ctx, "Customer", Perm::Read, &customer)?;
+    let mut program = arg("loyalty_program");
+    if program.is_empty() {
+        program = customer_program(ctx, &customer)?;
+    }
+    if program.is_empty() {
+        if args
+            .get("silent")
+            .is_some_and(|v| frappe_core::num::cint(v, 0) != 0)
+        {
+            return Ok(json!({"loyalty_programs": null}));
+        }
+        return throw("Customer isn't enrolled in any Loyalty Program");
+    }
+    let mut out = serde_json::to_value(program_row(ctx, &program)?)?;
+    out["loyalty_program"] = Value::from(program);
+    Ok(out)
+}
+
 /// `get_loyalty_program_details_with_points`.
 fn details(ctx: &mut Ctx<'_>, args: &Row) -> Result<Value> {
     let arg = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("").to_string();
@@ -336,6 +359,10 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{PATH}.get_loyalty_program_details_with_points"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| details(ctx, &args)),
+    );
+    reg.whitelist(
+        &format!("{PATH}.get_loyalty_program_details"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| program_details(ctx, &args)),
     );
     reg.whitelist(
         &format!("{PATH}.get_redeemption_factor"),

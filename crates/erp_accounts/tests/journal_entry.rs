@@ -49,13 +49,8 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     Ok(())
 }
 
-// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
-// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
-static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 macro_rules! setup {
     ($ctx:ident) => {
-        let _db = DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let reg = registry()?;
         let mut store = test_store(&reg)?;
         let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");

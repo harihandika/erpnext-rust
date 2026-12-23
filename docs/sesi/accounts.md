@@ -5,11 +5,11 @@ file bersama tidak diubah di sesi ini.
 
 Commit kode terakhir yang lulus CI (memori + PostgreSQL): `bd6ddb1` (run 51287710088).
 
-**Terverifikasi sebagian** (run 51292006490 pada `ab0a315`): format, clippy, dan seluruh tes memori lulus untuk
-semua commit di bawah. Tes PostgreSQL: 4 tes (`banking.rs` 3, `invoice_payment.rs` 1) gagal "out of shared memory /
-max_locks_per_transaction" karena skema tes dibuat dalam satu transaksi dan runner repo publik menjalankan lebih
-banyak tes sekaligus. Perbaikannya ada di branch trx-engine (`6a14536`, `frappe_core/src/pg.rs`); sesudah masuk
-`main`, gabungkan `main` ke branch ini dan jalankan ulang CI. Jangan tandai `selesai` sebelum PostgreSQL hijau.
+Sesudah itu format, clippy, dan tes memori lulus sampai `860782f`; tes PostgreSQL gagal "out of shared memory /
+max_locks_per_transaction" (runner 4 core). Perbaikannya dibuat sesi trx-engine dan, atas izin sesi induk,
+di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi `dcca53d` (`crates/frappe_core/src/pg.rs`, skema tes
+dibuat dan dihapus bertahap; CI trx-engine run 51295397819 lulus). Ini satu-satunya perubahan `frappe_core` di
+branch ini. Bila trx-engine mengubah perbaikan itu lagi, ambil versi barunya.
 
 | Commit | Isi | Status usulan |
 |---|---|---|
@@ -18,12 +18,22 @@ banyak tes sekaligus. Perbaikannya ada di branch trx-engine (`6a14536`, `frappe_
 | `d742d40` | ACC-07-049 Share Balance, ACC-07-050 Share Ledger, ACC-07-046 Sales Partners Commission, ACC-07-015 Cheques and Deposits Incorrectly Cleared | dikerjakan |
 | `f293b67` | ACC-08-002 tahun buku otomatis; ACC-08-004/007/009 revaluasi kurs otomatis | dikerjakan |
 | `22149a9` dan sesudahnya | ACC-05-019 Payment Order (tipe Payment Entry), ACC-06-004 `make_payment_order`, ACC-06-003 jurnal pembalik | dikerjakan |
+| `4bd940f` | ACC-05-020 Payment Request (validasi, status, Payment Entry, `make_payment_request`, `make_payment_entry`), `get_payment_entry` (bagian ACC-09-037) | dikerjakan |
+| `860782f` | Loyalty lewat Sales Invoice (perolehan, penukaran, GL, tier); ACC-09-033 endpoint `loyalty_program.py`, ACC-09-057 `set_loyalty_program` | endpoint selesai |
+| `0b40af8` | Subscription (periode, status, invoice, batal/mulai ulang), ACC-05-025 Process Subscription, ACC-08-006 job `create_subscription_process` | dikerjakan |
 
 Catatan untuk tugas di atas:
 
 - `run_ledger_health_checks` (ACC-08-005) belum bisa: Ledger Health memakai penamaan `autoincrement` yang belum
   didukung `frappe_core`.
-- Payment Order tipe Payment Request ditolak sampai controller Payment Request (ACC-05-020) ada.
+- Payment Order tipe Payment Request masih ditolak.
+- Payment Request belum punya: payment gateway, email, portal, permintaan per baris jadwal pembayaran, loyalty.
+  `get_payment_entry` belum untuk mata uang berbeda, diskon termin, Dunning, dan retur.
+- Loyalty berbeda dari Python pada satu hal: poin yang sudah ditukar mengurangi sisa lot (di Python
+  `get_redemption_details` menjumlahkan angka negatif sehingga lot bertambah). Belum: retur, POS, `auto_opt_in`.
+- Subscription: controllernya ada di `erp_accounts` (pembungkus `Billing`) karena doctype-nya di
+  `erp_accounts_core`; method dokumen diekspos sebagai `...subscription.subscription.<method>` dengan `name`.
+  Belum: dimensi akuntansi, deferred revenue/expense, heatmap, harga lewat Pricing Rule.
 
 ## Tugas
 
