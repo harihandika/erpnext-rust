@@ -15,9 +15,9 @@ use frappe_core::meta::serde_json::Value;
 use frappe_core::method::Method;
 use frappe_core::num::flt;
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Registry, Result};
+use frappe_core::{Ctx, Perm, Registry, Result};
 
-use crate::common::{Money, decimal, exchange_rate, float, row_of, s, set, text, throw};
+use crate::common::{Money, decimal, exchange_rate, float, require, row_of, s, set, text, throw};
 use crate::{Dunning, OverduePayment};
 
 /// `flt` nilai baris.
@@ -792,8 +792,13 @@ pub fn register(reg: &mut Registry) {
     let arg = |args: &Row, key: &str| args.get(key).and_then(Value::as_str).unwrap_or("").to_string();
     reg.whitelist(
         "erpnext.accounts.doctype.sales_invoice.mapper.create_dunning",
-        Method::new(move |ctx: &mut Ctx<'_>, args: Row| create_dunning(ctx, &arg(&args, "source_name")))
-            .methods(&["POST"]),
+        Method::new(move |ctx: &mut Ctx<'_>, args: Row| {
+            let invoice = arg(&args, "source_name");
+            require(ctx, "Sales Invoice", Perm::Read, &invoice)?;
+            require(ctx, Dunning::DOCTYPE, Perm::Create, "")?;
+            create_dunning(ctx, &invoice)
+        })
+        .methods(&["POST"]),
     );
 }
 

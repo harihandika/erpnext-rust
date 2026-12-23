@@ -8,7 +8,9 @@ use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::report;
-use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, test_store};
+use frappe_core::{
+    CORE_DOCTYPE_JSON, Ctx, Error, Registry, Result, Row, builtin, document, method, test_store,
+};
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -352,8 +354,11 @@ fn payment_schedule_from_template() -> Result<()> {
     Ok(())
 }
 
+/// (jatuh tempo, ditagih, dibayar, sisa) satu baris piutang.
+type Term = (Option<NaiveDate>, i64, i64, i64);
+
 /// (due date, invoiced, paid, outstanding) baris Accounts Receivable.
-fn receivable(ctx: &mut Ctx<'_>, filters: Value) -> Result<Vec<(Option<NaiveDate>, i64, i64, i64)>> {
+fn receivable(ctx: &mut Ctx<'_>, filters: Value) -> Result<Vec<Term>> {
     let out = report::run(ctx, "Accounts Receivable", &row(filters)?)?;
     let amount = |r: &Row, k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0).round() as i64;
     Ok(out
@@ -446,5 +451,62 @@ fn dunning_follows_payment() -> Result<()> {
     assert_eq!(dunning_status(&mut ctx, &free.base.name)?, "Resolved");
     document::cancel(&mut ctx, &mut payment)?;
     assert_eq!(dunning_status(&mut ctx, &free.base.name)?, "Unresolved");
+    Ok(())
+}
+
+#[test]
+fn bank_endpoints_need_permission() -> Result<()> {
+    setup!(ctx);
+    let journal = receipt(&mut ctx, "TRX9", 1000)?;
+    let bt = deposit(&mut ctx, "TRX9", 1000)?;
+    let tool = "erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool";
+    let transaction_path = "erpnext.accounts.doctype.bank_transaction.bank_transaction";
+    let vouchers = json!([{"payment_doctype": "Journal Entry", "payment_name": journal}]);
+    let linked = json!({"bank_transaction_name": bt, "document_types": "[\"journal_entry\"]"});
+    let reconcile = json!({"bank_transaction_name": bt, "vouchers": vouchers.to_string()});
+
+    ctx.user = "staf@example.com".into();
+    let denied = [
+        (format!("{tool}.get_linked_payments"), "POST", linked.clone()),
+        (format!("{tool}.reconcile_vouchers"), "POST", reconcile.clone()),
+        (
+            format!("{tool}.get_bank_transactions"),
+            "GET",
+            json!({"bank_account": "BA - C"}),
+        ),
+        (
+            format!("{tool}.clear_clearing_date"),
+            "POST",
+            json!({"voucher_type": "Journal Entry", "voucher_name": journal}),
+        ),
+        (
+            format!("{transaction_path}.unreconcile_transaction"),
+            "POST",
+            json!({"transaction_name": bt}),
+        ),
+    ];
+    for (path, http, args) in denied {
+        let result = method::execute(&mut ctx, &path, http, row(args)?);
+        assert!(
+            matches!(result, Err(Error::PermissionDenied(_))),
+            "{path}: {result:?}"
+        );
+    }
+
+    ctx.user = "Administrator".into();
+    let found = method::execute(
+        &mut ctx,
+        &format!("{tool}.get_linked_payments"),
+        "POST",
+        row(linked)?,
+    )?;
+    assert_eq!(found[0]["name"], json!(journal));
+    method::execute(
+        &mut ctx,
+        &format!("{tool}.reconcile_vouchers"),
+        "POST",
+        row(reconcile)?,
+    )?;
+    assert_eq!(cleared(&mut ctx, &journal)?, day(12, 22));
     Ok(())
 }

@@ -11,14 +11,16 @@ use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::serde_json::{Value, json};
 use frappe_core::method::Method;
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Registry, Result};
+use frappe_core::{Ctx, Perm, Registry, Result};
 
 use crate::bank::{
     RECONCILIATION_DOCTYPES, date_of, date_value, gl_account_of, num, set_clearance_date, submitted,
     submitted_with, total_allocated_amount, unreconcile_transaction, unreconcile_transaction_entry,
     validate_clearance_date,
 };
-use crate::common::{Money, decimal, exchange_rate, flag, float, json as number, row_of, text, throw};
+use crate::common::{
+    Money, decimal, exchange_rate, flag, float, json as number, require, row_of, text, throw,
+};
 use crate::reports::bank_reconciliation_statement::statement_balance;
 use crate::{BankTransaction, JournalEntry, PaymentEntry};
 
@@ -939,7 +941,45 @@ const TOOL: &str = "erpnext.accounts.doctype.bank_reconciliation_tool.bank_recon
 const BANK_ACCOUNT: &str = "erpnext.accounts.doctype.bank_account.bank_account";
 const TRANSACTION: &str = "erpnext.accounts.doctype.bank_transaction.bank_transaction";
 
-/// Mendaftarkan endpoint bank yang dipakai UI.
+/// Argumen daftar: array atau teks JSON (`frappe.parse_json`).
+fn list_arg(args: &Row, key: &str) -> Result<Vec<Value>> {
+    match args.get(key) {
+        Some(Value::Array(items)) => Ok(items.clone()),
+        Some(Value::String(text)) if !text.is_empty() => Ok(frappe_core::meta::serde_json::from_str(text)?),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// Voucher baru dari transaksi bank: tulis transaksinya dan baca pihaknya (`require_party_permission`).
+fn require_new_voucher(ctx: &mut Ctx<'_>, transaction: &str, args: &Row) -> Result<()> {
+    require(ctx, BankTransaction::DOCTYPE, Perm::Write, transaction)?;
+    let (party_type, party) = (arg(args, "party_type"), arg(args, "party"));
+    if !party.is_empty() && ctx.registry.has(party_type) {
+        require(ctx, party_type, Perm::Read, party)?;
+    }
+    if flag(args, "allow_edit") {
+        return throw("Editing the voucher before submission is not supported yet");
+    }
+    Ok(())
+}
+
+fn match_json(m: &Match) -> Value {
+    json!({
+        "rank": m.rank,
+        "doctype": m.doctype,
+        "name": m.name,
+        "paid_amount": number(m.paid_amount),
+        "reference_no": m.reference_no,
+        "reference_date": date_value(m.reference_date),
+        "party": m.party,
+        "party_type": m.party_type,
+        "posting_date": date_value(m.posting_date),
+        "currency": m.currency,
+    })
+}
+
+/// Endpoint whitelist Bank Transaction, Bank Reconciliation Tool, dan Bank Account, dengan cek permission yang
+/// sama dengan Python (tingkat baris pada daftar belum disaring User Permission).
 pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{TRANSACTION}.get_doctypes_for_bank_reconciliation"),
@@ -948,19 +988,18 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{TRANSACTION}.unreconcile_transaction"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
-            unreconcile_transaction(ctx, arg(&args, "transaction_name"))
+            let name = arg(&args, "transaction_name");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Write, name)?;
+            unreconcile_transaction(ctx, name)
         })
         .methods(&["POST"]),
     );
     reg.whitelist(
         &format!("{TRANSACTION}.unreconcile_transaction_entry"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
-            unreconcile_transaction_entry(
-                ctx,
-                arg(&args, "bank_transaction_id"),
-                arg(&args, "voucher_type"),
-                arg(&args, "voucher_id"),
-            )?;
+            let name = arg(&args, "bank_transaction_id");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Write, name)?;
+            unreconcile_transaction_entry(ctx, name, arg(&args, "voucher_type"), arg(&args, "voucher_id"))?;
             Ok(json!({"success": true}))
         })
         .methods(&["POST"]),
@@ -968,6 +1007,7 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{TOOL}.get_bank_transactions"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, BankTransaction::DOCTYPE, Perm::Read, "")?;
             get_bank_transactions(
                 ctx,
                 arg(&args, "bank_account"),
@@ -980,20 +1020,149 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{TOOL}.get_account_balance"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let account = arg(&args, "bank_account");
+            require(ctx, "Bank Account", Perm::Read, account)?;
             let till = required_date(&args, "till_date")?;
-            get_account_balance(ctx, arg(&args, "bank_account"), till, arg(&args, "company"))
+            get_account_balance(ctx, account, till, arg(&args, "company"))
         }),
     );
     reg.whitelist(
         &format!("{TOOL}.get_account_opening_balance"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let account = arg(&args, "bank_account");
+            require(ctx, "Bank Account", Perm::Read, account)?;
             let till = required_date(&args, "till_date")?;
-            get_account_opening_balance(ctx, arg(&args, "bank_account"), till)
+            get_account_opening_balance(ctx, account, till)
         }),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.update_bank_transaction"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = arg(&args, "bank_transaction_name");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Write, name)?;
+            update_bank_transaction(
+                ctx,
+                name,
+                arg(&args, "reference_number"),
+                Some(arg(&args, "party_type")),
+                Some(arg(&args, "party")),
+            )?;
+            Ok(vec![row_of(ctx, BankTransaction::DOCTYPE, name)?])
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.get_linked_payments"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = arg(&args, "bank_transaction_name");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Read, name)?;
+            let filter = MatchFilter {
+                document_types: list_arg(&args, "document_types")?
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect(),
+                from_date: date_of(&args, "from_date"),
+                to_date: date_of(&args, "to_date"),
+                filter_by_reference_date: flag(&args, "filter_by_reference_date"),
+                from_reference_date: date_of(&args, "from_reference_date"),
+                to_reference_date: date_of(&args, "to_reference_date"),
+                require_reference: false,
+            };
+            Ok(get_linked_payments(ctx, name, &filter)?
+                .iter()
+                .map(match_json)
+                .collect::<Vec<_>>())
+        }),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.reconcile_vouchers"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = arg(&args, "bank_transaction_name");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Write, name)?;
+            let mut vouchers = Vec::new();
+            for voucher in list_arg(&args, "vouchers")? {
+                let of = |key: &str| voucher.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+                let (doctype, document) = (of("payment_doctype"), of("payment_name"));
+                if RECONCILIATION_DOCTYPES.contains(&doctype.as_str()) || doctype == BankTransaction::DOCTYPE
+                {
+                    require(ctx, &doctype, Perm::Write, &document)?;
+                }
+                vouchers.push((doctype, document));
+            }
+            reconcile_vouchers(ctx, name, &vouchers, flag(&args, "is_new_voucher"))
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.create_journal_entry_bts"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = arg(&args, "bank_transaction_name");
+            require_new_voucher(ctx, name, &args)?;
+            let journal = JournalArgs {
+                second_account: arg(&args, "second_account").to_string(),
+                reference_number: optional(arg(&args, "reference_number")),
+                reference_date: date_of(&args, "reference_date"),
+                posting_date: date_of(&args, "posting_date"),
+                entry_type: optional(arg(&args, "entry_type")),
+                mode_of_payment: optional(arg(&args, "mode_of_payment")),
+                party_type: optional(arg(&args, "party_type")),
+                party: optional(arg(&args, "party")),
+            };
+            create_journal_entry(ctx, name, &journal)?;
+            row_of(ctx, BankTransaction::DOCTYPE, name)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.create_payment_entry_bts"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = arg(&args, "bank_transaction_name");
+            require_new_voucher(ctx, name, &args)?;
+            let payment = PaymentArgs {
+                party_type: arg(&args, "party_type").to_string(),
+                party: arg(&args, "party").to_string(),
+                reference_number: optional(arg(&args, "reference_number")),
+                reference_date: date_of(&args, "reference_date"),
+                posting_date: date_of(&args, "posting_date"),
+                mode_of_payment: optional(arg(&args, "mode_of_payment")),
+                cost_center: optional(arg(&args, "cost_center")),
+            };
+            create_payment_entry(ctx, name, &payment)?;
+            row_of(ctx, BankTransaction::DOCTYPE, name)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.get_older_unreconciled_transactions"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let account = arg(&args, "bank_account");
+            require(ctx, BankTransaction::DOCTYPE, Perm::Read, "")?;
+            let from = required_date(&args, "from_date")?;
+            let (count, oldest) = get_older_unreconciled_transactions(ctx, account, from)?;
+            Ok(json!({"count": count, "oldest_date": date_value(oldest)}))
+        })
+        .methods(&["GET"]),
+    );
+    reg.whitelist(
+        &format!("{TOOL}.update_clearance_date"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, "Bank Clearance", Perm::Write, "")?;
+            let doctype = arg(&args, "payment_document");
+            let name = arg(&args, "payment_entry");
+            if RECONCILIATION_DOCTYPES.contains(&doctype) {
+                require(ctx, doctype, Perm::Write, name)?;
+            }
+            let account = arg(&args, "account");
+            require(ctx, "Account", Perm::Read, account)?;
+            let clearance = date_of(&args, "clearance_date");
+            update_voucher_clearance_date(ctx, doctype, name, account, clearance)
+        })
+        .methods(&["POST"]),
     );
     reg.whitelist(
         &format!("{TOOL}.clear_clearing_date"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, "Bank Clearance", Perm::Write, "")?;
             clear_clearing_date(ctx, arg(&args, "voucher_type"), arg(&args, "voucher_name"))
         })
         .methods(&["POST"]),
@@ -1001,6 +1170,7 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{BANK_ACCOUNT}.get_list"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, "Bank Account", Perm::Read, "")?;
             bank_account_list(ctx, arg(&args, "company"), flag(&args, "show_disabled"))
         })
         .methods(&["GET"]),
@@ -1008,7 +1178,9 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{BANK_ACCOUNT}.get_bank_account_details"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
-            let row = store::get(ctx.store, "Bank Account", arg(&args, "bank_account"))?.unwrap_or_default();
+            let account = arg(&args, "bank_account");
+            require(ctx, "Bank Account", Perm::Read, account)?;
+            let row = row_of(ctx, "Bank Account", account)?;
             Ok(json!({
                 "account": row.get("account"),
                 "bank": row.get("bank"),
@@ -1019,6 +1191,7 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{BANK_ACCOUNT}.get_closing_balance_as_per_statement"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, "Bank Account Balance", Perm::Read, "")?;
             let date = required_date(&args, "date")?;
             let (balance, date) = closing_balance_as_per_statement(ctx, arg(&args, "bank_account"), date)?;
             Ok(json!({"balance": number(balance), "date": date_value(date)}))
@@ -1028,9 +1201,10 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{BANK_ACCOUNT}.set_closing_balance_as_per_statement"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let account = arg(&args, "bank_account");
+            require(ctx, "Bank Account", Perm::Write, account)?;
             let date = required_date(&args, "date")?;
-            let balance = num(&args, "balance");
-            set_closing_balance_as_per_statement(ctx, arg(&args, "bank_account"), date, balance)
+            set_closing_balance_as_per_statement(ctx, account, date, num(&args, "balance"))
         })
         .methods(&["POST"]),
     );

@@ -9,7 +9,7 @@ use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use frappe_core::meta::serde_json::{Number, Value};
 use frappe_core::num::{Rounding, cint};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result};
+use frappe_core::{Ctx, Error, Perm, Result, permissions};
 
 /// Field item yang dibaca dan ditulis mesin perhitungan.
 macro_rules! item_fields {
@@ -212,4 +212,17 @@ pub(crate) fn exchange_rate(
         .filter(|r| text(r, "date") <= date.as_str())
         .max_by(|a, b| text(a, "date").cmp(text(b, "date")))
         .and_then(|r| r.get("exchange_rate").map(frappe_core::num::flt)))
+}
+
+/// `frappe.has_permission(doctype, ptype, doc=name, throw=True)`; tanpa `name` di tingkat DocType. Dipakai
+/// endpoint yang membaca atau menulis lewat store langsung.
+pub(crate) fn require(ctx: &mut Ctx<'_>, doctype: &str, ptype: Perm, name: &str) -> Result<()> {
+    if ctx.flags.ignore_permissions {
+        return Ok(());
+    }
+    if name.is_empty() {
+        return permissions::check(ctx, doctype, ptype, None);
+    }
+    let row = row_of(ctx, doctype, name)?;
+    permissions::check(ctx, doctype, ptype, Some(&row))
 }
