@@ -448,9 +448,10 @@ impl PickList {
 
             // `get_items_with_location_and_quantity`
             let whole = flag(&row_of(ctx, "UOM", s(&source.uom))?, "must_be_whole_number");
-            let factor = match float(source.conversion_factor) {
-                f if f == 0.0 => 1.0,
-                f => f,
+            let factor = if source.conversion_factor.is_zero() {
+                1.0
+            } else {
+                float(source.conversion_factor)
             };
             let mut remaining = float(source.stock_qty);
             let locations = &mut available[at].1;
