@@ -149,6 +149,13 @@ pub fn register(reg: &mut Registry) {
             execute: financial_statements::cash_flow::execute,
         },
         Report {
+            name: "Financial Ratios",
+            ref_doctype: "Account",
+            roles: &["Accounts User", "Auditor", "Accounts Manager"],
+            add_total_row: false,
+            execute: financial_statements::ratios::execute,
+        },
+        Report {
             name: "Account Balance",
             ref_doctype: "Bank Account",
             roles: &[],

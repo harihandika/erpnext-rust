@@ -688,3 +688,25 @@ fn cash_flow_matches_cash_movement() -> Result<()> {
     assert_eq!(value("Closing (Opening + Total)"), Some(900));
     Ok(())
 }
+
+/// Rasio dari neraca dan laba rugi; pembagi nol menghasilkan 0.
+#[test]
+fn financial_ratios_from_statements() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    let f = filters(
+        json!({"company": "_C", "from_fiscal_year": "2026", "to_fiscal_year": "2026",
+        "periodicity": "Yearly"}),
+    )?;
+    let out = report::run(&mut ctx, "Financial Ratios", &f)?;
+    let value = |ratio: &str| {
+        out.result
+            .iter()
+            .find(|r| text(r, "ratio") == ratio)
+            .and_then(|r| r.get("dec_2026").and_then(Value::as_f64))
+    };
+    assert_eq!(value("Current Ratio"), Some(0.0));
+    assert_eq!(value("Gross Profit Ratio"), Some(1.0));
+    assert_eq!(value("Net Profit Ratio"), Some(0.6));
+    Ok(())
+}
