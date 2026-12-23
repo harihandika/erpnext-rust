@@ -22,6 +22,7 @@ pub mod context;
 pub mod custom;
 pub mod data_exchange;
 mod data_option;
+pub mod dates;
 pub mod defaults;
 /// Struct DocType bawaan Frappe hasil codegen (Currency, Address, Contact, ...).
 pub mod doctypes {
