@@ -1,7 +1,7 @@
 # Sesi stock
 
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus (memori dan PostgreSQL):
-`SHA_CI`.
+`9b702ab` (run 51216618897).
 
 | Tugas | Status | Catatan |
 |---|---|---|
