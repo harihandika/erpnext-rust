@@ -67,6 +67,7 @@ fn packing_slips_fill_delivery_note_rows() -> Result<()> {
 
     // nomor paket 1 sudah dipakai, dan sisa hanya 4
     let mut overlap = slip(1, 4)?;
+    overlap.to_case_no = 2; // tanpa to_case_no, Python tidak mengecek tumpang tindih
     let error = document::insert(&mut ctx, &mut overlap).expect_err("nomor paket");
     assert!(error.to_string().contains("Try from Package No 2"), "{error}");
     let mut too_many = slip(2, 5)?;
