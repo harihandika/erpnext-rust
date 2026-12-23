@@ -294,7 +294,7 @@ fn lex(source: &str) -> Result<Vec<Tok>> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Cmp {
+pub(crate) enum Cmp {
     Eq,
     Ne,
     Lt,
@@ -306,7 +306,7 @@ enum Cmp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Bin {
+pub(crate) enum Bin {
     Add,
     Sub,
     Mul,

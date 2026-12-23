@@ -145,13 +145,11 @@ fn word(statement: &str) -> (&str, &str) {
     (&statement[..end], statement[end..].trim())
 }
 
+/// Simpul satu blok dan statement penutupnya (kata kunci, sisanya).
+type Block<'s> = (Vec<Node>, Option<(&'s str, &'s str)>);
+
 /// Simpul sampai statement penutup yang ada di `until`; penutup itu dan sisanya ikut dikembalikan.
-fn parse<'s>(
-    segments: &'s [Segment],
-    at: &mut usize,
-    until: &[&str],
-    depth: usize,
-) -> Result<(Vec<Node>, Option<(&'s str, &'s str)>)> {
+fn parse<'s>(segments: &'s [Segment], at: &mut usize, until: &[&str], depth: usize) -> Result<Block<'s>> {
     if depth > 32 {
         return Err(fail("blocks are nested too deeply"));
     }
