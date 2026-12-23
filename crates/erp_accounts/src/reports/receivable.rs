@@ -2,11 +2,13 @@
 //! (`ReceivablePayableReport`) dari Payment Ledger Entry: saldo per voucher (invoiced, paid, credit note,
 //! outstanding), retur dilipat ke faktur asalnya, umur piutang per rentang, dan detail faktur/pihak.
 //!
-//! Belum: `based_on_payment_terms`, `group_by_party`, future payments, filter sales person/partner,
-//! delivery notes, Employee Advance/Payroll, revaluasi kurs (`err_journals`), dan chart. Filter yang belum
-//! didukung ditolak "not supported yet".
+//! Termasuk `based_on_payment_terms`, `group_by_party`, future payments, filter penjualan (sales person,
+//! sales partner, customer/supplier group, territory, payment terms template), delivery notes, dan sales person.
+//!
+//! Belum: Employee Advance/Payroll, revaluasi kurs (`err_journals`), nilai filter "(Not Set)", pembatasan User
+//! Permission, dan chart. Filter yang belum didukung ditolak "not supported yet".
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use frappe_core::float::rounded;
 use frappe_core::meta::chrono::NaiveDate;
@@ -46,7 +48,24 @@ struct Balance {
     invoiced_ac: f64,
     paid_ac: f64,
     credit_note_ac: f64,
+    outstanding: f64,
+    outstanding_ac: f64,
+    invoice_grand_total: f64,
+    /// Terisi hanya pada baris per termin.
+    due_date: Option<NaiveDate>,
+    payment_term: String,
 }
+
+/// Pembayaran sesudah tanggal laporan terhadap satu faktur.
+#[derive(Debug, Clone)]
+struct Future {
+    amount: f64,
+    base_amount: f64,
+    label: String,
+}
+
+/// (faktur, pihak) -> pembayaran mendatang.
+type Futures = HashMap<(String, String), Vec<Future>>;
 
 /// Rentang umur dari teks filter `range` (`"30, 60, 90, 120"`).
 fn ranges(filters: &Row) -> Vec<String> {
@@ -89,32 +108,585 @@ pub fn ageing(
 }
 
 fn unsupported(filters: &Row) -> Result<()> {
-    for key in [
-        "based_on_payment_terms",
-        "group_by_party",
-        "show_future_payments",
-        "show_delivery_notes",
-        "show_sales_person",
-        "handle_employee_advances",
-        "for_revaluation_journals",
-        "in_party_currency",
-    ] {
+    for key in ["handle_employee_advances", "for_revaluation_journals"] {
         if on(filters, key) {
             return throw(format!("Filter {key} is not supported yet"));
         }
     }
-    for key in [
-        "sales_person",
-        "sales_partner",
-        "customer_group",
-        "supplier_group",
-        "territory",
-    ] {
-        if !get(filters, key).is_empty() {
-            return throw(format!("Filter {key} is not supported yet"));
+    Ok(())
+}
+
+/// Nilai filter beserta turunannya di pohon `doctype` (kosong = tanpa filter).
+fn tree_filter(ctx: &mut Ctx<'_>, filters: &Row, key: &str, doctype: &str) -> Result<HashSet<String>> {
+    let names = list(filters, key);
+    if names.is_empty() || !ctx.registry.has(doctype) {
+        return Ok(names.into_iter().collect());
+    }
+    Ok(with_children(ctx, doctype, &names)?.into_iter().collect())
+}
+
+/// `get_sales_invoices_or_customers_based_on_sales_person`: (customer, sales invoice) milik sales person.
+fn sales_person_records(
+    ctx: &mut Ctx<'_>,
+    filters: &Row,
+) -> Result<Option<(HashSet<String>, HashSet<String>)>> {
+    let persons = tree_filter(ctx, filters, "sales_person", "Sales Person")?;
+    if persons.is_empty() {
+        return Ok(None);
+    }
+    let mut customers = HashSet::new();
+    let mut invoices = HashSet::new();
+    if ctx.registry.has("Sales Team") {
+        for r in ctx.store.find("Sales Team", &[])? {
+            if !persons.contains(get(&r, "sales_person")) {
+                continue;
+            }
+            match get(&r, "parenttype") {
+                "Customer" => customers.insert(get(&r, "parent").to_string()),
+                "Sales Invoice" => invoices.insert(get(&r, "parent").to_string()),
+                _ => false,
+            };
         }
     }
-    Ok(())
+    Ok(Some((customers, invoices)))
+}
+
+/// Filter grup, territory, dan payment terms template atas pihak atau voucher lawan.
+struct PartyFilter {
+    /// Pihak yang lolos grup dan territory (`None` = semua).
+    parties: Option<HashSet<String>>,
+    /// (pihak, faktur) yang lolos payment terms template (`None` = semua).
+    templates: Option<(HashSet<String>, HashSet<String>)>,
+}
+
+impl PartyFilter {
+    fn of(ctx: &mut Ctx<'_>, filters: &Row, account_type: &str) -> Result<PartyFilter> {
+        let receivable = account_type == "Receivable";
+        let (party_doctype, group_key, group_doctype, invoice_doctype) = if receivable {
+            ("Customer", "customer_group", "Customer Group", "Sales Invoice")
+        } else {
+            ("Supplier", "supplier_group", "Supplier Group", "Purchase Invoice")
+        };
+        let groups = tree_filter(ctx, filters, group_key, group_doctype)?;
+        let territories = if receivable {
+            tree_filter(ctx, filters, "territory", "Territory")?
+        } else {
+            HashSet::new()
+        };
+        let templates: HashSet<String> = list(filters, "payment_terms_template").into_iter().collect();
+        if groups.is_empty() && territories.is_empty() && templates.is_empty() {
+            return Ok(PartyFilter {
+                parties: None,
+                templates: None,
+            });
+        }
+        let rows = if ctx.registry.has(party_doctype) {
+            ctx.store.find(party_doctype, &[])?
+        } else {
+            Vec::new()
+        };
+        let parties = (!groups.is_empty() || !territories.is_empty()).then(|| {
+            rows.iter()
+                .filter(|r| {
+                    (groups.is_empty() || groups.contains(get(r, group_key)))
+                        && (territories.is_empty() || territories.contains(get(r, "territory")))
+                })
+                .map(|r| get(r, "name").to_string())
+                .collect()
+        });
+        let templates = if templates.is_empty() {
+            None
+        } else {
+            let by_party = rows
+                .iter()
+                .filter(|r| templates.contains(get(r, "payment_terms")))
+                .map(|r| get(r, "name").to_string())
+                .collect();
+            let by_invoice = if ctx.registry.has(invoice_doctype) {
+                ctx.store
+                    .find(
+                        invoice_doctype,
+                        &[("company", Value::from(get(filters, "company")))],
+                    )?
+                    .iter()
+                    .filter(|r| templates.contains(get(r, "payment_terms_template")))
+                    .map(|r| get(r, "name").to_string())
+                    .collect()
+            } else {
+                HashSet::new()
+            };
+            Some((by_party, by_invoice))
+        };
+        Ok(PartyFilter { parties, templates })
+    }
+
+    fn accepts(&self, ple: &Row) -> bool {
+        self.parties
+            .as_ref()
+            .is_none_or(|p| p.contains(get(ple, "party")))
+            && self.templates.as_ref().is_none_or(|(parties, invoices)| {
+                parties.contains(get(ple, "party")) || invoices.contains(get(ple, "against_voucher_no"))
+            })
+    }
+}
+
+/// `get_future_payments`: Payment Entry dan Journal Entry sesudah `report_date`.
+fn future_payments(
+    ctx: &mut Ctx<'_>,
+    filters: &Row,
+    account_type: &str,
+    report_date: NaiveDate,
+) -> Result<Futures> {
+    let mut out = Futures::new();
+    if !on(filters, "show_future_payments") {
+        return Ok(out);
+    }
+    let party_type = if account_type == "Receivable" {
+        "Customer"
+    } else {
+        "Supplier"
+    };
+    let later = |r: &Row| date(r, "posting_date").filter(|d| *d > report_date);
+    let label = |reference: &str, day: NaiveDate| format!("{reference}/{day}");
+    for entry in ctx
+        .store
+        .find("Payment Entry", &[("docstatus", Value::from(1))])?
+    {
+        let Some(day) = later(&entry) else {
+            continue;
+        };
+        if get(&entry, "party_type") != party_type {
+            continue;
+        }
+        let rate = num(
+            &entry,
+            if get(&entry, "payment_type") == "Receive" {
+                "source_exchange_rate"
+            } else {
+                "target_exchange_rate"
+            },
+        );
+        let parent = [("parent", Value::from(get(&entry, "name")))];
+        for r in ctx.store.find("Payment Entry Reference", &parent)? {
+            let amount = num(&r, "allocated_amount");
+            let key = (
+                get(&r, "reference_name").to_string(),
+                get(&entry, "party").to_string(),
+            );
+            out.entry(key).or_default().push(Future {
+                amount,
+                base_amount: rate * amount,
+                label: label(get(&entry, "reference_no"), day),
+            });
+        }
+    }
+    let party_filtered = !list(filters, "party").is_empty();
+    for entry in ctx
+        .store
+        .find("Journal Entry", &[("docstatus", Value::from(1))])?
+    {
+        let Some(day) = later(&entry) else {
+            continue;
+        };
+        let mut grouped: Vec<((String, String), f64, f64)> = Vec::new();
+        let parent = [("parent", Value::from(get(&entry, "name")))];
+        for r in ctx.store.find("Journal Entry Account", &parent)? {
+            if get(&r, "party_type") != party_type || get(&r, "reference_name").is_empty() {
+                continue;
+            }
+            let (own, other) = if account_type == "Receivable" {
+                ("credit", "debit")
+            } else {
+                ("debit", "credit")
+            };
+            let account_currency = |side: &str| num(&r, &format!("{side}_in_account_currency"));
+            let (amount, base) = if party_filtered {
+                (
+                    account_currency(own) - account_currency(other),
+                    num(&r, own) - num(&r, other),
+                )
+            } else {
+                (account_currency(own), num(&r, own))
+            };
+            let key = (
+                get(&r, "reference_name").to_string(),
+                get(&r, "party").to_string(),
+            );
+            match grouped.iter_mut().find(|g| g.0 == key) {
+                Some(g) => {
+                    g.1 += amount;
+                    g.2 += base;
+                }
+                None => grouped.push((key, amount, base)),
+            }
+        }
+        for (key, amount, base_amount) in grouped {
+            if amount > 0.0 {
+                out.entry(key).or_default().push(Future {
+                    amount,
+                    base_amount,
+                    label: label(get(&entry, "cheque_no"), day),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Sisa voucher dan baris per termin.
+struct Terms {
+    rest: Balance,
+    rows: Vec<Balance>,
+}
+
+/// `allocate_closing_to_term`: (nilai untuk termin, sisa voucher).
+fn take(available: &mut f64, limit: f64) -> f64 {
+    let value = available.min(limit);
+    *available -= value;
+    value
+}
+
+/// Pengaturan mata uang baris per termin.
+struct Currencies<'a> {
+    company: &'a str,
+    in_party_currency: bool,
+    use_account_currency: bool,
+    historical: bool,
+}
+
+/// `allocate_outstanding_based_on_payment_terms`; `None` bila faktur tidak punya termin.
+fn payment_terms(
+    ctx: &mut Ctx<'_>,
+    balance: &Balance,
+    invoice: &Row,
+    currencies: &Currencies<'_>,
+) -> Result<Option<Terms>> {
+    if on(invoice, "is_return") || !ctx.registry.has("Payment Schedule") {
+        return Ok(None);
+    }
+    let mut schedule = ctx.store.find(
+        "Payment Schedule",
+        &[
+            ("parent", Value::from(balance.voucher_no.as_str())),
+            ("parenttype", Value::from(balance.voucher_type.as_str())),
+        ],
+    )?;
+    if schedule.is_empty() {
+        return Ok(None);
+    }
+    schedule.sort_by(|a, b| {
+        let paid = if currencies.historical {
+            std::cmp::Ordering::Equal
+        } else {
+            num(b, "paid_amount").total_cmp(&num(a, "paid_amount"))
+        };
+        paid.then_with(|| date(a, "due_date").cmp(&date(b, "due_date")))
+    });
+    let party_currency = get(invoice, "party_account_currency");
+    let billing = get(invoice, "currency");
+    let mut advance = num(invoice, "total_advance");
+    if !currencies.use_account_currency && party_currency != currencies.company {
+        advance *= num(invoice, "conversion_rate");
+    }
+    let mut rest = balance.clone();
+    rest.paid -= advance;
+    let in_party = currencies.in_party_currency
+        && !(currencies.company == billing && currencies.company == party_currency)
+        && billing == party_currency;
+    let mut rows = Vec::new();
+    for d in schedule {
+        let (invoiced, mut paid) = if in_party {
+            (num(&d, "payment_amount"), num(&d, "paid_amount"))
+        } else {
+            (num(&d, "base_payment_amount"), num(&d, "base_paid_amount"))
+        };
+        let mut discounted = num(&d, "discounted_amount");
+        if currencies.historical {
+            paid = 0.0;
+            discounted = 0.0;
+        }
+        let description = match get(&d, "description") {
+            "" => get(&d, "payment_term"),
+            text => text,
+        };
+        let mut term = balance.clone();
+        term.due_date = date(&d, "due_date");
+        term.invoiced = invoiced;
+        term.invoice_grand_total = balance.invoiced;
+        term.payment_term = description.to_string();
+        term.paid = paid + discounted;
+        term.credit_note = 0.0;
+        term.outstanding = invoiced - paid - discounted;
+        if paid != 0.0 {
+            rest.paid -= paid + discounted;
+        }
+        rows.push(term);
+    }
+    for term in &mut rows {
+        if term.paid == 0.0 && rest.paid != 0.0 {
+            term.paid = take(&mut rest.paid, term.outstanding);
+            term.outstanding -= term.paid;
+        }
+        if term.outstanding != 0.0 && rest.credit_note != 0.0 {
+            term.credit_note = take(&mut rest.credit_note, term.outstanding);
+            term.outstanding -= term.credit_note;
+        }
+    }
+    rows.sort_by_key(|t| t.due_date);
+    Ok(Some(Terms { rest, rows }))
+}
+
+/// Penyusun baris laporan (`append_row` dan subtotal per pihak).
+struct Output<'a> {
+    filters: &'a Row,
+    account_type: &'a str,
+    company_currency: &'a str,
+    age_as_on: NaiveDate,
+    ranges: &'a [String],
+    invoice_details: HashMap<String, Row>,
+    sales_teams: HashMap<String, Vec<String>>,
+    delivery_notes: HashMap<String, BTreeSet<String>>,
+    party_details: HashMap<String, Row>,
+    futures: Futures,
+    totals: HashMap<String, Row>,
+    previous_party: String,
+    data: Vec<Row>,
+}
+
+impl Output<'_> {
+    fn currency_fields(&self) -> Vec<String> {
+        let mut fields: Vec<String> = ["invoiced", "paid", "credit_note", "outstanding"]
+            .iter()
+            .map(|f| (*f).to_string())
+            .collect();
+        fields.extend((0..=self.ranges.len() + 1).map(|i| format!("range{i}")));
+        fields.push("future_amount".into());
+        fields.push("remaining_balance".into());
+        fields
+    }
+
+    fn add_to_total(&mut self, party: &str, row: &Row) {
+        let fields = self.currency_fields();
+        let total = self.totals.entry(party.to_string()).or_insert_with(|| {
+            let mut total = Row::new();
+            total.insert("party".into(), Value::from(party));
+            total.insert("bold".into(), Value::from(1));
+            for field in &fields {
+                total.insert(field.clone(), number(0.0));
+            }
+            total
+        });
+        for field in &fields {
+            let sum = num(total, field) + num(row, field);
+            total.insert(field.clone(), number(sum));
+        }
+        total.insert(
+            "currency".into(),
+            row.get("currency").cloned().unwrap_or(Value::Null),
+        );
+    }
+
+    fn append_subtotal(&mut self) {
+        let Some(total) = self.totals.get(&self.previous_party).cloned() else {
+            return;
+        };
+        self.data.push(total.clone());
+        self.data.push(Row::new());
+        if !on(self.filters, "in_party_currency") {
+            self.add_to_total("Total", &total);
+        }
+    }
+
+    /// `allocate_future_payments`.
+    fn allocate_future(&mut self, b: &Balance, row: &mut Row) {
+        if !on(self.filters, "show_future_payments") {
+            return;
+        }
+        let in_party = on(self.filters, "in_party_currency");
+        let mut remaining = b.outstanding;
+        let mut future_amount = 0.0;
+        let mut references: Vec<String> = Vec::new();
+        let key = (b.voucher_no.clone(), b.party.clone());
+        if let Some(futures) = self.futures.get_mut(&key) {
+            for future in futures {
+                let available = if in_party {
+                    &mut future.amount
+                } else {
+                    &mut future.base_amount
+                };
+                if remaining != 0.0 && *available != 0.0 {
+                    let amount = available.min(remaining);
+                    future_amount += amount;
+                    *available -= amount;
+                    remaining = b.outstanding - future_amount;
+                    references.push(future.label.clone());
+                }
+            }
+        }
+        row.insert("future_amount".into(), number(future_amount));
+        row.insert("remaining_balance".into(), number(remaining));
+        if !references.is_empty() {
+            row.insert("future_ref".into(), Value::from(references.join(", ")));
+        }
+    }
+
+    fn append(&mut self, ctx: &mut Ctx<'_>, b: &Balance) -> Result<()> {
+        let mut row = Row::new();
+        let text = |s: &str| if s.is_empty() { Value::Null } else { Value::from(s) };
+        let day = |d: Option<NaiveDate>| d.map_or(Value::Null, |d| Value::from(d.to_string()));
+        row.insert("voucher_type".into(), Value::from(b.voucher_type.as_str()));
+        row.insert("voucher_no".into(), Value::from(b.voucher_no.as_str()));
+        row.insert("party".into(), Value::from(b.party.as_str()));
+        row.insert("party_type".into(), Value::from(b.party_type.as_str()));
+        row.insert("party_account".into(), Value::from(b.account.as_str()));
+        row.insert("posting_date".into(), day(b.posting_date));
+        row.insert(
+            "account_currency".into(),
+            Value::from(b.account_currency.as_str()),
+        );
+        row.insert("cost_center".into(), text(&b.cost_center));
+        row.insert("project".into(), text(&b.project));
+        if on(self.filters, "show_remarks") {
+            row.insert("remarks".into(), text(&b.remarks));
+        }
+        for (field, value) in [
+            ("invoiced", b.invoiced),
+            ("paid", b.paid),
+            ("credit_note", b.credit_note),
+            ("outstanding", b.outstanding),
+            ("invoiced_in_account_currency", b.invoiced_ac),
+            ("paid_in_account_currency", b.paid_ac),
+            ("credit_note_in_account_currency", b.credit_note_ac),
+            ("outstanding_in_account_currency", b.outstanding_ac),
+            ("invoice_grand_total", b.invoice_grand_total),
+        ] {
+            row.insert(field.into(), number(value));
+        }
+        if b.due_date.is_some() {
+            row.insert("due_date".into(), day(b.due_date));
+            row.insert("payment_term".into(), text(&b.payment_term));
+        }
+        self.allocate_future(b, &mut row);
+        self.set_invoice_details(b, &mut row);
+        self.set_party_details(ctx, b, &mut row)?;
+        let currency =
+            if on(self.filters, "in_party_currency") || !get(self.filters, "party_account").is_empty() {
+                b.account_currency.as_str()
+            } else {
+                self.company_currency
+            };
+        row.insert("currency".into(), Value::from(currency));
+        // set_ageing
+        let entry_date = match get(self.filters, "ageing_based_on") {
+            "Due Date" => date(&row, "due_date").or(b.posting_date),
+            "Supplier Invoice Date" => date(&row, "bill_date").or(b.posting_date),
+            _ => b.posting_date,
+        };
+        let (age, buckets, total_due) = ageing(b.outstanding, entry_date, self.age_as_on, self.ranges);
+        row.insert("age".into(), Value::from(age));
+        for (i, value) in buckets.iter().enumerate() {
+            row.insert(format!("range{i}"), number(*value));
+        }
+        row.insert("total_due".into(), number(total_due));
+        if on(self.filters, "group_by_party") {
+            self.add_to_total(&b.party, &row);
+            if !self.previous_party.is_empty() && self.previous_party != b.party {
+                self.append_subtotal();
+            }
+            self.previous_party.clone_from(&b.party);
+        }
+        self.data.push(row);
+        Ok(())
+    }
+
+    fn set_invoice_details(&self, b: &Balance, row: &mut Row) {
+        if let Some(details) = self.invoice_details.get(&b.voucher_no) {
+            let fields: &[&str] = if self.account_type == "Receivable" && b.voucher_type == "Sales Invoice" {
+                &["due_date", "po_no", "sales_partner", "is_return"]
+            } else if b.voucher_type == "Journal Entry" || self.account_type == "Payable" {
+                &["due_date", "bill_no", "bill_date", "is_return"]
+            } else {
+                &["due_date", "is_return"]
+            };
+            for f in fields {
+                if *f == "due_date" && b.due_date.is_some() {
+                    continue;
+                }
+                if let Some(v) = details.get(*f) {
+                    row.insert((*f).into(), v.clone());
+                }
+            }
+        }
+        if b.voucher_type != "Sales Invoice" {
+            return;
+        }
+        if let Some(notes) = self.delivery_notes.get(&b.voucher_no) {
+            let joined = notes.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            row.insert("delivery_notes".into(), Value::from(joined));
+        }
+        if let Some(team) = self.sales_teams.get(&b.voucher_no) {
+            row.insert("sales_person".into(), Value::from(team.join(", ")));
+        }
+    }
+
+    fn set_party_details(&mut self, ctx: &mut Ctx<'_>, b: &Balance, row: &mut Row) -> Result<()> {
+        let receivable = self.account_type == "Receivable";
+        let party_doctype = if receivable { "Customer" } else { "Supplier" };
+        if b.party.is_empty() || !ctx.registry.has(party_doctype) {
+            return Ok(());
+        }
+        let details = match self.party_details.get(&b.party) {
+            Some(details) => details.clone(),
+            None => {
+                let found = frappe_core::store::get(ctx.store, party_doctype, &b.party)?.unwrap_or_default();
+                self.party_details.insert(b.party.clone(), found.clone());
+                found
+            }
+        };
+        let fields: &[&str] = if receivable {
+            &[
+                "customer_name",
+                "territory",
+                "customer_group",
+                "customer_primary_contact",
+            ]
+        } else {
+            &["supplier_name", "supplier_group"]
+        };
+        for f in fields {
+            row.insert((*f).into(), details.get(*f).cloned().unwrap_or(Value::Null));
+        }
+        Ok(())
+    }
+}
+
+/// Delivery Note per Sales Invoice (`build_delivery_note_map`).
+fn delivery_note_map(
+    ctx: &mut Ctx<'_>,
+    invoices: &HashSet<String>,
+) -> Result<HashMap<String, BTreeSet<String>>> {
+    let mut out: HashMap<String, BTreeSet<String>> = HashMap::new();
+    if ctx.registry.has("Sales Invoice Item") {
+        for r in ctx.store.find("Sales Invoice Item", &[])? {
+            let (parent, note) = (get(&r, "parent"), get(&r, "delivery_note"));
+            if invoices.contains(parent) && !note.is_empty() {
+                out.entry(parent.to_string())
+                    .or_default()
+                    .insert(note.to_string());
+            }
+        }
+    }
+    if ctx.registry.has("Delivery Note Item") {
+        for r in ctx.store.find("Delivery Note Item", &[])? {
+            let invoice = get(&r, "against_sales_invoice");
+            if invoices.contains(invoice) {
+                out.entry(invoice.to_string())
+                    .or_default()
+                    .insert(get(&r, "parent").to_string());
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn run(ctx: &mut Ctx<'_>, filters: &Row, account_type: &str) -> Result<ReportResult> {
@@ -184,6 +756,18 @@ fn run(ctx: &mut Ctx<'_>, filters: &Row, account_type: &str) -> Result<ReportRes
         .map(|a| get(a, "name").to_string())
         .collect();
     let parties = list(filters, "party");
+    let party_filter = PartyFilter::of(ctx, filters, account_type)?;
+    let persons = if account_type == "Receivable" {
+        sales_person_records(ctx, filters)?
+    } else {
+        None
+    };
+    let partners = tree_filter(ctx, filters, "sales_partner", "Sales Partner")?;
+    let partner_invoices: HashSet<String> = invoice_details
+        .values()
+        .filter(|r| partners.contains(get(r, "sales_partner")))
+        .map(|r| get(r, "name").to_string())
+        .collect();
     let cost_centers = with_children(ctx, "Cost Center", &list(filters, "cost_center"))?;
     let projects = list(filters, "project");
     let mut ple: Vec<Row> = ctx
@@ -207,10 +791,18 @@ fn run(ctx: &mut Ctx<'_>, filters: &Row, account_type: &str) -> Result<ReportRes
                 && inside(&projects, get(r, "project"))
                 && date(r, "posting_date").is_some_and(|d| d <= report_date)
                 && (account_type != "Receivable" || get(r, "party_type") != "Employee")
+                && party_filter.accepts(r)
         })
         .collect();
+    let group_by_party = on(filters, "group_by_party");
     ple.sort_by(|a, b| {
-        (date(a, "posting_date"), get(a, "party")).cmp(&(date(b, "posting_date"), get(b, "party")))
+        let dates = date(a, "posting_date").cmp(&date(b, "posting_date"));
+        let parties = get(a, "party").cmp(get(b, "party"));
+        if group_by_party {
+            parties.then(dates)
+        } else {
+            dates.then(parties)
+        }
     });
 
     let ignore_accounts = on(filters, "ignore_accounts");
@@ -251,8 +843,17 @@ fn run(ctx: &mut Ctx<'_>, filters: &Row, account_type: &str) -> Result<ReportRes
     }
     // update_voucher_balance
     let is_invoice = |vt: &str| vt == "Sales Invoice" || vt == "Purchase Invoice";
-    let use_account_currency = !party_account.is_empty();
+    let in_party_currency = on(filters, "in_party_currency");
+    let use_account_currency = in_party_currency || !party_account.is_empty();
     for r in &ple {
+        if let Some((customers, invoices)) = &persons {
+            if !customers.contains(get(r, "party")) && !invoices.contains(get(r, "against_voucher_no")) {
+                continue;
+            }
+        }
+        if !partners.is_empty() && !partner_invoices.contains(get(r, "against_voucher_no")) {
+            continue;
+        }
         let against_type = get(r, "against_voucher_type");
         let against_no = get(r, "against_voucher_no");
         // Pembayaran ke nota retur dihitung ke faktur asalnya.
@@ -312,121 +913,99 @@ fn run(ctx: &mut Ctx<'_>, filters: &Row, account_type: &str) -> Result<ReportRes
     }
 
     // build_data
+    let mut sales_teams: HashMap<String, Vec<String>> = HashMap::new();
+    if on(filters, "show_sales_person") && ctx.registry.has("Sales Team") {
+        for r in ctx
+            .store
+            .find("Sales Team", &[("parenttype", Value::from("Sales Invoice"))])?
+        {
+            sales_teams
+                .entry(get(&r, "parent").to_string())
+                .or_default()
+                .push(get(&r, "sales_person").to_string());
+        }
+    }
+    let delivery_notes = if on(filters, "show_delivery_notes") {
+        let invoices: HashSet<String> = ple
+            .iter()
+            .filter(|r| is_invoice(get(r, "voucher_type")))
+            .map(|r| get(r, "voucher_no").to_string())
+            .collect();
+        delivery_note_map(ctx, &invoices)?
+    } else {
+        HashMap::new()
+    };
+    let futures = future_payments(ctx, filters, account_type, report_date)?;
+    let by_terms = on(filters, "based_on_payment_terms");
+    let currencies = Currencies {
+        company: &currency,
+        in_party_currency,
+        use_account_currency,
+        historical: report_date < today,
+    };
+    let mut output = Output {
+        filters,
+        account_type,
+        company_currency: &currency,
+        age_as_on,
+        ranges: &ranges,
+        invoice_details,
+        sales_teams,
+        delivery_notes,
+        party_details: HashMap::new(),
+        futures,
+        totals: HashMap::new(),
+        previous_party: String::new(),
+        data: Vec::new(),
+    };
     let cutoff = 1.0 / 10f64.powi(precision as i32);
-    let mut party_details: HashMap<String, Row> = HashMap::new();
-    let mut data = Vec::new();
     for k in &order {
-        let Some(b) = balances.get(k) else {
+        let Some(balance) = balances.get(k) else {
             continue;
         };
-        let outstanding = rounded(b.invoiced - b.paid - b.credit_note, precision, rounding);
-        let outstanding_ac = rounded(b.invoiced_ac - b.paid_ac - b.credit_note_ac, precision, rounding);
-        if outstanding.abs() < cutoff || outstanding_ac.abs() < cutoff {
+        let mut b = balance.clone();
+        b.outstanding = rounded(b.invoiced - b.paid - b.credit_note, precision, rounding);
+        b.outstanding_ac = rounded(b.invoiced_ac - b.paid_ac - b.credit_note_ac, precision, rounding);
+        b.invoice_grand_total = b.invoiced;
+        if b.outstanding.abs() < cutoff || b.outstanding_ac.abs() < cutoff {
             continue;
         }
-        let mut row = Row::new();
-        let text = |s: &str| if s.is_empty() { Value::Null } else { Value::from(s) };
-        row.insert("voucher_type".into(), Value::from(b.voucher_type.as_str()));
-        row.insert("voucher_no".into(), Value::from(b.voucher_no.as_str()));
-        row.insert("party".into(), Value::from(b.party.as_str()));
-        row.insert("party_type".into(), Value::from(b.party_type.as_str()));
-        row.insert("party_account".into(), Value::from(b.account.as_str()));
-        row.insert(
-            "posting_date".into(),
-            b.posting_date.map_or(Value::Null, |d| Value::from(d.to_string())),
-        );
-        row.insert(
-            "account_currency".into(),
-            Value::from(b.account_currency.as_str()),
-        );
-        row.insert("cost_center".into(), text(&b.cost_center));
-        row.insert("project".into(), text(&b.project));
-        if on(filters, "show_remarks") {
-            row.insert("remarks".into(), text(&b.remarks));
-        }
-        for (field, value) in [
-            ("invoiced", b.invoiced),
-            ("paid", b.paid),
-            ("credit_note", b.credit_note),
-            ("outstanding", outstanding),
-            ("invoiced_in_account_currency", b.invoiced_ac),
-            ("paid_in_account_currency", b.paid_ac),
-            ("credit_note_in_account_currency", b.credit_note_ac),
-            ("outstanding_in_account_currency", outstanding_ac),
-            ("invoice_grand_total", b.invoiced),
-        ] {
-            row.insert(field.into(), number(value));
-        }
-        // set_invoice_details
-        if let Some(details) = invoice_details.get(&b.voucher_no) {
-            let fields: &[&str] = if account_type == "Receivable" && b.voucher_type == "Sales Invoice" {
-                &["due_date", "po_no", "sales_partner", "is_return"]
-            } else if b.voucher_type == "Journal Entry" || account_type == "Payable" {
-                &["due_date", "bill_no", "bill_date", "is_return"]
-            } else {
-                &["due_date", "is_return"]
-            };
-            for f in fields {
-                if let Some(v) = details.get(*f) {
-                    row.insert((*f).into(), v.clone());
-                }
+        let terms = match output.invoice_details.get(&b.voucher_no) {
+            Some(invoice) if by_terms && is_invoice(&b.voucher_type) => {
+                payment_terms(ctx, &b, invoice, &currencies)?
             }
-        }
-        // set_party_details
-        if !b.party.is_empty() && ctx.registry.has(party_doctype) {
-            let details = match party_details.get(&b.party) {
-                Some(details) => details.clone(),
-                None => {
-                    let found =
-                        frappe_core::store::get(ctx.store, party_doctype, &b.party)?.unwrap_or_default();
-                    party_details.insert(b.party.clone(), found.clone());
-                    found
-                }
-            };
-            let fields: &[&str] = if account_type == "Receivable" {
-                &[
-                    "customer_name",
-                    "territory",
-                    "customer_group",
-                    "customer_primary_contact",
-                ]
-            } else {
-                &["supplier_name", "supplier_group"]
-            };
-            for f in fields {
-                row.insert((*f).into(), details.get(*f).cloned().unwrap_or(Value::Null));
-            }
-        }
-        row.insert(
-            "currency".into(),
-            Value::from(if use_account_currency {
-                b.account_currency.as_str()
-            } else {
-                currency.as_str()
-            }),
-        );
-        // set_ageing
-        let entry_date = match get(filters, "ageing_based_on") {
-            "Due Date" => date(&row, "due_date").or(b.posting_date),
-            "Supplier Invoice Date" => date(&row, "bill_date").or(b.posting_date),
-            _ => b.posting_date,
+            _ => None,
         };
-        let (age, buckets, total_due) = ageing(outstanding, entry_date, age_as_on, &ranges);
-        row.insert("age".into(), Value::from(age));
-        for (i, value) in buckets.iter().enumerate() {
-            row.insert(format!("range{i}"), number(*value));
+        let Some(terms) = terms else {
+            output.append(ctx, &b)?;
+            continue;
+        };
+        for term in terms.rows.iter().filter(|t| t.outstanding > 0.0) {
+            output.append(ctx, term)?;
         }
-        row.insert("total_due".into(), number(total_due));
-        data.push(row);
+        // allocate_extra_payments_or_credits
+        let mut rest = terms.rest;
+        if rest.paid > 0.0 || rest.credit_note > 0.0 {
+            rest.invoiced = 0.0;
+            rest.outstanding = -rest.paid - rest.credit_note;
+            output.append(ctx, &rest)?;
+        }
+    }
+    if group_by_party {
+        output.append_subtotal();
+        if !output.data.is_empty() {
+            let total = output.totals.get("Total").cloned().unwrap_or_default();
+            output.data.push(total);
+        }
     }
     Ok(ReportResult {
-        columns: columns(account_type, &ranges, on(filters, "show_remarks")),
-        result: data,
+        columns: columns(account_type, &ranges, filters),
+        result: output.data,
         ..ReportResult::default()
     })
 }
 
-fn columns(account_type: &str, ranges: &[String], show_remarks: bool) -> Vec<Column> {
+fn columns(account_type: &str, ranges: &[String], filters: &Row) -> Vec<Column> {
     let mut columns = Vec::new();
     let mut add = |label: &str, fieldname: &str, fieldtype: &str, options: Option<&str>, width: u32| {
         let mut c = Column::new(fieldname, label, fieldtype);
@@ -471,6 +1050,16 @@ fn columns(account_type: &str, ranges: &[String], show_remarks: bool) -> Vec<Col
         add("Bill No", "bill_no", "Data", None, 120);
         add("Bill Date", "bill_date", "Date", None, 120);
     }
+    if on(filters, "based_on_payment_terms") {
+        add("Payment Term", "payment_term", "Data", None, 120);
+        add(
+            "Invoice Grand Total",
+            "invoice_grand_total",
+            "Currency",
+            None,
+            120,
+        );
+    }
     add("Invoiced Amount", "invoiced", "Currency", None, 120);
     add("Paid Amount", "paid", "Currency", None, 120);
     let note = if account_type == "Receivable" {
@@ -498,8 +1087,16 @@ fn columns(account_type: &str, ranges: &[String], show_remarks: bool) -> Vec<Col
         }
     }
     add("Currency", "currency", "Link", Some("Currency"), 80);
+    if on(filters, "show_future_payments") {
+        add("Future Payment Ref", "future_ref", "Data", None, 120);
+        add("Future Payment Amount", "future_amount", "Currency", None, 120);
+        add("Remaining Balance", "remaining_balance", "Currency", None, 120);
+    }
     if account_type == "Receivable" {
         add("Customer LPO", "po_no", "Data", None, 120);
+        if on(filters, "show_delivery_notes") {
+            add("Delivery Notes", "delivery_notes", "Data", None, 120);
+        }
         add("Territory", "territory", "Link", Some("Territory"), 120);
         add(
             "Customer Group",
@@ -508,6 +1105,12 @@ fn columns(account_type: &str, ranges: &[String], show_remarks: bool) -> Vec<Col
             Some("Customer Group"),
             120,
         );
+        if on(filters, "show_sales_person") {
+            add("Sales Person", "sales_person", "Data", None, 120);
+        }
+        if !list(filters, "sales_partner").is_empty() {
+            add("Sales Partner", "sales_partner", "Data", None, 120);
+        }
     } else {
         add(
             "Supplier Group",
@@ -517,7 +1120,7 @@ fn columns(account_type: &str, ranges: &[String], show_remarks: bool) -> Vec<Col
             120,
         );
     }
-    if show_remarks {
+    if on(filters, "show_remarks") {
         add("Remarks", "remarks", "Text", None, 200);
     }
     columns

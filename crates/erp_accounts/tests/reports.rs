@@ -535,15 +535,59 @@ fn accounts_receivable_ageing() -> Result<()> {
             .iter()
             .map(|r| (text(r, "voucher_no"), amt(r, "outstanding")))
             .collect::<Vec<_>>(),
-        vec![(first, 600_000)]
+        vec![(first.clone(), 600_000)]
+    );
+    // future payments: pelunasan sesudah tanggal laporan tampil di kolom terpisah
+    let early = filters(
+        json!({"company": "_C", "report_date": "2026-09-30", "age_as_on": "Report Date",
+        "show_future_payments": 1}),
+    )?;
+    let out = report::run(&mut ctx, "Accounts Receivable", &early)?;
+    let future: Vec<(String, i64, i64, i64, String)> = out
+        .result
+        .iter()
+        .map(|r| {
+            (
+                text(r, "voucher_no"),
+                amt(r, "outstanding"),
+                amt(r, "future_amount"),
+                amt(r, "remaining_balance"),
+                text(r, "future_ref"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        future,
+        vec![(first, 1_000_000, 400_000, 600_000, "/2026-10-01".to_string())]
+    );
+    // group by party: subtotal per pihak lalu Total
+    let grouped = filters(
+        json!({"company": "_C", "report_date": "2026-12-22", "age_as_on": "Report Date",
+        "group_by_party": 1}),
+    )?;
+    let out = report::run(&mut ctx, "Accounts Receivable", &grouped)?;
+    assert_eq!(
+        out.result
+            .iter()
+            .map(|r| (text(r, "party"), amt(r, "outstanding"), amt(r, "bold")))
+            .collect::<Vec<_>>(),
+        vec![
+            ("Ani".to_string(), 500_000, 0),
+            ("Ani".to_string(), 500_000, 1),
+            (String::new(), 0, 0),
+            ("Budi".to_string(), 600_000, 0),
+            ("Budi".to_string(), 600_000, 1),
+            (String::new(), 0, 0),
+            ("Total".to_string(), 1_100_000, 1),
+        ]
     );
     // Accounts Payable: tidak ada akun hutang bersaldo
     let out = report::run(&mut ctx, "Accounts Payable", &f)?;
     assert!(out.result.is_empty());
-    let f = filters(json!({"company": "_C", "group_by_party": 1}))?;
+    let f = filters(json!({"company": "_C", "for_revaluation_journals": 1}))?;
     assert_eq!(
         message(report::run(&mut ctx, "Accounts Receivable", &f)),
-        "Filter group_by_party is not supported yet"
+        "Filter for_revaluation_journals is not supported yet"
     );
     Ok(())
 }

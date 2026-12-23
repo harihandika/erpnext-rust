@@ -285,12 +285,12 @@ fn invoice(ctx: &mut Ctx<'_>, posting: &str, due: &str, template: Option<&str>) 
     Ok(si)
 }
 
-fn pay(ctx: &mut Ctx<'_>, invoice: &str) -> Result<PaymentEntry> {
+fn pay(ctx: &mut Ctx<'_>, invoice: &str, amount: i64) -> Result<PaymentEntry> {
     let mut pe: PaymentEntry = serde_json::from_value(
         json!({"payment_type": "Receive", "company": "_C", "party_type": "Customer",
         "party": "Budi", "naming_series": "ACC-PAY-.YYYY.-", "paid_from": "Piutang - C", "paid_to": "Kas - C",
-        "paid_amount": 100_000, "references": [{"reference_doctype": "Sales Invoice",
-        "reference_name": invoice, "allocated_amount": 100_000}]}),
+        "paid_amount": amount, "references": [{"reference_doctype": "Sales Invoice",
+        "reference_name": invoice, "allocated_amount": amount}]}),
     )?;
     document::insert(ctx, &mut pe)?;
     document::submit(ctx, &mut pe)?;
@@ -340,6 +340,76 @@ fn payment_schedule_from_template() -> Result<()> {
     let dunning = create_dunning(&mut ctx, &si.base.name)?;
     assert_eq!(dunning.overdue_payments.len(), 1);
     assert_eq!(dunning.total_outstanding.normalize(), dec("30000"));
+
+    // AR per termin: pembayaran 40.000 melunasi termin pertama, sisanya mengurangi termin kedua
+    let by_terms = json!({"company": "_C", "report_date": "2026-12-22", "age_as_on": "Report Date",
+        "based_on_payment_terms": 1, "ageing_based_on": "Due Date"});
+    pay(&mut ctx, &si.base.name, 40_000)?;
+    assert_eq!(
+        receivable(&mut ctx, by_terms)?,
+        vec![(day(12, 31), 70_000, 10_000, 60_000)]
+    );
+    Ok(())
+}
+
+/// (due date, invoiced, paid, outstanding) baris Accounts Receivable.
+fn receivable(ctx: &mut Ctx<'_>, filters: Value) -> Result<Vec<(Option<NaiveDate>, i64, i64, i64)>> {
+    let out = report::run(ctx, "Accounts Receivable", &row(filters)?)?;
+    let amount = |r: &Row, k: &str| r.get(k).and_then(Value::as_f64).unwrap_or(0.0).round() as i64;
+    Ok(out
+        .result
+        .iter()
+        .map(|r| {
+            let due = r
+                .get("due_date")
+                .and_then(Value::as_str)
+                .and_then(|d| d.parse().ok());
+            (
+                due,
+                amount(r, "invoiced"),
+                amount(r, "paid"),
+                amount(r, "outstanding"),
+            )
+        })
+        .collect())
+}
+
+#[test]
+fn receivable_sales_filters() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(
+            json!({"name": "Budi", "customer_name": "Budi", "customer_group": "Retail", "territory": "Bali",
+            "docstatus": 0}),
+        )?,
+    )?;
+    let si = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    ctx.store.insert(
+        "Sales Team",
+        row(
+            json!({"name": "team1", "parent": si.base.name, "parenttype": "Sales Invoice",
+            "parentfield": "sales_team", "sales_person": "Sari", "docstatus": 1}),
+        )?,
+    )?;
+    let base = |extra: (&str, Value)| {
+        let mut filters = json!({"company": "_C", "report_date": "2026-12-22"});
+        filters[extra.0] = extra.1;
+        filters
+    };
+    let found = vec![(day(12, 31), 100_000, 0, 100_000)];
+    for (key, value) in [
+        ("customer_group", "Retail"),
+        ("territory", "Bali"),
+        ("sales_person", "Sari"),
+    ] {
+        assert_eq!(receivable(&mut ctx, base((key, json!([value]))))?, found, "{key}");
+        assert!(
+            receivable(&mut ctx, base((key, json!(["Lain"]))))?.is_empty(),
+            "{key}"
+        );
+    }
+    assert!(receivable(&mut ctx, base(("sales_partner", json!(["Mitra"]))))?.is_empty());
     Ok(())
 }
 
@@ -361,7 +431,7 @@ fn dunning_follows_payment() -> Result<()> {
     document::insert(&mut ctx, &mut dunning)?;
     document::submit(&mut ctx, &mut dunning)?;
     assert_eq!(dunning_status(&mut ctx, &dunning.base.name)?, "Unresolved");
-    pay(&mut ctx, &si.base.name)?;
+    pay(&mut ctx, &si.base.name, 100_000)?;
     // bunga dan biaya belum dibayar
     assert_eq!(dunning_status(&mut ctx, &dunning.base.name)?, "Unresolved");
 
@@ -372,7 +442,7 @@ fn dunning_follows_payment() -> Result<()> {
     free.rate_of_interest = Decimal::ZERO;
     document::insert(&mut ctx, &mut free)?;
     document::submit(&mut ctx, &mut free)?;
-    let mut payment = pay(&mut ctx, &other.base.name)?;
+    let mut payment = pay(&mut ctx, &other.base.name, 100_000)?;
     assert_eq!(dunning_status(&mut ctx, &free.base.name)?, "Resolved");
     document::cancel(&mut ctx, &mut payment)?;
     assert_eq!(dunning_status(&mut ctx, &free.base.name)?, "Unresolved");
