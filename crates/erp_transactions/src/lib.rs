@@ -36,6 +36,7 @@ pub mod status_updater;
 pub mod stock_controller;
 pub mod stock_gl;
 pub mod subcontracting_controller;
+pub mod subcontracting_inward_controller;
 pub mod taxes_and_totals;
 pub mod transaction_base;
 pub mod trends;
