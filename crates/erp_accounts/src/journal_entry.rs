@@ -15,21 +15,22 @@ use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
-use frappe_core::document::Controller;
+use frappe_core::document::{self, Controller};
 use frappe_core::float::rounded;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
+use frappe_core::method::Method;
 use frappe_core::num::cint;
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result, single};
+use frappe_core::{Ctx, Error, Perm, Registry, Result, single};
 
 use crate::bank::remove_from_bank_transaction;
 use crate::budget::validate_posted_expenses;
-use crate::common::{exchange_rate, set_advance_paid};
+use crate::common::{exchange_rate, require, set_advance_paid};
 use crate::dunning::{outstanding_snapshot, refresh_changed};
 use crate::sales_invoice::refresh_status;
 use crate::{JournalEntry, JournalEntryAccount};
@@ -752,4 +753,111 @@ impl Controller for JournalEntry {
         refresh_changed(ctx, &before)?;
         self.update_references(ctx)
     }
+}
+
+/// `map_reverse_journal_entry` (ACC-06-003): draft pembalik (debit dan kredit ditukar) dari jurnal tersubmit.
+/// Field `no_copy` tidak ikut; `cheque_no`/`cheque_date` disalin hanya untuk Bank Entry.
+pub fn map_reverse_journal_entry(ctx: &mut Ctx<'_>, source: &str) -> Result<JournalEntry> {
+    let original: JournalEntry = document::get(ctx, source)?;
+    if let Some(of) = set(&original.reversal_of) {
+        return Err(Error::validation(format!(
+            "{source} is already a Reverse Journal Entry of {of}. Cancel it instead of reversing it."
+        )));
+    }
+    let filters = [
+        ("reversal_of", Value::from(source)),
+        ("docstatus", Value::from(1)),
+    ];
+    if let Some(existing) = ctx.store.find(JournalEntry::DOCTYPE, &filters)?.first() {
+        let name = existing.get("name").and_then(Value::as_str).unwrap_or("");
+        return Err(Error::validation(format!(
+            "A Reverse Journal Entry {name} already exists for this Journal Entry."
+        )));
+    }
+    if original.base.docstatus != DocStatus::Submitted {
+        return Err(Error::validation(
+            "Cannot map because following condition fails: docstatus=1",
+        ));
+    }
+    let mut doc = serde_json::to_value(&original)?;
+    let identity = [
+        "name",
+        "docstatus",
+        "creation",
+        "modified",
+        "owner",
+        "modified_by",
+        "amended_from",
+    ];
+    let no_copy = [
+        "title",
+        "posting_date",
+        "user_remark",
+        "total_debit",
+        "total_credit",
+        "difference",
+        "total_amount_currency",
+        "total_amount",
+        "total_amount_in_words",
+        "clearance_date",
+        "remark",
+        "pay_to_recd_from",
+        "select_print_heading",
+        "payment_order",
+        "auto_repeat",
+        "from_template",
+        "is_system_generated",
+        "party_not_required",
+    ];
+    if let Some(map) = doc.as_object_mut() {
+        for key in identity.iter().chain(&no_copy) {
+            map.remove(*key);
+        }
+        if s(&original.voucher_type) != "Bank Entry" {
+            map.remove("cheque_no");
+            map.remove("cheque_date");
+        }
+    }
+    let line_no_copy = [
+        "parent",
+        "reference_due_date",
+        "is_advance",
+        "user_remark",
+        "against_account",
+        "reference_detail_no",
+        "advance_voucher_type",
+        "advance_voucher_no",
+    ];
+    if let Some(lines) = doc.get_mut("accounts").and_then(Value::as_array_mut) {
+        for line in lines.iter_mut().filter_map(Value::as_object_mut) {
+            for key in identity.iter().chain(&line_no_copy) {
+                line.remove(*key);
+            }
+            for (debit, credit) in [
+                ("debit", "credit"),
+                ("debit_in_account_currency", "credit_in_account_currency"),
+            ] {
+                let (a, b) = (line.remove(debit), line.remove(credit));
+                line.insert(debit.into(), b.unwrap_or(Value::from(0)));
+                line.insert(credit.into(), a.unwrap_or(Value::from(0)));
+            }
+        }
+    }
+    doc["reversal_of"] = Value::from(source);
+    doc["posting_date"] = Value::from(ctx.now().date().to_string());
+    Ok(serde_json::from_value(doc)?)
+}
+
+/// Endpoint Journal Entry.
+pub fn register(reg: &mut Registry) {
+    reg.whitelist(
+        "erpnext.accounts.doctype.journal_entry.mapper.make_reverse_journal_entry",
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let source = args.get("source_name").and_then(Value::as_str).unwrap_or("");
+            require(ctx, JournalEntry::DOCTYPE, Perm::Read, source)?;
+            require(ctx, JournalEntry::DOCTYPE, Perm::Create, "")?;
+            Ok(serde_json::to_value(map_reverse_journal_entry(ctx, source)?)?)
+        })
+        .methods(&["POST"]),
+    );
 }
