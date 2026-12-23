@@ -10,6 +10,7 @@
 pub mod accounts_controller;
 pub mod api;
 pub mod apply;
+pub mod budget_controller;
 pub mod buying_controller;
 pub mod exchange;
 pub mod get_item_details;
