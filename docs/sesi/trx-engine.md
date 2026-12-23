@@ -7,10 +7,21 @@ sesi utama yang memindahkannya.
 or your spending limit needs to be increased"). Perlu diperbaiki di Billing & plans akun GitHub sebelum ada kode
 yang bisa diverifikasi (tes lokal tidak bisa dipakai di mesin ini).
 
-- SHA terakhir lolos CI penuh: `19c889c` (gabungan `origin/main`, run 51285210784).
-- `fd8918f`: Format, Clippy, dan tes memori lolos; PostgreSQL gagal hanya di
-  `autoincrement_names_parents_and_children` (update baris bernama bigint).
-- `7ca3c12` (controller kecil) dan `4c0aa0b` (perbaikan bigint): **belum diverifikasi sama sekali**.
+- **Commit hijau terakhir:** `19c889c` (gabungan `origin/main`, run 51285210784; memori dan PostgreSQL).
+- **Belum diverifikasi CI** (semua commit kode sesudah `19c889c`):
+
+| Commit | Isi | Hasil CI |
+|---|---|---|
+| `d50fede` | `run_doc_method`, `msgprint`, `autoincrement`, DocType email, pendaftaran di server | PostgreSQL gagal (`_user_tags` ganda); tes memori lolos |
+| `9d9d1fa` | `safe_eval`, template Jinja, perbaikan `_user_tags` | Clippy gagal, tes tidak jalan |
+| `281313c` | Pricing Rule ber-condition | Tidak dijalankan sendiri |
+| `fd8918f` | Perbaikan Clippy (memuat `281313c`) | Format, Clippy, memori lolos; PostgreSQL gagal satu tes (update baris bernama bigint) |
+| `7ca3c12` | Tutup baris item, permission company, template cetak, peta qty | Belum pernah jalan |
+| `4c0aa0b` | Perbaikan update bigint di PostgreSQL | Belum pernah jalan |
+
+Saat CI hidup lagi: jalankan ulang run commit terakhir (run untuk `4c0aa0b` adalah 51291039934; commit sesudahnya
+hanya dokumen, jadi run terbaru cabang ini memuat semua kode di atas) dan perbaiki kegagalan sebelum menambah kode.
+Tugas yang bergantung pada commit di tabel tidak ditandai `selesai`.
 
 ## Ringkasan
 
@@ -43,7 +54,7 @@ kode Python, belum dibandingkan otomatis.
 | TRX-09-006 endpoint `sales_and_purchase_return.py` | selesai | `get_payment_data`, `get_invoice_item_returned_qty`, `is_invoice_returnable`. |
 | TRX-09-008 endpoint `stock_controller.py` | dikerjakan | Ada: `check_item_quality_inspection`. Belum: `make_quality_inspections` (membuat dokumen) dan tiga preview ledger (butuh format laporan). |
 | TRX-09-001 endpoint `accounts_controller.py` | belum | Butuh `run_doc_method`, render alamat, dan `set_advances` yang belum ada. |
-| TRX-09-003 `update_closed_status` | dikerjakan | Endpoint ada di `item_close`, hanya didaftarkan bila CRUD Sales Order dan Purchase Order dilayani Rust. Belum lulus CI. |
+| TRX-09-003 `update_closed_status` | dikerjakan | Endpoint ada di `item_close`, hanya didaftarkan bila CRUD Sales Order dan Purchase Order dilayani Rust. Belum diverifikasi CI. |
 | TRX-09-004 endpoint `item_variant.py` | belum | Butuh pembuatan Item varian (`copy_attributes_to_variant`); `get_variant` sebagian saja akan merusak jalur manufacturer. |
 | TRX-09-007 `process_item_selection` | belum | Method dokumen, butuh controller Selling. |
 | TRX-09-009, TRX-09-010 | belum | Milik crate `erp_subcontracting`. |
@@ -51,10 +62,10 @@ kode Python, belum dibandingkan otomatis.
 | TRX-04-023 `pricing_rule.py` | dikerjakan | Ada: cari, saring, dan terapkan Pricing Rule per item (diskon, rate, margin, barang gratis), dipakai `get_item_details`; aturan tingkat transaksi (`pricing_transaction`: diskon dokumen, barang gratis, dipanggil `validate`); validasi dan hitungan pemakaian kupon. Belum: Promotional Scheme, endpoint `apply_pricing_rule`/`remove_pricing_rules` (butuh `validate_pricing_context`), validasi DocType Pricing Rule. Fungsi kupon belum dipanggil hook submit/cancel (controller invoice ada di crate modul). Aturan ber-`condition` dievaluasi dengan `safe_eval` (yang gagal dievaluasi dilewati, seperti Python). |
 | TRX-04-008 `queries.py` | selesai | Ke-28 query sudah diport (lihat TRX-09-005). |
 | TRX-04-019 `draft_links.py` | selesai | `get_existing_drafts` (lihat TRX-09-002). |
-| TRX-04-017 `item_close.py` | dikerjakan | `item_close`. Belum: validasi stok reserved dan subkontrak, qty Bin, Blanket Order; persen tagihan dari `billed_amt`/`amount`. Belum lulus CI. |
-| TRX-04-018 `linked_company_permission.py` | dikerjakan | `linked_company_permission` (hook permission dan list). Belum lulus CI. |
-| TRX-04-020 `print_settings.py` | dikerjakan | `print_settings` (peta template; Rust belum merender Print Format). Belum lulus CI. |
-| TRX-04-021 `mapper.py` | dikerjakan | `mapper::get_qty_already_mapped`. Belum lulus CI. |
+| TRX-04-017 `item_close.py` | dikerjakan | `item_close`. Belum: validasi stok reserved dan subkontrak, qty Bin, Blanket Order; persen tagihan dari `billed_amt`/`amount`. Belum diverifikasi CI. |
+| TRX-04-018 `linked_company_permission.py` | dikerjakan | `linked_company_permission` (hook permission dan list). Belum diverifikasi CI. |
+| TRX-04-020 `print_settings.py` | dikerjakan | `print_settings` (peta template; Rust belum merender Print Format). Belum diverifikasi CI. |
+| TRX-04-021 `mapper.py` | dikerjakan | `mapper::get_qty_already_mapped`. Belum diverifikasi CI. |
 | TRX-04-002, 004, 009, 011 s.d. 016 | belum | |
 | TRX-06-001 s.d. TRX-06-003 (pemetaan) | belum | |
 
