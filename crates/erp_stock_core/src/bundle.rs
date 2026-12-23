@@ -393,7 +393,6 @@ fn lines_for(ctx: &mut Ctx<'_>, req: &Request) -> Result<Vec<Line>> {
         ));
     }
     // qty di atas sudah dicek bulat
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let count = quantity.round() as usize;
     if outward {
         let names = if req.serial_nos.is_empty() {
@@ -643,7 +642,6 @@ fn pick_serials(ctx: &mut Ctx<'_>, req: &Request, batch_no: &str, count: usize) 
         _ => rows.sort_by_key(|r| key(r, "creation")),
     }
     if rows.len() < count {
-        #[allow(clippy::cast_precision_loss)]
         return not_enough(req, rows.len() as f64, count as f64);
     }
     Ok(rows
