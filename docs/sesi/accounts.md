@@ -5,7 +5,11 @@ file bersama tidak diubah di sesi ini.
 
 Commit kode terakhir yang lulus CI (memori + PostgreSQL): `bd6ddb1` (run 51287710088).
 
-**Belum diverifikasi CI** (semua commit sesudah `bd6ddb1`; belum pernah dikompilasi, jangan tandai `selesai`):
+**Terverifikasi sebagian** (run 51292006490 pada `ab0a315`): format, clippy, dan seluruh tes memori lulus untuk
+semua commit di bawah. Tes PostgreSQL: 4 tes (`banking.rs` 3, `invoice_payment.rs` 1) gagal "out of shared memory /
+max_locks_per_transaction" karena skema tes dibuat dalam satu transaksi dan runner repo publik menjalankan lebih
+banyak tes sekaligus. Perbaikannya ada di branch trx-engine (`6a14536`, `frappe_core/src/pg.rs`); sesudah masuk
+`main`, gabungkan `main` ke branch ini dan jalankan ulang CI. Jangan tandai `selesai` sebelum PostgreSQL hijau.
 
 | Commit | Isi | Status usulan |
 |---|---|---|
@@ -14,11 +18,6 @@ Commit kode terakhir yang lulus CI (memori + PostgreSQL): `bd6ddb1` (run 5128771
 | `d742d40` | ACC-07-049 Share Balance, ACC-07-050 Share Ledger, ACC-07-046 Sales Partners Commission, ACC-07-015 Cheques and Deposits Incorrectly Cleared | dikerjakan |
 | `f293b67` | ACC-08-002 tahun buku otomatis; ACC-08-004/007/009 revaluasi kurs otomatis | dikerjakan |
 | `22149a9` dan sesudahnya | ACC-05-019 Payment Order (tipe Payment Entry), ACC-06-004 `make_payment_order`, ACC-06-003 jurnal pembalik | dikerjakan |
-
-Sejak 2026-12-23 08:39 UTC GitHub Actions menolak menjalankan job semua branch ("recent account payments have
-failed or your spending limit needs to be increased"). Setelah tagihan dibereskan, jalankan ulang run commit
-terakhir (`gh run list --branch claude/accounts-f080c3`, lalu `gh run rerun <id>`) dan perbaiki kegagalan sebelum
-melanjutkan.
 
 Catatan untuk tugas di atas:
 
