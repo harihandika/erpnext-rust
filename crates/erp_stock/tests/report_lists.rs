@@ -203,7 +203,7 @@ fn structure_order_and_accounting_reports() -> Result<()> {
         "FIFO Queue vs Qty After Transaction Comparison",
         json!({"item_code": "A"}),
     )?;
-    // saldo tertanam (nol) tidak cocok dengan antrean kosong hanya bila qty berbeda
+    // baris tertanam tanpa saldo dan antrean: keduanya nol, tidak ada yang dilaporkan
     assert!(queue.is_empty());
     Ok(())
 }

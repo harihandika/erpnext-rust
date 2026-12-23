@@ -304,14 +304,13 @@ fn fifo_queue_comparison(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResul
         let serial_without_valuation =
             flag(&found, "has_serial_no") && !flag(&found, "use_serial_no_wise_valuation");
         let mut first_bad = None;
-        for index in 0..entries.len() {
-            let company = text(&entries[index], "company").to_string();
+        for (index, entry) in entries.iter_mut().enumerate() {
+            let company = text(entry, "company").to_string();
             let moving = valuation_method(ctx, &code, &company)? == ValuationMethod::MovingAverage;
-            let batch = text(&entries[index], "batch_no").to_string();
+            let batch = text(entry, "batch_no").to_string();
             let batchwise = !batch.is_empty()
                 && store::get(ctx.store, "Batch", &batch)?
                     .is_some_and(|b| flag(&b, "use_batchwise_valuation"));
-            let entry = &mut entries[index];
             if !batch.is_empty() {
                 entry.insert("use_batchwise_valuation".to_string(), i32::from(batchwise).into());
             }
