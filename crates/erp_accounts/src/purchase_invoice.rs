@@ -47,7 +47,10 @@ impl PurchaseInvoice {
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
-            (self.is_return, "Return / Debit Note"),
+            (
+                self.is_return && self.items.iter().any(|i| i.enable_deferred_expense),
+                "Return of a deferred item",
+            ),
             (self.apply_tds, "Tax Withholding"),
             (!self.advances.is_empty(), "Advances"),
             (self.items.iter().any(|i| i.is_fixed_asset), "Fixed Asset"),
@@ -300,6 +303,9 @@ impl PurchaseInvoice {
             "additional_discount_percentage": float(self.additional_discount_percentage),
             "discount_amount": float(self.discount_amount),
             "disable_rounded_total": self.disable_rounded_total,
+            "is_return": self.is_return,
+            "return_against": s(&self.return_against),
+            "update_outstanding_for_self": self.update_outstanding_for_self,
             "paid_amount": float(self.paid_amount),
             "base_paid_amount": float(self.base_paid_amount),
             "write_off_amount": float(self.write_off_amount),
@@ -416,7 +422,7 @@ impl PurchaseInvoice {
             entry.party_type = Some("Supplier".into());
             entry.party = Some(supplier.clone());
             entry.due_date = self.due_date;
-            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher = Some(self.outstanding_voucher());
             entry.against_voucher_type = Some("Purchase Invoice".into());
             entry.cost_center.clone_from(&self.cost_center);
             gl_map.push(entry.into());
@@ -579,6 +585,57 @@ impl PurchaseInvoice {
 }
 
 impl PurchaseInvoice {
+    /// Voucher yang outstanding-nya diubah entri utang.
+    fn outstanding_voucher(&self) -> String {
+        match set(&self.return_against) {
+            Some(against) if self.is_return && !self.update_outstanding_for_self => against.to_string(),
+            _ => self.base.name.clone(),
+        }
+    }
+
+    fn validate_return(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let Some(against) = set(&self.return_against).map(str::to_string) else {
+            return Ok(());
+        };
+        let lines: Vec<crate::returns::Line> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                (
+                    i + 1,
+                    s(&item.item_code).to_string(),
+                    s(&item.purchase_invoice_item).to_string(),
+                    float(item.qty),
+                    float(item.conversion_factor),
+                )
+            })
+            .collect();
+        let doc = crate::returns::Return {
+            doctype: Self::DOCTYPE,
+            name: &self.base.name,
+            against: &against,
+            company: s(&self.company),
+            party: s(&self.supplier),
+            posting_date: self.posting_date,
+            currency: s(&self.currency),
+            conversion_rate: float(self.conversion_rate),
+        };
+        crate::returns::validate(ctx, &doc, &lines)?;
+        let total = if self.rounded_total.is_zero() {
+            self.grand_total
+        } else {
+            self.rounded_total
+        };
+        if !self.update_outstanding_for_self
+            && !self.is_paid
+            && crate::returns::exceeds_outstanding(ctx, Self::DOCTYPE, &against, float(total))?
+        {
+            self.update_outstanding_for_self = true;
+        }
+        Ok(())
+    }
+
     /// `validate_cash`, `validate_write_off_account`, `_cost_center`, `_amount`.
     fn validate_payment_and_write_off(&self, ctx: &mut Ctx<'_>) -> Result<()> {
         let total = if self.rounded_total.is_zero() {
@@ -675,17 +732,22 @@ impl Controller for PurchaseInvoice {
         through_json(self, |doc| {
             accounts_controller::validate(ctx, Self::DOCTYPE, doc, &company_currency)
         })?;
+        if self.is_return {
+            self.validate_return(ctx)?;
+        }
         let lines = to_rows(&self.items)?;
         let header = (s(&self.company), s(&self.currency), s(&self.supplier));
-        validate(ctx, header, &lines, &[PI_PO, PI_PR])?;
-        require_fulfilment_link(
-            ctx,
-            &lines,
-            PI_PO,
-            "Purchase Receipt Item",
-            "pr_detail",
-            "purchase_order_item",
-        )?;
+        if !self.is_return {
+            validate(ctx, header, &lines, &[PI_PO, PI_PR])?;
+            require_fulfilment_link(
+                ctx,
+                &lines,
+                PI_PO,
+                "Purchase Receipt Item",
+                "pr_detail",
+                "purchase_order_item",
+            )?;
+        }
         let mut against: Vec<&str> = Vec::new();
         for item in &self.items {
             if let Some(account) = set(&item.expense_account) {
@@ -720,6 +782,12 @@ impl Controller for PurchaseInvoice {
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         validate_posted_expenses(ctx, "Purchase Invoice", &self.base.name)?;
         refresh_status(ctx, "Purchase Invoice", &self.base.name)?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Purchase Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, true)
     }
 
@@ -737,6 +805,12 @@ impl Controller for PurchaseInvoice {
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Purchase Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, false)
     }
 }

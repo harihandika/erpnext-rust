@@ -72,8 +72,11 @@ impl SalesInvoice {
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
-            (self.is_return, "Return / Credit Note"),
-            (self.is_debit_note, "Debit Note"),
+            (self.is_return && self.is_pos, "POS Return"),
+            (
+                self.is_return && self.items.iter().any(|i| i.enable_deferred_revenue),
+                "Return of a deferred item",
+            ),
             (!self.advances.is_empty(), "Advances"),
             (!self.is_pos && !self.write_off_amount.is_zero(), "Write Off"),
             (self.is_cash_or_non_trade_discount, "Cash Discount"),
@@ -297,6 +300,9 @@ impl SalesInvoice {
             "additional_discount_percentage": float(self.additional_discount_percentage),
             "discount_amount": float(self.discount_amount),
             "disable_rounded_total": self.disable_rounded_total,
+            "is_return": self.is_return,
+            "return_against": s(&self.return_against),
+            "update_outstanding_for_self": self.update_outstanding_for_self,
             "is_pos": self.is_pos,
             "payments": payments,
             "write_off_amount": float(self.write_off_amount),
@@ -418,7 +424,7 @@ impl SalesInvoice {
             entry.party_type = Some("Customer".into());
             entry.party = Some(customer.clone());
             entry.due_date = self.due_date;
-            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher = Some(self.outstanding_voucher());
             entry.against_voucher_type = Some("Sales Invoice".into());
             entry.cost_center.clone_from(&self.cost_center);
             gl_map.push(entry.into());
@@ -618,6 +624,63 @@ impl SalesInvoice {
     }
 }
 
+impl SalesInvoice {
+    /// Voucher yang outstanding-nya diubah entri piutang.
+    fn outstanding_voucher(&self) -> String {
+        match set(&self.return_against) {
+            Some(against) if self.is_return && !self.update_outstanding_for_self => against.to_string(),
+            _ => self.base.name.clone(),
+        }
+    }
+
+    fn validate_return(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let Some(against) = set(&self.return_against).map(str::to_string) else {
+            return Ok(());
+        };
+        let original = row_of(ctx, Self::DOCTYPE, &against)?;
+        if !text(&original, "loyalty_program").is_empty() {
+            return throw("Return of an invoice with a Loyalty Program is not supported yet");
+        }
+        self.loyalty_program = None;
+        let lines: Vec<crate::returns::Line> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                (
+                    i + 1,
+                    s(&item.item_code).to_string(),
+                    s(&item.sales_invoice_item).to_string(),
+                    float(item.qty),
+                    float(item.conversion_factor),
+                )
+            })
+            .collect();
+        let doc = crate::returns::Return {
+            doctype: Self::DOCTYPE,
+            name: &self.base.name,
+            against: &against,
+            company: s(&self.company),
+            party: s(&self.customer),
+            posting_date: self.posting_date,
+            currency: s(&self.currency),
+            conversion_rate: float(self.conversion_rate),
+        };
+        crate::returns::validate(ctx, &doc, &lines)?;
+        let total = if self.rounded_total.is_zero() {
+            self.grand_total
+        } else {
+            self.rounded_total
+        };
+        if !self.update_outstanding_for_self
+            && crate::returns::exceeds_outstanding(ctx, Self::DOCTYPE, &against, float(total))?
+        {
+            self.update_outstanding_for_self = true;
+        }
+        Ok(())
+    }
+}
+
 impl Controller for SalesInvoice {
     fn ignore_linked_doctypes(&self) -> &[&str] {
         &["GL Entry", "Payment Ledger Entry", "Stock Ledger Entry"]
@@ -647,6 +710,9 @@ impl Controller for SalesInvoice {
         pos::set_payment_accounts(ctx, self)?;
         self.calculate(ctx, &company_currency)?;
         check_redemption_total(self)?;
+        if self.is_return {
+            self.validate_return(ctx)?;
+        }
         for (i, item) in self.items.iter_mut().enumerate() {
             let row = crate::deferred::ServiceRow {
                 idx: i + 1,
@@ -665,10 +731,12 @@ impl Controller for SalesInvoice {
         through_json(self, |doc| {
             accounts_controller::validate(ctx, Self::DOCTYPE, doc, &company_currency)
         })?;
-        let lines = to_rows(&self.items)?;
-        let header = (s(&self.company), s(&self.currency), s(&self.customer));
-        validate(ctx, header, &lines, &[SI_SO, SI_DN])?;
-        require_fulfilment_link(ctx, &lines, SI_SO, "Delivery Note Item", "dn_detail", "so_detail")?;
+        if !self.is_return {
+            let lines = to_rows(&self.items)?;
+            let header = (s(&self.company), s(&self.currency), s(&self.customer));
+            validate(ctx, header, &lines, &[SI_SO, SI_DN])?;
+            require_fulfilment_link(ctx, &lines, SI_SO, "Delivery Note Item", "dn_detail", "so_detail")?;
+        }
         let mut against: Vec<&str> = Vec::new();
         for item in &self.items {
             if let Some(account) = set(&item.income_account) {
@@ -692,8 +760,16 @@ impl Controller for SalesInvoice {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         validate_posted_expenses(ctx, "Sales Invoice", &self.base.name)?;
-        on_invoice_submit(ctx, self)?;
+        if !self.is_return {
+            on_invoice_submit(ctx, self)?;
+        }
         refresh_status(ctx, "Sales Invoice", &self.base.name)?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Sales Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, true)
     }
 
@@ -718,6 +794,12 @@ impl Controller for SalesInvoice {
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Sales Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, false)
     }
 }
@@ -736,6 +818,11 @@ pub(crate) fn refresh_status(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Re
         (number("base_grand_total"), number("base_rounded_total")),
     );
     let mut status = invoice_status(number("outstanding_amount"), total, due, ctx.now().date()).to_string();
+    if status == "Paid" {
+        if let Some(settled) = crate::returns::settled_status(ctx, doctype, &row)? {
+            status = settled.to_string();
+        }
+    }
     if doctype == "Sales Invoice"
         && status != "Paid"
         && crate::invoice_discounting::discounted(&row)

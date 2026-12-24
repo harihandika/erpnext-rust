@@ -1287,3 +1287,44 @@ fn paid_purchase_invoice_with_write_off() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Beban - C")?, dec("99000"));
     Ok(())
 }
+
+/// Credit note sebagian mengurangi tagihan asal; sisanya lunas dan asal berstatus Credit Note Issued.
+#[test]
+fn credit_notes_reduce_the_original_invoice() -> Result<()> {
+    setup!(ctx);
+    let mut si = invoice(
+        json!([{"item_code": "Jasa A", "item_name": "Jasa A", "uom": "Nos", "qty": 4,
+        "rate": 25_000}]),
+    )?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+
+    let draft = erp_accounts::returns::make_return(&mut ctx, "Sales Invoice", &si.base.name)?;
+    let mut too_much: SalesInvoice = serde_json::from_value(draft.clone())?;
+    too_much.items[0].qty = dec("-5");
+    assert!(message(document::insert(&mut ctx, &mut too_much)).contains("Cannot return more than 4"));
+
+    let mut first: SalesInvoice = serde_json::from_value(draft)?;
+    first.items[0].qty = dec("-1");
+    document::insert(&mut ctx, &mut first)?;
+    document::submit(&mut ctx, &mut first)?;
+    let (outstanding, _) = state(&mut ctx, &si.base.name)?;
+    assert_eq!(outstanding, dec("75000"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("75000"));
+    assert_eq!(state(&mut ctx, &first.base.name)?.1, "Return");
+
+    let draft = erp_accounts::returns::make_return(&mut ctx, "Sales Invoice", &si.base.name)?;
+    let mut rest: SalesInvoice = serde_json::from_value(draft)?;
+    assert_eq!(rest.items[0].qty.normalize(), dec("-3"));
+    document::insert(&mut ctx, &mut rest)?;
+    document::submit(&mut ctx, &mut rest)?;
+    assert_eq!(
+        state(&mut ctx, &si.base.name)?,
+        (dec("0"), "Credit Note Issued".to_string())
+    );
+    assert_eq!(balance(&mut ctx, "Penjualan - C")?, dec("0"));
+
+    document::cancel(&mut ctx, &mut rest)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?.0, dec("75000"));
+    Ok(())
+}

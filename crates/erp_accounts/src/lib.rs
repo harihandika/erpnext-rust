@@ -40,6 +40,7 @@ pub mod process_reconciliation;
 pub mod purchase_invoice;
 pub mod reports;
 pub mod repost;
+pub mod returns;
 pub mod sales_invoice;
 pub mod share_transfer;
 pub mod subscription;
@@ -105,6 +106,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     deferred::register(reg);
     tools::register(reg);
     default_accounts::register(reg);
+    returns::register(reg);
     bank_rules::register(reg);
     process_reconciliation::register(reg);
     master_api::register(reg);
