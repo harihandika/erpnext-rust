@@ -197,6 +197,9 @@ pub fn record(
     entry.reference_no = optional("reference_no");
     entry.reference_date = optional("reference_date")
         .and_then(|d| frappe_core::meta::chrono::NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok());
+    if entry.paid_from_account_currency != entry.paid_to_account_currency {
+        return throw("Use Edit Full Form to record a payment in two currencies.");
+    }
     let currency = if receive {
         entry.paid_from_account_currency.clone()
     } else {

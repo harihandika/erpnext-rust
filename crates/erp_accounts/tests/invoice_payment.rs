@@ -1486,3 +1486,54 @@ fn advances_are_applied_on_submit_and_released_on_cancel() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("-40000"));
     Ok(())
 }
+
+/// Piutang USD dibayar ke kas IDR dengan kurs berbeda: selisih kurs dijurnal otomatis, batal mengembalikan.
+#[test]
+fn foreign_receivable_books_exchange_gain() -> Result<()> {
+    setup!(ctx);
+    for (name, kind, report, currency) in [
+        ("Piutang USD", "Receivable", "Balance Sheet", "USD"),
+        ("Selisih Kurs", "Income Account", "Profit and Loss", "IDR"),
+    ] {
+        ctx.store.insert(
+            "Account",
+            row(
+                json!({"name": format!("{name} - C"), "account_name": name, "company": "_C", "is_group": 0,
+                "report_type": report, "account_type": kind, "account_currency": currency, "docstatus": 0,
+                "lft": 0, "rgt": 0}),
+            )?,
+        )?;
+    }
+    let values = [("exchange_gain_loss_account", json!("Selisih Kurs - C"))];
+    frappe_core::store::set_value(ctx.store, "Company", "_C", &values)?;
+    let mut si = invoice(json!([{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100,
+        "income_account": "Penjualan - C"}]))?;
+    si.currency = Some("USD".into());
+    si.conversion_rate = dec("15000");
+    si.debit_to = Some("Piutang USD - C".into());
+    si.taxes.clear();
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?, (dec("100"), "Unpaid".into()));
+
+    let mut pe: PaymentEntry = serde_json::from_value(json!({"payment_type": "Receive", "company": "_C",
+        "party_type": "Customer", "party": "Budi", "naming_series": "ACC-PAY-.YYYY.-",
+        "paid_from": "Piutang USD - C", "paid_to": "Kas - C", "paid_amount": 100,
+        "source_exchange_rate": 15500,
+        "references": [{"reference_doctype": "Sales Invoice", "reference_name": si.base.name,
+            "allocated_amount": 100}]}))?;
+    document::insert(&mut ctx, &mut pe)?;
+    assert_eq!(pe.received_amount, dec("1550000"));
+    assert_eq!(pe.difference_amount, dec("0"));
+    document::submit(&mut ctx, &mut pe)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?, (dec("0"), "Paid".into()));
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("1550000"));
+    assert_eq!(balance(&mut ctx, "Piutang USD - C")?, dec("0"));
+    assert_eq!(balance(&mut ctx, "Selisih Kurs - C")?, dec("-50000"));
+
+    document::cancel(&mut ctx, &mut pe)?;
+    assert_eq!(state(&mut ctx, &si.base.name)?.0, dec("100"));
+    assert_eq!(balance(&mut ctx, "Piutang USD - C")?, dec("1500000"));
+    assert_eq!(balance(&mut ctx, "Selisih Kurs - C")?, dec("0"));
+    Ok(())
+}

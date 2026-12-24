@@ -696,7 +696,7 @@ impl Controller for JournalEntry {
                     | "Sales Order"
                     | "Purchase Order"
                     | "Invoice Discounting"
-            )
+            ) && !(s(&d.reference_type) == "Payment Entry" && self.zero_allowed())
         }) {
             return throw(format!(
                 "Reference Type {} is not supported yet for Journal Entry",

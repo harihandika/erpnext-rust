@@ -225,7 +225,11 @@ fn unlink(ctx: &mut Ctx<'_>, (kind, payment): (&str, &str), (ref_type, ref_no): 
 }
 
 /// `cancel_exchange_gain_loss_journal`: jurnal selisih kurs otomatis antara kedua voucher ikut dibatalkan.
-fn cancel_exchange_journals(ctx: &mut Ctx<'_>, payment: (&str, &str), reference: (&str, &str)) -> Result<()> {
+pub(crate) fn cancel_exchange_journals(
+    ctx: &mut Ctx<'_>,
+    payment: (&str, &str),
+    reference: (&str, &str),
+) -> Result<()> {
     let filters = [
         ("reference_type", Value::from(reference.0)),
         ("reference_name", Value::from(reference.1)),

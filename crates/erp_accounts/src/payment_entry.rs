@@ -13,25 +13,26 @@ use erp_accounts_core::general_ledger::{
 use erp_accounts_core::masters::validate_account_head;
 use erp_transactions::accounts_controller::ensure_supplier_is_not_blocked;
 use erp_transactions::party::{find_party_account, validate_party_frozen_disabled};
-use frappe_core::document::Controller;
+use frappe_core::document::{self, Controller};
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value, json as object};
 use frappe_core::num::{cint, flt};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
-use crate::PaymentEntry;
 use crate::bank::remove_from_bank_transaction;
 use crate::budget::validate_posted_expenses;
 use crate::common::{
     Money, Side, Voucher, decimal, float, json, row_of, s, set, set_advance_paid, text, through_json, throw,
 };
+use crate::default_accounts::get_default_account;
 use crate::dunning::{outstanding_snapshot, refresh_changed, update_dunnings_linked_to_payment};
 use crate::payment_request::{update_entry_requests, validate_entry_requests};
 use crate::sales_invoice::refresh_status;
+use crate::{JournalEntry, PaymentEntry, PaymentEntryDeduction};
 
 impl PaymentEntry {
     fn receiving(&self) -> bool {
@@ -139,13 +140,17 @@ impl PaymentEntry {
                 return throw("Paid From and Paid To accounts are required");
             }
             validate_account_head(ctx, i + 1, account, &company, "Payment")?;
-            let own = text(&row_of(ctx, "Account", account)?, "account_currency").to_string();
-            if !own.is_empty() && own != currency {
-                return throw("Multi currency payments are not supported yet");
+        }
+        let mut own = [currency.clone(), currency.clone()];
+        for (account, slot) in [s(&self.paid_from), s(&self.paid_to)].into_iter().zip(&mut own) {
+            let found = text(&row_of(ctx, "Account", account)?, "account_currency").to_string();
+            if !found.is_empty() {
+                *slot = found;
             }
         }
-        self.paid_from_account_currency = Some(currency.clone());
-        self.paid_to_account_currency = Some(currency.clone());
+        let [from, to] = own;
+        self.paid_from_account_currency = Some(from);
+        self.paid_to_account_currency = Some(to);
         let (bank_accounts, reference_account) = match party_side {
             Some((_, account_type)) => {
                 let (party_account, bank_account) = self.accounts();
@@ -174,25 +179,199 @@ impl PaymentEntry {
         if self.paid_amount <= Decimal::ZERO {
             return throw("Paid Amount must be greater than zero");
         }
-        self.source_exchange_rate = Decimal::ONE;
-        self.target_exchange_rate = Decimal::ONE;
-        // `set_received_amount`: pada satu mata uang, hanya transfer internal yang boleh menerima lebih kecil
-        // (selisihnya biaya pada deductions).
-        if party_side.is_some() || self.received_amount.is_zero() {
-            self.received_amount = self.paid_amount;
-        }
-        if self.received_amount > self.paid_amount {
-            return throw("Received Amount cannot be greater than Paid Amount");
-        }
-        self.base_paid_amount = self.paid_amount;
-        self.base_received_amount = self.received_amount;
-        // `set_amounts_after_tax` tanpa pajak.
-        self.paid_amount_after_tax = self.paid_amount;
-        self.base_paid_amount_after_tax = self.paid_amount;
-        self.received_amount_after_tax = self.received_amount;
-        self.base_received_amount_after_tax = self.received_amount;
+        self.set_rates_and_amounts(ctx, &currency, party_side.is_some())?;
         self.validate_deductions(ctx, &company, &currency)?;
         Ok(currency)
+    }
+
+    /// `set_exchange_rate`, `set_received_amount`, dan `set_amounts_in_company_currency` (tanpa pajak).
+    fn set_rates_and_amounts(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        company_currency: &str,
+        party: bool,
+    ) -> Result<()> {
+        let from = s(&self.paid_from_account_currency).to_string();
+        let to = s(&self.paid_to_account_currency).to_string();
+        let date = self.posting_date;
+        let mut rate_of = |ctx: &mut Ctx<'_>, currency: &str, given: Decimal| -> Result<Decimal> {
+            if currency == company_currency {
+                return Ok(Decimal::ONE);
+            }
+            if !given.is_zero() {
+                return Ok(given);
+            }
+            match exchange_rate(ctx, currency, company_currency, date)? {
+                Some(rate) if !rate.is_zero() => Ok(rate),
+                _ => throw(format!(
+                    "Exchange Rate is mandatory: {currency} to {company_currency}"
+                )),
+            }
+        };
+        self.source_exchange_rate = rate_of(ctx, &from, self.source_exchange_rate)?;
+        self.target_exchange_rate = if from == to {
+            self.source_exchange_rate
+        } else {
+            rate_of(ctx, &to, self.target_exchange_rate)?
+        };
+        let money = Money::of(ctx);
+        self.base_paid_amount =
+            decimal(money.flt(float(self.paid_amount) * float(self.source_exchange_rate)));
+        if from == to {
+            // pada satu mata uang, hanya transfer internal yang boleh menerima lebih kecil (selisihnya biaya
+            // pada deductions)
+            if party || self.received_amount.is_zero() {
+                self.received_amount = self.paid_amount;
+            }
+            if self.received_amount > self.paid_amount {
+                return throw("Received Amount cannot be greater than Paid Amount");
+            }
+        } else if self.received_amount.is_zero() {
+            let converted = float(self.base_paid_amount) / float(self.target_exchange_rate);
+            self.received_amount = decimal(money.flt(converted));
+        }
+        self.base_received_amount =
+            decimal(money.flt(float(self.received_amount) * float(self.target_exchange_rate)));
+        self.paid_amount_after_tax = self.paid_amount;
+        self.base_paid_amount_after_tax = self.base_paid_amount;
+        self.received_amount_after_tax = self.received_amount;
+        self.base_received_amount_after_tax = self.base_received_amount;
+        Ok(())
+    }
+
+    /// Kurs akun pihak (`get_exchange_rate`): sisi piutang/utang.
+    fn party_rate(&self) -> f64 {
+        if self.receiving() {
+            float(self.source_exchange_rate)
+        } else {
+            float(self.target_exchange_rate)
+        }
+    }
+
+    fn party_currency(&self) -> &str {
+        if self.receiving() {
+            s(&self.paid_from_account_currency)
+        } else {
+            s(&self.paid_to_account_currency)
+        }
+    }
+
+    /// `set_exchange_gain_loss`: beda nilai kirim dan terima (dalam mata uang company) menjadi satu baris
+    /// deductions otomatis.
+    fn set_exchange_deduction(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let money = Money::of(ctx);
+        let other: f64 = if self.internal() {
+            self.deductions
+                .iter()
+                .filter(|d| !d.is_exchange_gain_loss)
+                .map(|d| float(d.amount))
+                .sum()
+        } else {
+            0.0
+        };
+        let gain_loss = money.flt(float(self.base_paid_amount) - float(self.base_received_amount) - other);
+        let existing = self.deductions.iter().position(|d| d.is_exchange_gain_loss);
+        if let Some(first) = existing {
+            let mut index = 0;
+            self.deductions.retain(|d| {
+                index += 1;
+                !d.is_exchange_gain_loss || index - 1 == first
+            });
+        }
+        if gain_loss == 0.0 {
+            if let Some(first) = existing {
+                self.deductions.remove(first);
+            }
+            return Ok(());
+        }
+        if let Some(first) = existing {
+            self.deductions[first].amount = decimal(gain_loss);
+            return Ok(());
+        }
+        let company = s(&self.company).to_string();
+        let cost_center = text(&row_of(ctx, "Company", &company)?, "cost_center").to_string();
+        let same = s(&self.paid_from_account_currency) == s(&self.paid_to_account_currency);
+        let mut account = None;
+        if same {
+            account = get_default_account(ctx, &company, "BANK_CHARGES", false)?;
+        }
+        if account.is_none() {
+            account = get_default_account(ctx, &company, "EXCHANGE_GAIN_LOSS", false)?;
+        }
+        // Tanpa default, selisihnya tetap di Difference Amount dan submit ditolak.
+        if let Some(account) = account.filter(|_| !cost_center.is_empty()) {
+            self.deductions.push(PaymentEntryDeduction {
+                account: Some(account),
+                cost_center: Some(cost_center),
+                amount: decimal(gain_loss),
+                is_exchange_gain_loss: true,
+                ..PaymentEntryDeduction::default()
+            });
+        }
+        Ok(())
+    }
+
+    /// Jurnal selisih kurs untuk rujukan yang kurs invoicenya berbeda dari kurs pembayaran.
+    fn book_exchange_gain_loss(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let company = s(&self.company).to_string();
+        let account = self.accounts().0.to_string();
+        for (i, row) in self.references.iter().enumerate() {
+            let gain_loss = float(row.exchange_gain_loss);
+            if gain_loss == 0.0 {
+                continue;
+            }
+            let kind = s(&row.reference_doctype);
+            // piutang untung = debit; utang dibalik
+            let debit = (gain_loss > 0.0) != (kind == "Purchase Invoice");
+            let (party_side, other_side) = if debit {
+                ("debit", "credit")
+            } else {
+                ("credit", "debit")
+            };
+            let purpose = if other_side == "credit" {
+                "EXCHANGE_GAIN"
+            } else {
+                "EXCHANGE_LOSS"
+            };
+            let gain_account = get_default_account(ctx, &company, purpose, true)?.unwrap_or_default();
+            let mut cost_center = s(&self.cost_center).to_string();
+            if cost_center.is_empty() {
+                cost_center = text(&row_of(ctx, "Company", &company)?, "cost_center").to_string();
+            }
+            let amount = json(gain_loss.abs());
+            let mut first = object!({
+                "account": account, "party_type": s(&self.party_type), "party": s(&self.party),
+                "exchange_rate": 1, "cost_center": cost_center, "reference_type": kind,
+                "reference_name": s(&row.reference_name), "reference_detail_no": (i + 1).to_string(),
+            });
+            let mut second = object!({
+                "account": gain_account, "exchange_rate": 1, "cost_center": cost_center,
+                "reference_type": "Payment Entry", "reference_name": self.base.name,
+                "reference_detail_no": (i + 1).to_string(),
+            });
+            first[party_side] = amount.clone();
+            second[other_side] = amount;
+            let mut journal: JournalEntry = serde_json::from_value(object!({
+                "voucher_type": "Exchange Gain Or Loss", "company": company, "naming_series": "ACC-JV-.YYYY.-",
+                "posting_date": self.posting_date.map(|d| d.to_string()),
+                "multi_currency": 1, "is_system_generated": 1, "accounts": [first, second],
+            }))?;
+            let previous = ctx.flags.ignore_permissions;
+            ctx.flags.ignore_permissions = true;
+            let done = document::insert(ctx, &mut journal);
+            let done = done.and_then(|()| document::submit(ctx, &mut journal));
+            ctx.flags.ignore_permissions = previous;
+            done?;
+        }
+        Ok(())
+    }
+
+    fn cancel_exchange_gain_loss(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        for row in &self.references {
+            let reference = (s(&row.reference_doctype), s(&row.reference_name));
+            crate::unreconcile::cancel_exchange_journals(ctx, ("Payment Entry", &self.base.name), reference)?;
+        }
+        Ok(())
     }
 
     fn validate_deductions(&mut self, ctx: &mut Ctx<'_>, company: &str, currency: &str) -> Result<()> {
@@ -263,31 +442,52 @@ impl PaymentEntry {
         Ok(())
     }
 
-    /// `set_unallocated_amount` dan `set_difference_amount` untuk satu mata uang.
-    fn set_amounts(&mut self, ctx: &mut Ctx<'_>) {
+    /// `set_unallocated_amount`, `set_exchange_gain_loss`, dan `set_difference_amount`.
+    fn set_amounts(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let money = Money::of(ctx);
-        let paid = float(self.paid_amount);
-        let total = float(self.total_allocated_amount);
-        let deductions: f64 = self.deductions.iter().map(|d| float(d.amount)).sum();
+        let base_paid = float(self.base_paid_amount);
+        let base_received = float(self.base_received_amount);
+        let total = float(self.base_total_allocated_amount);
         let own: f64 = self
             .deductions
             .iter()
             .filter(|d| !d.is_exchange_gain_loss)
             .map(|d| float(d.amount))
             .sum();
-        let (unallocated, difference) = match s(&self.payment_type) {
-            "Receive" => {
-                let unallocated = (paid + own - total).max(0.0);
-                (unallocated, total + unallocated - paid)
-            }
-            "Pay" => {
-                let unallocated = (paid - own - total).max(0.0);
-                (unallocated, paid - total - unallocated)
-            }
-            _ => (0.0, paid - float(self.received_amount)),
+        let base_unallocated = match s(&self.payment_type) {
+            "Receive" => base_paid + own - total,
+            "Pay" => base_received - own - total,
+            _ => 0.0,
         };
-        self.unallocated_amount = decimal(money.flt(unallocated));
-        self.difference_amount = decimal(money.flt(difference - deductions));
+        let rate = match self.party_rate() {
+            r if r != 0.0 => r,
+            _ => 1.0,
+        };
+        let unallocated = money.flt(base_unallocated.max(0.0) / rate);
+        self.unallocated_amount = decimal(unallocated);
+        self.set_exchange_deduction(ctx)?;
+        let deductions: f64 = self.deductions.iter().map(|d| float(d.amount)).sum();
+        let base_party = total + unallocated * rate;
+        // sisa pembulatan saldo yang belum dialokasikan
+        let mut rounding = if self.internal() {
+            0.0
+        } else {
+            base_unallocated - unallocated * rate
+        };
+        if rounding < 0.0 && float(self.total_allocated_amount) > money.flt((total + base_unallocated) / rate)
+        {
+            rounding = 0.0;
+        }
+        if s(&self.payment_type) == "Pay" {
+            rounding = -rounding;
+        }
+        let difference = match s(&self.payment_type) {
+            "Receive" => base_party - base_received,
+            "Pay" => base_paid - base_party,
+            _ => base_paid - base_received,
+        };
+        self.difference_amount = decimal(money.flt(difference - deductions + money.flt(rounding)));
+        Ok(())
     }
 
     fn validate_references(&mut self, ctx: &mut Ctx<'_>, currency: &str) -> Result<()> {
@@ -303,6 +503,9 @@ impl PaymentEntry {
         let party = s(&self.party).to_string();
         let company = s(&self.company).to_string();
         let party_field = s(&self.party_type).to_ascii_lowercase();
+        let party_currency = self.party_currency().to_string();
+        let party_rate = self.party_rate();
+        let mut base_total = 0.0;
         let mut seen: Vec<(String, String)> = Vec::new();
         // alokasi per dokumen (beberapa baris termin boleh menunjuk invoice yang sama)
         let mut per_document: Vec<(String, f64)> = Vec::new();
@@ -338,10 +541,21 @@ impl PaymentEntry {
                 ));
             }
             let number = |key: &str| document.get(key).map_or(0.0, |v| float(flt(v)));
-            let grand_total = if number("rounded_total") != 0.0 {
-                number("rounded_total")
+            let in_document = text(&document, "currency") == party_currency;
+            // nilai dokumen dalam mata uang akun pihak
+            let (rounded, grand) = if in_document || party_currency != currency {
+                ("rounded_total", "grand_total")
             } else {
-                number("grand_total")
+                ("base_rounded_total", "base_grand_total")
+            };
+            let grand_total = if number(rounded) != 0.0 {
+                number(rounded)
+            } else {
+                number(grand)
+            };
+            let conversion = match number("conversion_rate") {
+                r if r != 0.0 => r,
+                _ => 1.0,
             };
             let outstanding = if kind == doctype {
                 let account_field = if doctype == "Sales Invoice" {
@@ -363,14 +577,14 @@ impl PaymentEntry {
                 money.flt(number("outstanding_amount"))
             } else {
                 // order: sisa yang belum dibayar uang muka, dalam mata uang akun pihak
-                let rate = if text(&document, "currency") == currency {
-                    1.0
-                } else {
-                    number("conversion_rate")
-                };
-                money.flt(grand_total * rate - number("advance_paid"))
+                money.flt(grand_total - number("advance_paid"))
             };
-            row.total_amount = decimal(number("grand_total"));
+            row.total_amount = decimal(grand_total);
+            row.exchange_rate = decimal(if party_currency == currency {
+                1.0
+            } else {
+                conversion
+            });
             row.outstanding_amount = decimal(outstanding);
             let allocated = money.flt(float(row.allocated_amount));
             if allocated <= 0.0 {
@@ -396,11 +610,7 @@ impl PaymentEntry {
                 if schedule.is_empty() {
                     return throw(format!("Payment term {term} not used in {name}"));
                 }
-                let rate = if text(&document, "currency") == currency {
-                    1.0
-                } else {
-                    number("conversion_rate")
-                };
+                let rate = if in_document { 1.0 } else { conversion };
                 let open: f64 = schedule
                     .iter()
                     .map(|r| r.get("outstanding").map_or(0.0, |v| float(flt(v))))
@@ -413,16 +623,22 @@ impl PaymentEntry {
                 }
             }
             total = money.flt(total + allocated);
+            let base = money.flt(allocated * party_rate);
+            base_total += base;
+            let booked = money.flt(allocated * float(row.exchange_rate));
+            row.exchange_gain_loss = decimal(if kind == doctype {
+                money.flt(base - booked)
+            } else {
+                0.0
+            });
         }
         self.total_allocated_amount = decimal(total);
-        self.base_total_allocated_amount = self.total_allocated_amount;
+        self.base_total_allocated_amount = decimal(money.flt(base_total));
         Ok(())
     }
 
     /// `update_payment_schedule`: `paid_amount` dan sisa termin yang direferensikan.
     fn update_payment_schedule(&self, ctx: &mut Ctx<'_>, cancel: bool) -> Result<()> {
-        let company = row_of(ctx, "Company", s(&self.company))?;
-        let company_currency = text(&company, "default_currency").to_string();
         let money = Money::of(ctx);
         for row in &self.references {
             let Some(term) = set(&row.payment_term) else {
@@ -434,9 +650,9 @@ impl PaymentEntry {
                 r if r != 0.0 => r,
                 _ => 1.0,
             };
-            // alokasi dalam mata uang akun pihak (= company) ke mata uang dokumen
+            // alokasi dalam mata uang akun pihak ke mata uang dokumen
             let mut amount = float(row.allocated_amount);
-            if text(&document, "currency") != company_currency {
+            if text(&document, "currency") != self.party_currency() {
                 amount /= rate;
             }
             let schedule = term_rows(ctx, kind, name, term)?;
@@ -527,19 +743,23 @@ impl PaymentEntry {
             ));
         }
         let mut gl_map: Vec<Posting> = Vec::new();
+        let transaction = self.transaction_currency(&currency);
+        let party_currency = self.party_currency();
+        let money = Money::of(ctx);
         for (kind, reference, amount, order) in allocations {
             let value = sign * amount;
+            let base = sign * money.flt(amount * self.party_rate());
             let mut entry = voucher.entry(
                 ctx,
                 &Side {
                     account: party_account,
                     against: bank_account,
-                    account_currency: &currency,
-                    base: value,
+                    account_currency: party_currency,
+                    base,
                     in_account: value,
-                    in_transaction: value,
+                    in_transaction: in_transaction(party_currency, value, base, &transaction),
                 },
-                (&currency, 1.0),
+                (&transaction.0, transaction.1),
             )?;
             entry.party_type.clone_from(&self.party_type);
             entry.party = Some(party.clone());
@@ -561,23 +781,45 @@ impl PaymentEntry {
             }
             gl_map.push(entry.into());
         }
-        let value = -sign * float(self.paid_amount);
+        let (amount, base) = if self.receiving() {
+            (float(self.received_amount), float(self.base_received_amount))
+        } else {
+            (-float(self.paid_amount), -float(self.base_paid_amount))
+        };
+        let bank_currency = if self.receiving() {
+            s(&self.paid_to_account_currency)
+        } else {
+            s(&self.paid_from_account_currency)
+        };
         let mut bank = voucher.entry(
             ctx,
             &Side {
                 account: bank_account,
                 against: &party,
-                account_currency: &currency,
-                base: value,
-                in_account: value,
-                in_transaction: value,
+                account_currency: bank_currency,
+                base,
+                in_account: amount,
+                in_transaction: in_transaction(bank_currency, amount, base, &transaction),
             },
-            (&currency, 1.0),
+            (&transaction.0, transaction.1),
         )?;
         bank.cost_center = cost_center;
         gl_map.push(bank.into());
-        self.add_deductions(ctx, &voucher, &currency, &party, &mut gl_map)?;
+        self.add_deductions(ctx, &voucher, &currency, &transaction, &party, &mut gl_map)?;
         Ok(gl_map)
+    }
+
+    /// `set_transaction_currency_and_rate`: mata uang asing pada `paid_from`, lalu `paid_to`.
+    fn transaction_currency(&self, company_currency: &str) -> (String, f64) {
+        let from = s(&self.paid_from_account_currency);
+        let to = s(&self.paid_to_account_currency);
+        if !from.is_empty() && from != company_currency {
+            (from.to_string(), float(self.source_exchange_rate))
+        } else if !to.is_empty() && to != company_currency {
+            (to.to_string(), float(self.target_exchange_rate))
+        } else {
+            (company_currency.to_string(), 1.0)
+        }
     }
 
     /// `add_deductions_gl_entries`: debit akun potongan (nilai negatif menjadi kredit).
@@ -586,6 +828,7 @@ impl PaymentEntry {
         ctx: &mut Ctx<'_>,
         voucher: &Voucher<'_>,
         currency: &str,
+        transaction: &(String, f64),
         against: &str,
         gl_map: &mut Vec<Posting>,
     ) -> Result<()> {
@@ -602,9 +845,9 @@ impl PaymentEntry {
                     account_currency: currency,
                     base: value,
                     in_account: value,
-                    in_transaction: value,
+                    in_transaction: in_transaction(currency, value, value, transaction),
                 },
-                (currency, 1.0),
+                (&transaction.0, transaction.1),
             )?;
             entry.cost_center.clone_from(&row.cost_center);
             gl_map.push(entry.into());
@@ -620,28 +863,41 @@ impl PaymentEntry {
         currency: &str,
     ) -> Result<Vec<Posting>> {
         let (from, to) = (s(&self.paid_from), s(&self.paid_to));
+        let transaction = self.transaction_currency(currency);
         let mut gl_map: Vec<Posting> = Vec::new();
         let sides = [
-            (from, to, -float(self.paid_amount)),
-            (to, from, float(self.received_amount)),
+            (
+                from,
+                to,
+                s(&self.paid_from_account_currency),
+                -float(self.paid_amount),
+                -float(self.base_paid_amount),
+            ),
+            (
+                to,
+                from,
+                s(&self.paid_to_account_currency),
+                float(self.received_amount),
+                float(self.base_received_amount),
+            ),
         ];
-        for (account, against, value) in sides {
+        for (account, against, own, amount, base) in sides {
             let mut entry = voucher.entry(
                 ctx,
                 &Side {
                     account,
                     against,
-                    account_currency: currency,
-                    base: value,
-                    in_account: value,
-                    in_transaction: value,
+                    account_currency: own,
+                    base,
+                    in_account: amount,
+                    in_transaction: in_transaction(own, amount, base, &transaction),
                 },
-                (currency, 1.0),
+                (&transaction.0, transaction.1),
             )?;
             entry.cost_center = set(&self.cost_center).map(str::to_string);
             gl_map.push(entry.into());
         }
-        self.add_deductions(ctx, voucher, currency, from, &mut gl_map)?;
+        self.add_deductions(ctx, voucher, currency, &transaction, from, &mut gl_map)?;
         Ok(gl_map)
     }
 
@@ -682,7 +938,7 @@ impl Controller for PaymentEntry {
         let currency = self.validate_header(ctx)?;
         self.validate_references(ctx, &currency)?;
         validate_entry_requests(ctx, self)?;
-        self.set_amounts(ctx);
+        self.set_amounts(ctx)?;
         let (amount, currency) = if self.receiving() {
             (self.received_amount, &self.paid_to_account_currency)
         } else {
@@ -718,6 +974,7 @@ impl Controller for PaymentEntry {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         validate_posted_expenses(ctx, "Payment Entry", &self.base.name)?;
+        self.book_exchange_gain_loss(ctx)?;
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
         self.update_order_advances(ctx)?;
@@ -727,6 +984,7 @@ impl Controller for PaymentEntry {
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         remove_from_bank_transaction(ctx, "Payment Entry", &self.base.name)?;
         let before = outstanding_snapshot(ctx, &self.sales_invoices())?;
+        self.cancel_exchange_gain_loss(ctx)?;
         reverse_gl_entries(ctx, "Payment Entry", &self.base.name, PostingOptions::default())?;
         delink_payment_ledger(ctx, "Payment Entry", &self.base.name)?;
         self.update_payment_schedule(ctx, true)?;
@@ -742,6 +1000,16 @@ impl Controller for PaymentEntry {
         )?;
         self.update_order_advances(ctx)?;
         self.refresh_references(ctx)
+    }
+}
+
+/// Nilai dalam mata uang transaksi: sama dengan nilai akun bila mata uangnya sama, selain itu dari nilai
+/// company dibagi kurs transaksi.
+fn in_transaction(currency: &str, in_account: f64, base: f64, transaction: &(String, f64)) -> f64 {
+    if currency == transaction.0 || transaction.1 == 0.0 {
+        in_account
+    } else {
+        base / transaction.1
     }
 }
 

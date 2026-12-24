@@ -214,10 +214,39 @@ pub fn get_payment_entry(
     else {
         return throw("Please set a default Cash or Bank account in Company or Mode of Payment");
     };
-    if bank_currency != party_currency {
-        return throw("Payment in a currency other than the party account currency is not supported yet");
-    }
-    let amount = number(outstanding.abs());
+    // `set_paid_amount_and_received_amount` dan `set_exchange_rate(ref_doc)`
+    let conversion = match num(&doc, "conversion_rate") {
+        r if r != 0.0 => r,
+        _ => 1.0,
+    };
+    let rate_of = |currency: &str| {
+        if currency == company_currency {
+            1.0
+        } else if currency == text(&doc, "currency") {
+            conversion
+        } else {
+            0.0
+        }
+    };
+    let (party_rate, bank_rate) = (rate_of(&party_currency), rate_of(&bank_currency));
+    let other = if bank_currency == party_currency {
+        outstanding.abs()
+    } else if bank_currency == company_currency {
+        money.flt(outstanding.abs() * conversion)
+    } else {
+        money.flt(outstanding.abs() / conversion)
+    };
+    let ((from_currency, from_rate, paid), (to_currency, to_rate, received)) = if receive {
+        (
+            (party_currency.clone(), party_rate, outstanding.abs()),
+            (bank_currency.clone(), bank_rate, other),
+        )
+    } else {
+        (
+            (bank_currency.clone(), bank_rate, other),
+            (party_currency.clone(), party_rate, outstanding.abs()),
+        )
+    };
 
     let today = ctx.now().date().to_string();
     let blocked = dt == "Purchase Invoice"
@@ -283,9 +312,10 @@ pub fn get_payment_entry(
         "company": company, "cost_center": doc.get("cost_center"), "posting_date": today,
         "reference_date": today, "mode_of_payment": Some(mode_of_payment).filter(|m| !m.is_empty()),
         "party_type": party_type, "party": party, "contact_person": doc.get("contact_person"),
-        "paid_from": paid_from, "paid_to": paid_to, "paid_from_account_currency": party_currency,
-        "paid_to_account_currency": party_currency, "paid_amount": amount, "received_amount": amount,
-        "source_exchange_rate": 1, "target_exchange_rate": 1, "letter_head": doc.get("letter_head"),
+        "paid_from": paid_from, "paid_to": paid_to, "paid_from_account_currency": from_currency,
+        "paid_to_account_currency": to_currency, "paid_amount": number(paid),
+        "received_amount": number(received), "source_exchange_rate": number(from_rate),
+        "target_exchange_rate": number(to_rate), "letter_head": doc.get("letter_head"),
         "project": doc.get("project"), "bank_account": company_bank,
         "party_bank_account": party_bank_account(ctx, party_type, &party)?, "references": references,
     });

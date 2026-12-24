@@ -649,6 +649,12 @@ pub(crate) fn move_order_reference(
 pub fn reconcile(ctx: &mut Ctx<'_>, doc: &mut PaymentReconciliation) -> Result<()> {
     let scope = Scope::of(doc)?;
     validate_allocation(doc)?;
+    let account = row_of(ctx, "Account", &scope.account)?;
+    let company = row_of(ctx, "Company", &scope.company)?;
+    let currency = text(&account, "account_currency");
+    if !currency.is_empty() && currency != text(&company, "default_currency") {
+        return throw("Reconciling a foreign currency party account is not supported yet");
+    }
     let mut by_payment: BTreeMap<&str, Vec<&PaymentReconciliationAllocation>> = BTreeMap::new();
     let mut journals: Vec<&PaymentReconciliationAllocation> = Vec::new();
     for row in &doc.allocation {
