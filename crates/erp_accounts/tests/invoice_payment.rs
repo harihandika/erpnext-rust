@@ -1292,6 +1292,12 @@ fn paid_purchase_invoice_with_write_off() -> Result<()> {
 #[test]
 fn credit_notes_reduce_the_original_invoice() -> Result<()> {
     setup!(ctx);
+    let mut item = row(
+        json!({"name": "Jasa A", "item_code": "Jasa A", "item_name": "Jasa A",
+        "item_group": "Jasa", "is_stock_item": 0, "is_sales_item": 1, "stock_uom": "Nos"}),
+    )?;
+    item.insert("docstatus".into(), Value::from(0));
+    ctx.store.insert("Item", item)?;
     let mut si = invoice(
         json!([{"item_code": "Jasa A", "item_name": "Jasa A", "uom": "Nos", "qty": 4,
         "rate": 25_000}]),
