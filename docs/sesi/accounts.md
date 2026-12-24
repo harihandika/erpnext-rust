@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51469446272 (Process Payment Reconciliation dan Bank Transaction Rule).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51471795223 (deferred accounting).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -43,6 +43,7 @@ ambil versi barunya.
 | `7d97702`, `b32ec3d` | ACC-05-019 tipe Payment Request, ACC-06-005 `make_payment_order`, `make_payment_records` (tanpa pemecahan per termin, satu mata uang) | dikerjakan |
 | `7328cbd` | ACC-06-002 transaksi antar company, 06-006 Purchase Receipt, 06-007 Stock Entry, 06-008 Delivery Note, 06-009 Maintenance Schedule (draft; tanpa alamat antar company) | dikerjakan |
 | `2548d6c` | ACC-05-023 Process Payment Reconciliation (sinkron saat dipicu), ACC-02-013 Bank Transaction Rule (regex ditolak), ACC-08-001 job evaluasi aturan | dikerjakan |
+| `9ee1801`, `7666bb3` | Deferred revenue/expense: ACC-05-022, ACC-04-007, ACC-04-045, ACC-08-008 (tanpa savepoint per posting dan surel; retur belum ada) | dikerjakan |
 
 Laporan-laporan ini belum punya golden test terhadap Python.
 
@@ -59,7 +60,7 @@ Catatan untuk tugas di atas:
   `get_redemption_details` menjumlahkan angka negatif sehingga lot bertambah). Belum: retur, POS, `auto_opt_in`.
 - Subscription: controllernya ada di `erp_accounts` (pembungkus `Billing`) karena doctype-nya di
   `erp_accounts_core`; method dokumen diekspos sebagai `...subscription.subscription.<method>` dengan `name`.
-  Belum: dimensi akuntansi, deferred revenue/expense, heatmap, harga lewat Pricing Rule.
+  Belum: dimensi akuntansi, deferred lewat langganan, heatmap, harga lewat Pricing Rule.
 - POS: hanya mode Sales Invoice (bawaan POS Settings). Belum: POS Invoice dan Merge Log (ACC-05-014/015),
   antrean dan `retry` closing, penukaran loyalty di POS, stok.
 
