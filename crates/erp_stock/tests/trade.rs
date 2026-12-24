@@ -10,7 +10,7 @@ use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
-    CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, report, store, test_store,
+    CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, report, single, store, test_store,
 };
 
 /// Tes dijalankan bergantian: skema PostgreSQL yang dibuat paralel menghabiskan lock server.
@@ -350,7 +350,7 @@ fn purchase_and_sales_return_reverse_stock_at_original_rate() -> Result<()> {
     // pengiriman 3 unit dari 15 (nilai 25.000) lalu diretur penuh
     let mut dn: DeliveryNote = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
         "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C",
-        "items": [{"item_code": "A", "qty": 3, "rate": 3000}]}))?;
+        "selling_price_list": "Standard Selling", "items": [{"item_code": "A", "qty": 3, "rate": 3000}]}))?;
     document::insert(&mut ctx, &mut dn)?;
     document::submit(&mut ctx, &mut dn)?;
     let draft = mappers::make_sales_return(&mut ctx, &dn.base.name)?;
@@ -392,6 +392,11 @@ fn purchase_and_sales_return_reverse_stock_at_original_rate() -> Result<()> {
 #[test]
 fn return_of_batch_item_takes_batch_from_original_row() -> Result<()> {
     setup!(ctx);
+    single::set_value(
+        &mut ctx,
+        "Stock Settings",
+        &[("enable_serial_and_batch_no_for_item", Value::from(1))],
+    )?;
     insert(
         &mut ctx,
         "Item",
