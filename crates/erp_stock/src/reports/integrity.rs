@@ -101,7 +101,7 @@ pub fn add_invariant_fields(rows: &mut [Row], opening: (f64, f64), check: &Check
                 .unwrap_or(after);
         }
         let stock_value = num(row, "stock_value");
-        let by_qty = (after != 0.0).then(|| stock_value / after);
+        let by_qty = (after != 0.0).then_some(stock_value / after);
         put(row, "balance_value_by_qty", by_qty);
         put(row, "expected_qty_after_transaction", Some(balance_qty));
         put(row, "stock_value_from_diff", Some(balance_value));
@@ -123,7 +123,7 @@ pub fn add_invariant_fields(rows: &mut [Row], opening: (f64, f64), check: &Check
             continue;
         }
         let (queue_qty, queue_value) = queue_totals(row);
-        let queue_rate = (queue_qty != 0.0).then(|| queue_value / queue_qty);
+        let queue_rate = (queue_qty != 0.0).then_some(queue_value / queue_qty);
         put(row, "fifo_queue_qty", Some(queue_qty));
         put(row, "fifo_stock_value", Some(queue_value));
         put(row, "fifo_valuation_rate", queue_rate);
