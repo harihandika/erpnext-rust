@@ -8,7 +8,9 @@ use erp_stock::{DeliveryNote, LandedCostVoucher, PurchaseReceipt};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
-use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, store, test_store};
+use frappe_core::{
+    CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, report, store, test_store,
+};
 
 /// Tes dijalankan bergantian: skema PostgreSQL yang dibuat paralel menghabiskan lock server.
 static SCHEMA: Mutex<()> = Mutex::new(());
@@ -276,5 +278,52 @@ fn landed_cost_revalues_receipt_and_later_delivery() -> Result<()> {
         balances(&mut ctx)?,
         [("Persediaan", 6000), ("Belum Ditagih", -10_000), ("HPP", 4000)]
     );
+    Ok(())
+}
+
+#[test]
+fn trend_reports_sum_receipts_and_deliveries_per_period() -> Result<()> {
+    setup!(ctx);
+    let mut pr = receipt("A", json!([]))?;
+    document::insert(&mut ctx, &mut pr)?;
+    document::submit(&mut ctx, &mut pr)?;
+    let mut dn: DeliveryNote = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
+        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C",
+        "items": [{"item_code": "A", "qty": 4, "rate": 1500}]}))?;
+    document::insert(&mut ctx, &mut dn)?;
+    document::submit(&mut ctx, &mut dn)?;
+
+    let run = |ctx: &mut Ctx<'_>, name: &str, filters: Value| -> Result<report::ReportResult> {
+        report::run(ctx, name, &row(filters)?)
+    };
+    let delivered = run(
+        &mut ctx,
+        "Delivery Note Trends",
+        json!({"company": "_C", "fiscal_year": "2026", "based_on": "Item", "period": "Quarterly",
+            "group_by": "Customer"}),
+    )?;
+    let shown = |line: &Row, key: &str| line.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let names: Vec<(String, String)> = delivered
+        .result
+        .iter()
+        .map(|r| (shown(r, "item"), shown(r, "customer")))
+        .collect();
+    let expected = [("A", ""), ("", "Budi"), ("'Total'", "")].map(|(a, b)| (a.to_string(), b.to_string()));
+    assert_eq!(names, expected);
+    let total = &delivered.result[2];
+    assert_eq!(number(total, "oct_dec_(qty)"), Decimal::from(4));
+    assert_eq!(number(total, "total(amt)"), Decimal::from(6000));
+    assert!(delivered.result[0]["jan_mar_(qty)"].is_null());
+
+    let received = run(
+        &mut ctx,
+        "Purchase Receipt Trends",
+        json!({"company": "_C", "based_on": "Item", "period": "Yearly"}),
+    )?;
+    let line = &received.result[0];
+    assert_eq!(number(line, "2026_(qty)"), Decimal::from(10));
+    assert_eq!(number(line, "total(amt)"), Decimal::from(10_000));
+    let chart = received.chart.expect("chart");
+    assert_eq!(chart["data"]["labels"], json!(["A"]));
     Ok(())
 }

@@ -27,6 +27,7 @@ pub mod serial_checks;
 pub mod stock_balance;
 pub mod stock_ledger;
 pub mod structure;
+pub mod trends;
 
 pub(crate) use crate::common::flag;
 
@@ -52,6 +53,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         &movement::REPORTS[..],
         &orders::REPORTS[..],
         &structure::REPORTS[..],
+        &trends::REPORTS[..],
         &pricing::REPORTS[..],
         &replenishment::REPORTS[..],
         &serial_batch::REPORTS[..],
