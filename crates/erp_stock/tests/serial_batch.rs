@@ -395,3 +395,91 @@ fn batch_split_tree_lists_children_under_their_root() -> Result<()> {
     assert_eq!(tree(&mut ctx, json!({"item_code": "S"}))?, []);
     Ok(())
 }
+
+fn call(ctx: &mut Ctx<'_>, method: &str, args: Value) -> Result<Value> {
+    frappe_core::method::execute(ctx, method, "POST", row(args)?)
+}
+
+#[test]
+fn batch_balance_nests_batches_under_the_item_row() -> Result<()> {
+    setup!(ctx);
+    let receipt = |qty: i64, rate: i64| json!({"item_code": "B", "qty": qty, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+    submit(&mut ctx, "Material Receipt", receipt(10, 100))?;
+    submit(&mut ctx, "Material Receipt", receipt(10, 200))?;
+    submit(
+        &mut ctx,
+        "Material Issue",
+        json!({"item_code": "B", "qty": 12, "s_warehouse": "Gudang - C"}),
+    )?;
+    let balance = run(
+        &mut ctx,
+        "Serial and Batch Wise Stock Balance",
+        json!({"company": "_C", "from_date": "2026-12-01", "to_date": "2026-12-31"}),
+    )?;
+    // batch pertama habis sehingga hanya batch kedua yang tampil
+    assert_eq!(balance.result.len(), 2);
+    let (item, batch) = (&balance.result[0], &balance.result[1]);
+    assert_eq!(number(item, "bal_qty"), dec(8));
+    assert_eq!(number(batch, "bal_qty"), dec(8));
+    assert_eq!(number(batch, "bal_val"), dec(1600));
+    assert_eq!(number(batch, "in_qty"), dec(10));
+    assert_eq!(number(batch, "out_qty"), dec(2));
+    assert_eq!(number(batch, "indent"), dec(1));
+    assert!(!text(item, "batch_no_number").is_empty());
+    Ok(())
+}
+
+#[test]
+fn incorrect_serial_checks_find_and_fix_orphan_bundles() -> Result<()> {
+    setup!(ctx);
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "S", "qty": 2, "basic_rate": 100, "t_warehouse": "Gudang - C"}),
+    )?;
+    let filters = json!({"item_code": "S"});
+    let checked = run(&mut ctx, "Incorrect Serial No Valuation", filters)?;
+    // tidak ada yang salah: hanya baris saldo
+    assert_eq!(checked.result.len(), 1);
+    assert_eq!(text(&checked.result[0], "serial_no_number"), "Balance");
+
+    ctx.store.insert(
+        "Serial and Batch Bundle",
+        row(
+            json!({"name": "SABB-YATIM", "company": "_C", "item_code": "S", "warehouse": "Gudang - C",
+            "voucher_type": "Stock Entry", "voucher_no": "STE-HILANG", "docstatus": 1, "is_cancelled": 0}),
+        )?,
+    )?;
+    let found = run(
+        &mut ctx,
+        "Incorrect Serial and Batch Bundle",
+        json!({"company": "_C"}),
+    )?;
+    let names: Vec<&str> = found.result.iter().map(|r| text(r, "name")).collect();
+    assert_eq!(names, ["SABB-YATIM"]);
+
+    let fix = "erpnext.stock.report.incorrect_serial_and_batch_bundle.incorrect_serial_and_batch_bundle\
+               .fix_sabb_entries";
+    call(&mut ctx, fix, json!({"selected_rows": [{"name": "SABB-YATIM"}]}))?;
+    let after = run(
+        &mut ctx,
+        "Incorrect Serial and Batch Bundle",
+        json!({"company": "_C"}),
+    )?;
+    assert!(after.result.is_empty());
+
+    let base = "erpnext.stock.report.serial_and_batch_summary.serial_and_batch_summary";
+    let vouchers = call(
+        &mut ctx,
+        &format!("{base}.get_voucher_type"),
+        json!({"txt": "stock entry"}),
+    )?;
+    assert_eq!(vouchers, json!([["Stock Entry"]]));
+    let serials = call(
+        &mut ctx,
+        &format!("{base}.get_serial_nos"),
+        json!({"txt": "0002", "filters": {"item_code": "S"}}),
+    )?;
+    assert_eq!(serials.as_array().map(Vec::len), Some(1));
+    Ok(())
+}

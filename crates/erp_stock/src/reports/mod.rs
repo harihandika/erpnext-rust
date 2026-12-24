@@ -12,6 +12,7 @@ use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 pub mod accounting;
 pub mod ageing;
 pub mod analytics;
+pub mod batch_balance;
 pub mod integrity;
 pub mod inventory;
 pub mod lists;
@@ -22,6 +23,7 @@ pub mod projected_qty;
 pub mod replenishment;
 pub mod reservation;
 pub mod serial_batch;
+pub mod serial_checks;
 pub mod stock_balance;
 pub mod stock_ledger;
 pub mod structure;
@@ -35,6 +37,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         .report(stock_balance::REPORT)
         .report(ageing::REPORT)
         .report(reservation::REPORT)
+        .report(batch_balance::REPORT)
         .report(lists::SERIAL_NO_STATUS)
         .report(lists::SERIAL_NO_WARRANTY_EXPIRY)
         .report(lists::SERIAL_NO_SERVICE_CONTRACT_EXPIRY)
@@ -52,10 +55,12 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         &pricing::REPORTS[..],
         &replenishment::REPORTS[..],
         &serial_batch::REPORTS[..],
+        &serial_checks::REPORTS[..],
     ];
     for report in groups.into_iter().flatten() {
         reg.report(*report);
     }
+    serial_checks::register(reg);
     reg
 }
 

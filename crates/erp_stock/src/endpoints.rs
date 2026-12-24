@@ -3,7 +3,7 @@
 //!
 //! Nama method sama dengan ERPNext, sehingga klien lama tetap bisa memanggilnya.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use frappe_core::meta::rust_decimal::Decimal;
@@ -16,7 +16,7 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Registry, Result, document, nestedset, single};
 
 use erp_stock_core::Warehouse;
-use erp_stock_core::bundle::{available_batches, available_serials};
+use erp_stock_core::bundle::{available_batches, available_serials, entries_of};
 use erp_stock_core::ledger::{self, balance_at, fallback_rate, posting_datetime, valuation_method};
 use erp_stock_core::utils::child_warehouses;
 
@@ -1033,6 +1033,165 @@ pub fn warehouse_wise_stock_value(ctx: &mut Ctx<'_>, args: ChartArgs) -> Result<
     Ok(json!({"labels": labels, "datasets": [{"name": "Stock Value", "values": values}], "type": "bar"}))
 }
 
+/// `serial_and_batch_summary.get_voucher_type`: DocType yang baris item-nya punya `serial_and_batch_bundle`.
+pub fn get_voucher_type(ctx: &mut Ctx<'_>, args: SearchArgs) -> Result<Value> {
+    let children: Vec<&str> = ctx
+        .registry
+        .doctypes()
+        .filter(|d| d.field("serial_and_batch_bundle").is_some())
+        .map(|d| d.name.as_str())
+        .collect();
+    let txt = args.txt.to_lowercase();
+    let mut parents: Vec<&str> = ctx
+        .registry
+        .doctypes()
+        .filter(|d| d.table_fields().any(|(_, child)| children.contains(&child)))
+        .map(|d| d.name.as_str())
+        .filter(|name| name.to_lowercase().contains(&txt))
+        .collect();
+    parents.sort_unstable();
+    Ok(Value::Array(parents.into_iter().map(|p| json!([p])).collect()))
+}
+
+/// Argumen pencarian link (`validate_and_sanitize_search_inputs`).
+#[derive(Debug, Default, Deserialize)]
+#[serde(crate = "frappe_core::meta::serde")]
+pub struct SearchArgs {
+    #[serde(default)]
+    txt: String,
+    #[serde(default)]
+    start: Value,
+    #[serde(default)]
+    page_len: Value,
+    #[serde(default)]
+    filters: Value,
+}
+
+/// `get_serial_batch_options`: baris `[nama, nomor fisik, item]` untuk pilihan filter laporan.
+fn serial_batch_options(ctx: &mut Ctx<'_>, doctype: &str, args: &SearchArgs) -> Result<Value> {
+    let filters = parsed(&args.filters);
+    let given = |key: &str| filters.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let item_code = given("item_code");
+    let voucher_type = given("voucher_type");
+    let voucher_nos: Vec<String> = match filters.get("voucher_no") {
+        Some(Value::Array(names)) => names
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+        Some(Value::String(name)) if !name.is_empty() => vec![name.clone()],
+        _ => Vec::new(),
+    };
+    let empty = json!([]);
+    if (item_code.is_empty() && voucher_nos.is_empty())
+        || (!voucher_nos.is_empty() && voucher_type.is_empty())
+    {
+        return Ok(empty);
+    }
+    for voucher_no in &voucher_nos {
+        require_document(ctx, &voucher_type, voucher_no, Perm::Read)?;
+    }
+    require_document(ctx, "Item", &item_code, Perm::Read)?;
+    if !permissions::has_permission(ctx, doctype, Perm::Select, None)? {
+        return Ok(empty);
+    }
+    let (number_field, item_field, entry_field) = if doctype == "Batch" {
+        ("batch_id", "item", "batch_no")
+    } else {
+        ("serial_no", "item_code", "serial_no")
+    };
+    let used: Option<HashSet<String>> = if voucher_nos.is_empty() {
+        None
+    } else {
+        let mut used = HashSet::new();
+        let wanted = [
+            ("voucher_type", Value::from(voucher_type.as_str())),
+            ("docstatus", Value::from(1)),
+            ("is_cancelled", Value::from(0)),
+        ];
+        for package in ctx.store.find("Serial and Batch Bundle", &wanted)? {
+            if voucher_nos.iter().any(|v| v == text(&package, "voucher_no")) {
+                used.extend(
+                    entries_of(ctx, text(&package, "name"))?
+                        .iter()
+                        .map(|e| text(e, entry_field).to_string()),
+                );
+            }
+        }
+        Some(used)
+    };
+    let by_item = [(item_field, Value::from(item_code.as_str()))];
+    let wanted: &[(&str, Value)] = if item_code.is_empty() { &[] } else { &by_item };
+    let txt = args.txt.to_lowercase();
+    let mut found: Vec<(String, String, String)> = ctx
+        .store
+        .find(doctype, wanted)?
+        .iter()
+        .map(|r| {
+            (
+                text(r, number_field).to_string(),
+                text(r, "name").to_string(),
+                text(r, item_field).to_string(),
+            )
+        })
+        .filter(|(number, name, _)| {
+            (number.to_lowercase().contains(&txt) || name.to_lowercase().contains(&txt))
+                && used.as_ref().is_none_or(|u| u.contains(name))
+        })
+        .collect();
+    found.sort();
+    let start = usize::try_from(cint(&args.start, 0)).unwrap_or(0);
+    let length = usize::try_from(cint(&args.page_len, 20)).unwrap_or(20);
+    Ok(Value::Array(
+        found
+            .into_iter()
+            .skip(start)
+            .take(length)
+            .map(|(number, name, item)| json!([name, number, item]))
+            .collect(),
+    ))
+}
+
+/// `serial_and_batch_summary.get_serial_nos`.
+pub fn get_serial_no_options(ctx: &mut Ctx<'_>, args: SearchArgs) -> Result<Value> {
+    serial_batch_options(ctx, "Serial No", &args)
+}
+
+/// `serial_and_batch_summary.get_batch_nos`.
+pub fn get_batch_no_options(ctx: &mut Ctx<'_>, args: SearchArgs) -> Result<Value> {
+    serial_batch_options(ctx, "Batch", &args)
+}
+
+/// Argumen `has_stock_closing_entry_before`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(crate = "frappe_core::meta::serde")]
+pub struct ClosingBeforeArgs {
+    from_date: String,
+    #[serde(default)]
+    company: Option<String>,
+}
+
+/// Apakah ada Stock Closing Entry selesai sebelum `from_date`.
+pub fn has_stock_closing_entry_before(ctx: &mut Ctx<'_>, args: ClosingBeforeArgs) -> Result<Value> {
+    require(ctx, "Stock Ledger Entry", Perm::Report)?;
+    let filters = [
+        ("docstatus", Value::from(1)),
+        ("status", Value::from("Completed")),
+    ];
+    let found = ctx
+        .store
+        .find("Stock Closing Entry", &filters)?
+        .iter()
+        .any(|entry| {
+            args.company
+                .as_deref()
+                .is_none_or(|c| c == text(entry, "company"))
+                && !text(entry, "to_date").is_empty()
+                && text(entry, "to_date") < args.from_date.as_str()
+        });
+    Ok(Value::from(found))
+}
+
 /// Mendaftarkan seluruh endpoint di berkas ini.
 pub fn register(reg: &mut Registry) -> &mut Registry {
     const BASE: &str = "erpnext.stock";
@@ -1067,6 +1226,11 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
             => stock_value_by_item_group,
         "dashboard_chart_source.warehouse_wise_stock_value.warehouse_wise_stock_value.get"
             => warehouse_wise_stock_value,
+        "report.serial_and_batch_summary.serial_and_batch_summary.get_voucher_type" => get_voucher_type,
+        "report.serial_and_batch_summary.serial_and_batch_summary.get_serial_nos" => get_serial_no_options,
+        "report.serial_and_batch_summary.serial_and_batch_summary.get_batch_nos" => get_batch_no_options,
+        "report.serial_and_batch_wise_stock_balance.serial_and_batch_wise_stock_balance\
+         .has_stock_closing_entry_before" => has_stock_closing_entry_before,
     );
     reg
 }
