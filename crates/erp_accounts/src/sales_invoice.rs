@@ -117,6 +117,33 @@ impl SalesInvoice {
         crate::advances::apply(ctx, &target, "Sales Invoice", &self.base.name, &rows)
     }
 
+    /// `is_consolidated` hanya untuk invoice gabungan POS Invoice Merge Log: tiap baris harus berasal dari
+    /// POS Invoice tersubmit yang belum digabung ke invoice lain.
+    fn check_consolidated(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if !self.is_consolidated {
+            return Ok(());
+        }
+        for item in &self.items {
+            let name = s(&item.pos_invoice);
+            let source = if name.is_empty() {
+                Default::default()
+            } else {
+                row_of(ctx, "POS Invoice", name)?
+            };
+            let consolidated = text(&source, "consolidated_invoice");
+            let free = consolidated.is_empty() || consolidated == self.base.name;
+            if source
+                .get("docstatus")
+                .map_or(0, |v| frappe_core::num::cint(v, 0))
+                != 1
+                || !free
+            {
+                return throw("A consolidated invoice can only be created by a POS Invoice Merge Log");
+            }
+        }
+        Ok(())
+    }
+
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
@@ -352,6 +379,11 @@ impl SalesInvoice {
             "update_outstanding_for_self": self.update_outstanding_for_self,
             "is_pos": self.is_pos,
             "payments": payments,
+            "is_consolidated": self.is_consolidated,
+            "rounding_adjustment": float(self.rounding_adjustment),
+            "base_rounding_adjustment": float(self.base_rounding_adjustment),
+            "rounded_total": float(self.rounded_total),
+            "base_rounded_total": float(self.base_rounded_total),
             "write_off_amount": float(self.write_off_amount),
             "advances": self.advances.iter().map(|a| float(a.allocated_amount)).collect::<Vec<f64>>(),
             "base_write_off_amount": float(self.base_write_off_amount),
@@ -748,6 +780,7 @@ impl Controller for SalesInvoice {
         // `AccountsController.validate`: `set_missing_values`, hitung, lalu validasi bersama (price list, tahun
         // buku, pajak, jadwal pembayaran termasuk dari Order, pihak, letter head, Pricing Rule transaksi)
         self.set_posting_date(ctx);
+        self.check_consolidated(ctx)?;
         pos::apply_profile(ctx, self)?;
         through_json(self, |doc| {
             clear_unset_prices(doc);

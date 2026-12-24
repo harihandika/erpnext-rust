@@ -1537,3 +1537,96 @@ fn foreign_receivable_books_exchange_gain() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Selisih Kurs - C")?, dec("0"));
     Ok(())
 }
+
+/// Mode POS Invoice: tanpa GL sampai closing menggabungkannya menjadi satu Sales Invoice.
+#[test]
+fn pos_invoices_are_merged_on_closing() -> Result<()> {
+    setup!(ctx);
+    if ctx
+        .store
+        .find("User", &[("name", Value::from("Administrator"))])?
+        .is_empty()
+    {
+        let user = json!({"name": "Administrator", "enabled": 1, "docstatus": 0});
+        ctx.store.insert("User", row(user)?)?;
+    } else {
+        ctx.store
+            .update("User", row(json!({"name": "Administrator", "enabled": 1}))?)?;
+    }
+    for (doctype, value) in [
+        (
+            "Mode of Payment",
+            json!({"name": "Tunai", "mode_of_payment": "Tunai", "type": "Cash", "enabled": 1}),
+        ),
+        (
+            "Mode of Payment Account",
+            json!({"name": "M1", "parent": "Tunai", "parenttype": "Mode of Payment", "parentfield": "accounts",
+                "idx": 1, "company": "_C", "default_account": "Kas - C"}),
+        ),
+        (
+            "POS Profile",
+            json!({"name": "Kasir", "company": "_C", "disabled": 0}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+    single::set_value(
+        &mut ctx,
+        "POS Settings",
+        &[("invoice_type", json!("POS Invoice"))],
+    )?;
+    let mut opening: erp_accounts::PosOpeningEntry = serde_json::from_value(json!({
+        "company": "_C", "pos_profile": "Kasir", "user": "Administrator",
+        "period_start_date": "2026-12-22 08:00:00", "posting_date": "2026-12-22",
+        "balance_details": [{"mode_of_payment": "Tunai", "opening_amount": 0}],
+    }))?;
+    document::insert(&mut ctx, &mut opening)?;
+    document::submit(&mut ctx, &mut opening)?;
+
+    let mut names = Vec::new();
+    for qty in [1, 2] {
+        let mut sale: erp_accounts::PosInvoice = serde_json::from_value(json!({
+            "company": "_C", "customer": "Budi", "naming_series": "ACC-PSINV-.YYYY.-", "is_pos": 1,
+            "pos_profile": "Kasir", "account_for_change_amount": "Kas - C", "due_date": "2026-12-31",
+            "selling_price_list": "Standard Selling",
+            "items": [{"item_name": "Jasa", "uom": "Nos", "qty": qty, "rate": 100_000,
+                "income_account": "Penjualan - C"}],
+            "taxes": [{"charge_type": "On Net Total", "account_head": "PPN Keluaran - C",
+                "description": "PPN 11%", "rate": 11}],
+            "payments": [{"mode_of_payment": "Tunai", "amount": 111_000 * qty}],
+        }))?;
+        document::insert(&mut ctx, &mut sale)?;
+        document::submit(&mut ctx, &mut sale)?;
+        assert_eq!(sale.status.as_deref(), Some("Paid"));
+        names.push(sale.base.name.clone());
+    }
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("0"));
+
+    let mut closing =
+        erp_accounts::pos_session::make_closing_entry_from_opening(&mut ctx, &opening.base.name)?;
+    assert_eq!(closing.pos_invoices.len(), 2);
+    assert_eq!(closing.grand_total.normalize(), dec("333000"));
+    document::insert(&mut ctx, &mut closing)?;
+    document::submit(&mut ctx, &mut closing)?;
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("333000"));
+    assert_eq!(balance(&mut ctx, "Penjualan - C")?, dec("-300000"));
+    assert_eq!(balance(&mut ctx, "PPN Keluaran - C")?, dec("-33000"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("0"));
+    let mut sold: erp_accounts::PosInvoice = document::get(&mut ctx, &names[0])?;
+    assert_eq!(sold.status.as_deref(), Some("Consolidated"));
+    let consolidated = sold.consolidated_invoice.clone().unwrap_or_default();
+    let merged: SalesInvoice = document::get(&mut ctx, &consolidated)?;
+    assert_eq!(merged.items.len(), 2);
+    let blocked = message(document::cancel(&mut ctx, &mut sold));
+    assert!(blocked.contains("Sales Invoice"), "{blocked}");
+
+    let mut closed: erp_accounts::PosClosingEntry = document::get(&mut ctx, &closing.base.name)?;
+    document::cancel(&mut ctx, &mut closed)?;
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("0"));
+    let released: erp_accounts::PosInvoice = document::get(&mut ctx, &names[0])?;
+    assert_eq!(released.status.as_deref(), Some("Paid"));
+    assert!(released.consolidated_invoice.unwrap_or_default().is_empty());
+    Ok(())
+}

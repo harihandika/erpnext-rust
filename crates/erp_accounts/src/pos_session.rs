@@ -14,7 +14,7 @@ use frappe_core::{Ctx, Perm, Registry, Result, single};
 
 use crate::common::{flag, float, require, row_of, s, set, text, throw};
 use crate::payment_mapper::child_rows;
-use crate::{PosClosingEntry, PosOpeningEntry, SalesInvoice};
+use crate::{PosClosingEntry, PosInvoiceMergeLog, PosOpeningEntry, SalesInvoice};
 
 fn num(row: &Row, key: &str) -> f64 {
     row.get(key).map_or(0.0, |v| float(frappe_core::num::flt(v)))
@@ -47,7 +47,16 @@ fn has_open_entry(ctx: &mut Ctx<'_>, field: &str, value: &str) -> Result<bool> {
     Ok(!ctx.store.find(PosOpeningEntry::DOCTYPE, &filters)?.is_empty())
 }
 
-/// `get_session_invoices`: Sales Invoice POS tersubmit milik kasir yang belum ditutup, urut waktu.
+/// DocType transaksi POS menurut POS Settings.
+fn transaction_doctype(ctx: &mut Ctx<'_>) -> Result<&'static str> {
+    Ok(if invoice_type(ctx)? == "POS Invoice" {
+        "POS Invoice"
+    } else {
+        SalesInvoice::DOCTYPE
+    })
+}
+
+/// `get_session_invoices`: invoice POS tersubmit milik kasir yang belum ditutup, urut waktu.
 fn session_invoices(
     ctx: &mut Ctx<'_>,
     (start, end): (&str, &str),
@@ -58,12 +67,20 @@ fn session_invoices(
         ("pos_profile", Value::from(profile)),
         ("docstatus", Value::from(1)),
     ];
+    let doctype = transaction_doctype(ctx)?;
+    let merged = doctype == "POS Invoice";
     let mut found: Vec<(String, Row)> = ctx
         .store
-        .find(SalesInvoice::DOCTYPE, &filters)?
+        .find(doctype, &filters)?
         .into_iter()
-        .filter(|r| text(r, "owner") == user && flag(r, "is_pos") && flag(r, "is_created_using_pos"))
-        .filter(|r| text(r, "pos_closing_entry").is_empty())
+        .filter(|r| text(r, "owner") == user && flag(r, "is_pos"))
+        .filter(|r| {
+            if merged {
+                text(r, "consolidated_invoice").is_empty()
+            } else {
+                flag(r, "is_created_using_pos") && text(r, "pos_closing_entry").is_empty()
+            }
+        })
         .map(|r| {
             let time = text(&r, "posting_time");
             let time = time.get(..8).unwrap_or(time);
@@ -131,10 +148,16 @@ pub fn make_closing_entry_from_opening(ctx: &mut Ctx<'_>, opening: &str) -> Resu
     let invoices = session_invoices(ctx, (&start, &end), &profile, &user)?;
     let number = crate::common::json;
     let sum = |key: &str| number(invoices.iter().map(|r| num(r, key)).sum());
+    let merged = transaction_doctype(ctx)? == "POS Invoice";
+    let (link, table) = if merged {
+        ("pos_invoice", "pos_invoices")
+    } else {
+        ("sales_invoice", "sales_invoices")
+    };
     let lines: Vec<Value> = invoices
         .iter()
         .map(|r| {
-            json!({"sales_invoice": r.get("name"), "posting_date": r.get("posting_date"),
+            json!({link: r.get("name"), "posting_date": r.get("posting_date"),
                 "grand_total": r.get("grand_total"), "customer": r.get("customer"),
                 "is_return": r.get("is_return"), "return_against": r.get("return_against")})
         })
@@ -160,13 +183,15 @@ pub fn make_closing_entry_from_opening(ctx: &mut Ctx<'_>, opening: &str) -> Resu
                 "expected_amount": number(opening + amount)})
         })
         .collect();
-    Ok(serde_json::from_value(json!({
+    let mut closing = json!({
         "pos_opening_entry": opening, "period_start_date": start, "period_end_date": end,
         "pos_profile": profile, "user": user, "company": entry.company,
         "grand_total": sum("grand_total"), "net_total": sum("net_total"),
         "total_quantity": sum("total_qty"), "total_taxes_and_charges": sum("total_taxes_and_charges"),
-        "sales_invoices": lines, "payment_reconciliation": reconciliation, "taxes": taxes,
-    }))?)
+        "payment_reconciliation": reconciliation, "taxes": taxes,
+    });
+    closing[table] = Value::Array(lines);
+    Ok(serde_json::from_value(closing)?)
 }
 
 impl PosOpeningEntry {
@@ -279,17 +304,23 @@ impl Controller for PosOpeningEntry {
     }
 }
 
-/// Pesan per baris untuk Sales Invoice yang tidak boleh ikut ditutup.
-fn invalid_reasons(invoice: &Row, profile: &str, user: &str) -> Vec<String> {
-    if !text(invoice, "pos_closing_entry").is_empty() {
-        return vec!["Sales Invoice is already consolidated".into()];
+/// Pesan per baris untuk invoice yang tidak boleh ikut ditutup.
+fn invalid_reasons(doctype: &str, invoice: &Row, profile: &str, user: &str) -> Vec<String> {
+    let merged = doctype == "POS Invoice";
+    let consolidated = if merged {
+        "consolidated_invoice"
+    } else {
+        "pos_closing_entry"
+    };
+    if !text(invoice, consolidated).is_empty() {
+        return vec![format!("{doctype} is already consolidated")];
     }
     let mut reasons = Vec::new();
     if !flag(invoice, "is_pos") {
-        reasons.push("Sales Invoice does not have Payments".into());
+        reasons.push(format!("{doctype} does not have Payments"));
     }
-    if !flag(invoice, "is_created_using_pos") {
-        reasons.push("Sales Invoice is not created using POS".into());
+    if !merged && !flag(invoice, "is_created_using_pos") {
+        reasons.push(format!("{doctype} is not created using POS"));
     }
     if text(invoice, "pos_profile") != profile {
         reasons.push(format!("POS Profile doesn't match {profile}"));
@@ -299,28 +330,73 @@ fn invalid_reasons(invoice: &Row, profile: &str, user: &str) -> Vec<String> {
         .map_or(0, |v| frappe_core::num::cint(v, 0))
         != 1
     {
-        reasons.push("Sales Invoice is not submitted".into());
+        reasons.push(format!("{doctype} is not submitted"));
     }
     if text(invoice, "owner") != user {
-        reasons.push(format!("Sales Invoice isn't created by user {user}"));
+        reasons.push(format!("{doctype} isn't created by user {user}"));
     }
     reasons
 }
 
 impl PosClosingEntry {
     fn invoice_names(&self) -> Vec<String> {
-        self.sales_invoices
-            .iter()
-            .map(|r| s(&r.sales_invoice).to_string())
-            .collect()
+        let sales = self.sales_invoices.iter().map(|r| s(&r.sales_invoice));
+        let pos = self.pos_invoices.iter().map(|r| s(&r.pos_invoice));
+        sales.chain(pos).map(str::to_string).collect()
+    }
+
+    /// `consolidate_pos_invoices`: satu Merge Log per pelanggan.
+    fn consolidate(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let mut customers: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for row in &self.pos_invoices {
+            let name = s(&row.pos_invoice);
+            let invoice = row_of(ctx, "POS Invoice", name)?;
+            let line = json!({"pos_invoice": name, "customer": invoice.get("customer"),
+                "posting_date": invoice.get("posting_date"), "grand_total": invoice.get("grand_total")});
+            customers
+                .entry(text(&invoice, "customer").to_string())
+                .or_default()
+                .push(line);
+        }
+        for (customer, lines) in customers {
+            let mut log: PosInvoiceMergeLog = serde_json::from_value(json!({
+                "company": self.company, "customer": customer, "merge_invoices_based_on": "Customer",
+                "posting_date": self.posting_date.map(|d| d.to_string()),
+                "posting_time": self.posting_time.map(|t| t.to_string()),
+                "pos_closing_entry": self.base.name, "pos_invoices": lines,
+            }))?;
+            let previous = ctx.flags.ignore_permissions;
+            ctx.flags.ignore_permissions = true;
+            let done = document::insert(ctx, &mut log);
+            let done = done.and_then(|()| document::submit(ctx, &mut log));
+            ctx.flags.ignore_permissions = previous;
+            done?;
+        }
+        Ok(())
+    }
+
+    fn unconsolidate(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let filters = [
+            ("pos_closing_entry", Value::from(self.base.name.as_str())),
+            ("docstatus", Value::from(1)),
+        ];
+        for row in ctx.store.find(PosInvoiceMergeLog::DOCTYPE, &filters)? {
+            let mut log: PosInvoiceMergeLog = document::get(ctx, text(&row, "name"))?;
+            let previous = ctx.flags.ignore_permissions;
+            ctx.flags.ignore_permissions = true;
+            let done = document::cancel(ctx, &mut log);
+            ctx.flags.ignore_permissions = previous;
+            done?;
+        }
+        Ok(())
     }
 
     /// Tandai atau lepas Sales Invoice dan sesi kasirnya.
     fn mark_session(&self, ctx: &mut Ctx<'_>, closing: Option<&str>) -> Result<()> {
         let value = closing.map_or(Value::Null, Value::from);
-        for name in self.invoice_names() {
+        for name in self.sales_invoices.iter().map(|r| s(&r.sales_invoice)) {
             let values = [("pos_closing_entry", value.clone())];
-            store::set_value(ctx.store, SalesInvoice::DOCTYPE, &name, &values)?;
+            store::set_value(ctx.store, SalesInvoice::DOCTYPE, name, &values)?;
         }
         let status = if closing.is_some() { "Closed" } else { "Open" };
         let values = [("pos_closing_entry", value), ("status", Value::from(status))];
@@ -342,11 +418,12 @@ impl Controller for PosClosingEntry {
         if text(&opening, "status") != "Open" {
             return throw("Selected POS Opening Entry should be open.");
         }
-        if invoice_type(ctx)? == "POS Invoice" {
-            return throw("POS Closing Entry for POS Invoice mode is not supported yet");
-        }
-        if !self.pos_invoices.is_empty() {
+        let doctype = transaction_doctype(ctx)?;
+        if doctype == SalesInvoice::DOCTYPE && !self.pos_invoices.is_empty() {
             return throw("POS Invoices can't be added when Sales Invoice is enabled");
+        }
+        if doctype == "POS Invoice" && !self.sales_invoices.is_empty() {
+            return throw("Sales Invoices are not supported yet when POS Invoice is enabled");
         }
         let names = self.invoice_names();
         for (i, name) in names.iter().enumerate() {
@@ -357,8 +434,8 @@ impl Controller for PosClosingEntry {
         let (profile, user) = (s(&self.pos_profile).to_string(), s(&self.user).to_string());
         let mut errors = Vec::new();
         for (i, name) in names.iter().enumerate() {
-            let invoice = row_of(ctx, SalesInvoice::DOCTYPE, name)?;
-            for reason in invalid_reasons(&invoice, &profile, &user) {
+            let invoice = row_of(ctx, doctype, name)?;
+            for reason in invalid_reasons(doctype, &invoice, &profile, &user) {
                 errors.push(format!("Row #{}: {reason}", i + 1));
             }
         }
@@ -398,6 +475,7 @@ impl Controller for PosClosingEntry {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.consolidate(ctx)?;
         self.mark_session(ctx, Some(&self.base.name))
     }
 
@@ -412,6 +490,7 @@ impl Controller for PosClosingEntry {
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.unconsolidate(ctx)?;
         self.mark_session(ctx, None)?;
         self.status = Some("Cancelled".into());
         let values = [("status", Value::from("Cancelled"))];

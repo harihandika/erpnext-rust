@@ -39,6 +39,7 @@ pub mod payment_reconciliation;
 pub mod payment_request;
 pub mod period_closing;
 pub mod pos;
+mod pos_invoice;
 pub mod pos_session;
 pub mod pricing_api;
 pub mod process_reconciliation;
@@ -94,6 +95,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<ProcessSubscription>()
         .controller::<PeriodClosingVoucher>()
         .controller::<PosOpeningEntry>()
+        .controller::<PosInvoice>()
+        .controller::<PosInvoiceMergeLog>()
         .controller::<PosClosingEntry>()
         .controller::<PurchaseInvoice>()
         .controller::<SalesInvoice>();
