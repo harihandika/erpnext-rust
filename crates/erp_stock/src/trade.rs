@@ -276,6 +276,9 @@ fn validate_transaction(
             None,
         )?;
     }
+    if !selling && erp_transactions::value::flag(doc, "is_return") {
+        returns::set_returned_valuation_charges(ctx, doc)?;
+    }
     erp_transactions::apply::calculate_value(ctx, doctype, text(company, "default_currency"), doc)?;
     accounts_controller::validate_grand_total_not_negative(ctx, doctype, doc)?;
     if selling {

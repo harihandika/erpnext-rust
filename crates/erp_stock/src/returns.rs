@@ -11,13 +11,14 @@ use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::balance::ValuationMethod;
 use erp_stock_core::bundle;
 use erp_stock_core::ledger::valuation_method;
+use erp_transactions::value;
 use frappe_core::meta::chrono::{NaiveDate, NaiveTime};
 use frappe_core::meta::serde_json::Value;
 use frappe_core::num::flt;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
-use crate::common::{decimal, flag, float, number, row_of, s, text, throw};
+use crate::common::{Precision, decimal, flag, float, number, row_of, s, text, throw};
 use crate::mappers::returned_qty;
 
 /// Field baris retur yang menunjuk baris dokumen asal.
@@ -96,6 +97,83 @@ pub(crate) fn validate(ctx: &mut Ctx<'_>, doctype: &str, doc: &Value) -> Result<
         ));
     }
     validate_items(ctx, doctype, against, doc)
+}
+
+/// `ReturnChargesService.set_returned_valuation_charges`: biaya valuasi "Actual" pada retur ke supplier adalah
+/// bagian yang ditanggung stok yang dikembalikan, bukan seluruh biaya dokumen asal.
+pub(crate) fn set_returned_valuation_charges(ctx: &mut Ctx<'_>, doc: &mut Value) -> Result<()> {
+    let is_charge = |charge_type: &str, category: &str| {
+        charge_type == "Actual" && matches!(category, "Valuation" | "Valuation and Total")
+    };
+    let link = detail_field("Purchase Receipt");
+    let against = value::text(doc, "return_against").to_string();
+    // hanya baris yang tertaut ke baris asal yang bisa dilacak biayanya
+    let traced = value::rows(doc, "items")
+        .iter()
+        .all(|r| !value::text(r, link).is_empty());
+    if against.is_empty() || !traced {
+        return Ok(());
+    }
+    let mut returned: HashMap<String, f64> = HashMap::new();
+    for row in value::rows(doc, "items") {
+        *returned.entry(value::text(row, link).to_string()).or_default() -=
+            value::float(row, "qty") * value::float(row, "conversion_factor");
+    }
+    let filters = [
+        ("parent", Value::from(against.as_str())),
+        ("parenttype", Value::from("Purchase Receipt")),
+    ];
+    let mut items = ctx.store.find("Purchase Receipt Item", &filters)?;
+    items.sort_by_key(|r| r.get("idx").map_or(0, |v| frappe_core::num::cint(v, 0)));
+    let mut stock = Vec::new();
+    for row in &items {
+        stock.push(flag(
+            &row_of(ctx, "Item", text(row, "item_code"))?,
+            "is_stock_item",
+        ));
+    }
+    let mut charges = ctx.store.find("Purchase Taxes and Charges", &filters)?;
+    charges.sort_by_key(|r| r.get("idx").map_or(0, |v| frappe_core::num::cint(v, 0)));
+    charges.retain(|t| is_charge(text(t, "charge_type"), text(t, "category")));
+    let rate = value::float(doc, "conversion_rate");
+    let precision = Precision::of(ctx);
+    for tax in value::rows_mut(doc, "taxes").into_iter().flatten() {
+        if !is_charge(value::text(tax, "charge_type"), value::text(tax, "category")) {
+            continue;
+        }
+        // baris bisa dihapus dari retur, jadi dicocokkan lewat akun dan deskripsi
+        let Some(position) = charges.iter().position(|t| {
+            text(t, "account_head") == value::text(tax, "account_head")
+                && text(t, "description") == value::text(tax, "description")
+        }) else {
+            continue;
+        };
+        let original = charges.remove(position);
+        let full = flag(&original, "allocate_full_amount_to_stock_items");
+        let spread: Vec<&Row> = items
+            .iter()
+            .zip(&stock)
+            .filter(|(_, is_stock)| !full || **is_stock)
+            .map(|(row, _)| row)
+            .collect();
+        let mut basis: Vec<f64> = spread.iter().map(|r| num(r, "base_net_amount")).collect();
+        if basis.iter().sum::<f64>() == 0.0 {
+            basis = spread.iter().map(|r| num(r, "qty")).collect();
+        }
+        let total: f64 = basis.iter().sum();
+        let mut share = 0.0;
+        for (row, basis) in spread.iter().zip(basis) {
+            let carried = num(row, "qty") * factor(row);
+            if total != 0.0 && carried != 0.0 {
+                let charge = num(&original, "base_tax_amount") * basis / total;
+                share += charge * returned.get(text(row, "name")).copied().unwrap_or(0.0) / carried;
+            }
+        }
+        if rate != 0.0 {
+            value::put(tax, "tax_amount", -precision.money(share / rate));
+        }
+    }
+    Ok(())
 }
 
 fn validate_items(ctx: &mut Ctx<'_>, doctype: &str, against: &str, doc: &Row) -> Result<()> {

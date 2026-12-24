@@ -696,3 +696,26 @@ fn internal_transfer_moves_stock_at_its_outgoing_value() -> Result<()> {
     assert_eq!(balance_of(&mut ctx, "Transit Stok - C")?, Decimal::ZERO);
     Ok(())
 }
+
+#[test]
+fn partial_purchase_return_takes_back_its_share_of_valuation_charges() -> Result<()> {
+    setup!(ctx);
+    let mut pr = receipt(
+        "A",
+        json!([{"charge_type": "Actual", "category": "Valuation and Total", "add_deduct_tax": "Add",
+            "account_head": "Ongkos - C", "description": "Ongkos kirim", "tax_amount": 500,
+            "cost_center": "Utama - C"}]),
+    )?;
+    document::insert(&mut ctx, &mut pr)?;
+    document::submit(&mut ctx, &mut pr)?;
+    let draft = mappers::make_purchase_return(&mut ctx, &pr.base.name)?;
+    let mut back: PurchaseReceipt = draft_return(draft, -5)?;
+    document::insert(&mut ctx, &mut back)?;
+    document::submit(&mut ctx, &mut back)?;
+    assert_eq!(back.taxes[0].tax_amount, Decimal::from(-250));
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 5250), ("Belum Ditagih", -5000), ("Ongkos", -250)]
+    );
+    Ok(())
+}
