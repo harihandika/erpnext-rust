@@ -17,6 +17,7 @@ pub mod company_restriction;
 pub mod delivery_trip;
 pub mod endpoints;
 mod inspection;
+mod internal_transfer;
 pub mod item_api;
 pub mod landed_cost;
 pub mod mappers;

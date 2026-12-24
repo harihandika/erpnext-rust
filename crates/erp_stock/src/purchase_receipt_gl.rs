@@ -4,7 +4,7 @@
 //!
 //! Biaya Landed Cost Voucher dikreditkan ke akun bebannya.
 //!
-//! Belum: aset tetap, transfer internal, barang ditolak, subkontrak, akuntansi provisional, selisih
+//! Belum: aset tetap, barang ditolak, subkontrak, akuntansi provisional, selisih
 //! kurs terhadap Purchase Invoice, dan pajak valuasi yang dibagi menurut rincian per item (ditolak saat validasi).
 
 use erp_accounts_core::GlEntry;
@@ -360,19 +360,37 @@ pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
             in_account: None,
             remarks: None,
         };
-        b.add(ctx, &line(inventory.account.as_str(), rbnb, difference))?;
+        // transfer internal: lawannya persediaan gudang asal, senilai stok yang keluar
+        let source = match set(row, "from_warehouse") {
+            Some(from) => {
+                let Some(account) = get_inventory_account(ctx, doc, row, &mut accounts, "from_warehouse")?
+                    .map(|a| a.account)
+                    .filter(|a| !a.is_empty())
+                else {
+                    return throw(format!("Please set Account in Warehouse {from}"));
+                };
+                Some((account, -differences(ctx, &name, detail, from)?))
+            }
+            None => None,
+        };
+        let contra = source.as_ref().map_or(rbnb, |(account, _)| account.as_str());
+        b.add(ctx, &line(inventory.account.as_str(), contra, difference))?;
 
         let p = precision(ctx, "Purchase Receipt Item", "base_net_amount");
-        let rbnb_currency = record(ctx, "Account", rbnb)?
+        let contra_currency = record(ctx, "Account", contra)?
             .map_or_else(String::new, |a| text(&a, "account_currency").to_string());
-        let outgoing = round(ctx, float(row, "base_net_amount"), p);
-        let credit_amount = if rbnb_currency.is_empty() || rbnb_currency == b.company_currency {
+        let mut outgoing = round(ctx, float(row, "base_net_amount"), p);
+        let mut credit_amount = if contra_currency.is_empty() || contra_currency == b.company_currency {
             outgoing
         } else {
             round(ctx, float(row, "net_amount"), p)
         };
+        if let Some((_, sent)) = source.as_ref().filter(|_| float(row, "valuation_rate") != 0.0) {
+            outgoing = round(ctx, *sent, p);
+            credit_amount = outgoing;
+        }
         if credit_amount != 0.0 {
-            let mut entry = line(rbnb, inventory.account.as_str(), -outgoing);
+            let mut entry = line(contra, inventory.account.as_str(), -outgoing);
             entry.in_account = Some((-outgoing, 0.0));
             b.add(ctx, &entry)?;
         }

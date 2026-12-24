@@ -542,3 +542,148 @@ fn provisional_accounting_books_non_stock_items() -> Result<()> {
     document::cancel(&mut ctx, &mut pr)?;
     Ok(())
 }
+
+fn stock_of(ctx: &mut Ctx<'_>, warehouse: &str) -> Result<Decimal> {
+    let filters = [
+        ("item_code", Value::from("A")),
+        ("warehouse", Value::from(warehouse)),
+    ];
+    Ok(ctx
+        .store
+        .find("Bin", &filters)?
+        .iter()
+        .map(|b| number(b, "actual_qty"))
+        .sum::<Decimal>()
+        .normalize())
+}
+
+/// Saldo (debit - kredit) satu akun.
+fn balance_of(ctx: &mut Ctx<'_>, account: &str) -> Result<Decimal> {
+    Ok(ctx
+        .store
+        .find("GL Entry", &[("account", Value::from(account))])?
+        .iter()
+        .map(|r| number(r, "debit") - number(r, "credit"))
+        .sum::<Decimal>()
+        .normalize())
+}
+
+#[test]
+fn internal_transfer_moves_stock_at_its_outgoing_value() -> Result<()> {
+    setup!(ctx);
+    for (warehouse, account) in [("Transit - C", "Transit Stok - C"), ("Toko - C", "Toko Stok - C")] {
+        insert(
+            &mut ctx,
+            "Account",
+            json!({"name": account, "account_name": account, "company": "_C", "is_group": 0,
+                "report_type": "Balance Sheet", "account_type": "Stock", "account_currency": "IDR", "lft": 0,
+                "rgt": 0}),
+        )?;
+        insert(
+            &mut ctx,
+            "Warehouse",
+            json!({"name": warehouse, "company": "_C", "is_group": 0, "account": account}),
+        )?;
+    }
+    insert(
+        &mut ctx,
+        "Customer",
+        json!({"name": "Cabang", "customer_name": "Cabang", "is_internal_customer": 1,
+            "represents_company": "_C"}),
+    )?;
+    insert(
+        &mut ctx,
+        "Supplier",
+        json!({"name": "Pusat", "supplier_name": "Pusat", "is_internal_supplier": 1,
+            "represents_company": "_C"}),
+    )?;
+    let mut bought = receipt("A", json!([]))?;
+    document::insert(&mut ctx, &mut bought)?;
+    document::submit(&mut ctx, &mut bought)?;
+
+    let delivery = |target: Value| -> Result<DeliveryNote> {
+        Ok(serde_json::from_value(
+            json!({"company": "_C", "customer": "Cabang",
+            "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C",
+            "items": [{"item_code": "A", "qty": 4, "rate": 1500, "target_warehouse": target}]}),
+        )?)
+    };
+    let mut without_target = delivery(Value::Null)?;
+    let error = document::insert(&mut ctx, &mut without_target).expect_err("tanpa gudang tujuan");
+    assert!(
+        error.to_string().contains("Target Warehouse is mandatory"),
+        "{error}"
+    );
+
+    let mut dn = delivery(json!("Transit - C"))?;
+    document::insert(&mut ctx, &mut dn)?;
+    document::submit(&mut ctx, &mut dn)?;
+    let dn: DeliveryNote = document::get(&mut ctx, &dn.base.name)?;
+    assert_eq!(dn.items[0].incoming_rate, Decimal::from(1000));
+    assert_eq!(
+        (
+            stock_of(&mut ctx, "Gudang - C")?,
+            stock_of(&mut ctx, "Transit - C")?
+        ),
+        (Decimal::from(6), Decimal::from(4))
+    );
+    assert_eq!(
+        (
+            balance_of(&mut ctx, "Persediaan - C")?,
+            balance_of(&mut ctx, "Transit Stok - C")?,
+            balance_of(&mut ctx, "HPP - C")?
+        ),
+        (Decimal::from(6000), Decimal::from(4000), Decimal::ZERO)
+    );
+
+    let draft = mappers::make_inter_company_purchase_receipt(&mut ctx, &dn.base.name)?;
+    let mut draft = Value::Object(draft);
+    draft["naming_series"] = json!("MAT-PRE-.YYYY.-");
+    draft["items"][0]["warehouse"] = json!("Toko - C");
+    let mut received: PurchaseReceipt = serde_json::from_value(draft.clone())?;
+    document::insert(&mut ctx, &mut received)?;
+    document::submit(&mut ctx, &mut received)?;
+    // rate mengikuti nilai keluar, bukan harga jual di Delivery Note
+    assert_eq!(received.items[0].rate, Decimal::from(1000));
+    assert_eq!(
+        (
+            stock_of(&mut ctx, "Transit - C")?,
+            stock_of(&mut ctx, "Toko - C")?
+        ),
+        (Decimal::ZERO, Decimal::from(4))
+    );
+    assert_eq!(
+        (
+            balance_of(&mut ctx, "Transit Stok - C")?,
+            balance_of(&mut ctx, "Toko Stok - C")?,
+            balance_of(&mut ctx, "Belum Ditagih - C")?
+        ),
+        (Decimal::ZERO, Decimal::from(4000), Decimal::from(-10_000))
+    );
+
+    let error = mappers::make_inter_company_purchase_receipt(&mut ctx, &dn.base.name)
+        .expect_err("sudah diterima semua");
+    assert!(error.to_string().contains("already been received"), "{error}");
+    let mut again: PurchaseReceipt = serde_json::from_value(draft)?;
+    document::insert(&mut ctx, &mut again)?;
+    let error = document::submit(&mut ctx, &mut again).expect_err("lebih dari yang dikirim");
+    assert!(
+        error.to_string().contains("cannot be received in more than"),
+        "{error}"
+    );
+
+    let mut received: PurchaseReceipt = document::get(&mut ctx, &received.base.name)?;
+    document::cancel(&mut ctx, &mut received)?;
+    let mut dn: DeliveryNote = document::get(&mut ctx, &dn.base.name)?;
+    document::cancel(&mut ctx, &mut dn)?;
+    assert_eq!(
+        (
+            stock_of(&mut ctx, "Gudang - C")?,
+            stock_of(&mut ctx, "Transit - C")?
+        ),
+        (Decimal::from(10), Decimal::ZERO)
+    );
+    assert_eq!(balance_of(&mut ctx, "Persediaan - C")?, Decimal::from(10_000));
+    assert_eq!(balance_of(&mut ctx, "Transit Stok - C")?, Decimal::ZERO);
+    Ok(())
+}

@@ -440,6 +440,111 @@ pub fn make_sales_invoice(ctx: &mut Ctx<'_>, source_name: &str) -> Result<Row> {
     fill_party(ctx, "Sales Invoice", doc, "Customer", "customer")
 }
 
+/// `make_inter_company_purchase_receipt`: Purchase Receipt draf milik company yang diwakili customer, berisi
+/// sisa qty Delivery Note yang belum diterima.
+pub fn make_inter_company_purchase_receipt(ctx: &mut Ctx<'_>, source_name: &str) -> Result<Row> {
+    let note = source(ctx, "Delivery Note", source_name, "Purchase Receipt")?;
+    submitted(&note, "Delivery Note")?;
+    let company = text(&note, "company").to_string();
+    let customer = store::get(ctx.store, "Customer", text(&note, "customer"))?.unwrap_or_default();
+    let represented = text(&customer, "represents_company").to_string();
+    let filters = [
+        ("is_internal_supplier", Value::from(1)),
+        ("represents_company", Value::from(company.as_str())),
+    ];
+    let Some(supplier) = ctx
+        .store
+        .find("Supplier", &filters)?
+        .into_iter()
+        .find(|s| !flag(s, "disabled"))
+    else {
+        return throw(format!(
+            "No Supplier found for Inter Company Transactions which represents company {company}"
+        ));
+    };
+    if represented != company {
+        let filters = [
+            ("name", Value::from(text(&note, "selling_price_list"))),
+            ("buying", Value::from(1)),
+            ("selling", Value::from(1)),
+        ];
+        if ctx.store.find("Price List", &filters)?.is_empty() {
+            return throw("Selected Price List should have buying and selling fields checked.");
+        }
+    }
+
+    let mut doc = mapped(ctx, &note, "Purchase Receipt", &[])?;
+    // milik sisi penjual atau Delivery Note, tidak ikut ke penerimaan
+    for field in [
+        "naming_series",
+        "status",
+        "title",
+        "set_warehouse",
+        "taxes_and_charges",
+        "address_display",
+        "contact_person",
+        "contact_display",
+        "contact_mobile",
+        "contact_email",
+        "tc_name",
+        "terms",
+        "language",
+    ] {
+        doc.remove(field);
+    }
+    put(&mut doc, "company", represented.as_str());
+    put(&mut doc, "supplier", text(&supplier, "name"));
+    put(&mut doc, "is_internal_supplier", 1);
+    put(&mut doc, "represents_company", company.as_str());
+    put(&mut doc, "inter_company_reference", source_name);
+    copy(&mut doc, &note, "selling_price_list", "buying_price_list");
+
+    let mut received: HashMap<String, f64> = HashMap::new();
+    let filters = [
+        ("inter_company_reference", Value::from(source_name)),
+        ("docstatus", Value::from(1)),
+    ];
+    for receipt in ctx.store.find("Purchase Receipt", &filters)? {
+        for row in children(ctx, "Purchase Receipt Item", text(&receipt, "name"), "items")? {
+            *received
+                .entry(text(&row, "delivery_note_item").to_string())
+                .or_default() += num(&row, "stock_qty");
+        }
+    }
+    let mut rows = Vec::new();
+    for item in children(ctx, "Delivery Note Item", source_name, "items")? {
+        let name = text(&item, "name");
+        let factor = match num(&item, "conversion_factor") {
+            f if f != 0.0 => f,
+            _ => 1.0,
+        };
+        let pending = num(&item, "qty")
+            - (num(&item, "returned_qty") + received.get(name).copied().unwrap_or(0.0)) / factor;
+        if pending <= 1e-9 {
+            continue;
+        }
+        let mut row = mapped(
+            ctx,
+            &item,
+            "Purchase Receipt Item",
+            &[
+                ("name", "delivery_note_item"),
+                ("target_warehouse", "from_warehouse"),
+                ("purchase_order", "purchase_order"),
+                ("purchase_order_item", "purchase_order_item"),
+                ("material_request", "material_request"),
+                ("material_request_item", "material_request_item"),
+            ],
+        )?;
+        row.remove("warehouse");
+        row.remove("serial_and_batch_bundle");
+        put(&mut row, "qty", value(pending));
+        rows.push(row);
+    }
+    require_items(&rows, "All items have already been received")?;
+    Ok(with_table(doc, "items", rows))
+}
+
 /// `make_return_doc` untuk Delivery Note dan Purchase Receipt: dokumen retur draf berisi sisa qty yang belum
 /// diretur (negatif), merujuk baris asalnya.
 fn make_return(ctx: &mut Ctx<'_>, doctype: &str, source_name: &str) -> Result<Row> {
@@ -996,6 +1101,10 @@ pub(crate) fn register(reg: &mut Registry) {
         (
             "stock.doctype.delivery_note.mapper.make_sales_return",
             make_sales_return,
+        ),
+        (
+            "stock.doctype.delivery_note.mapper.make_inter_company_purchase_receipt",
+            make_inter_company_purchase_receipt,
         ),
         (
             "stock.doctype.purchase_receipt.mapper.make_purchase_return",

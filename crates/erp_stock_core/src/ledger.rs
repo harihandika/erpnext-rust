@@ -331,15 +331,21 @@ struct Outward {
     rate: f64,
 }
 
-/// `get_transfer_added_cost_per_unit`: biaya tambahan per unit sebuah baris Stock Entry.
+/// `get_transfer_added_cost_per_unit`: biaya tambahan per unit sebuah baris transfer (Stock Entry, atau
+/// landed cost Purchase Receipt transfer internal).
 fn added_cost(ctx: &mut Ctx<'_>, voucher_type: &str, detail: &str) -> Result<f64> {
-    if voucher_type != "Stock Entry" || !ctx.registry.has("Stock Entry Detail") {
+    let (table, field) = match voucher_type {
+        "Stock Entry" => ("Stock Entry Detail", "transfer_qty"),
+        "Purchase Receipt" => ("Purchase Receipt Item", "stock_qty"),
+        _ => return Ok(0.0),
+    };
+    if !ctx.registry.has(table) {
         return Ok(0.0);
     }
-    let Some(row) = store::get(ctx.store, "Stock Entry Detail", detail)? else {
+    let Some(row) = store::get(ctx.store, table, detail)? else {
         return Ok(0.0);
     };
-    let quantity = number(&row, "transfer_qty");
+    let quantity = number(&row, field);
     if quantity == 0.0 {
         return Ok(0.0);
     }

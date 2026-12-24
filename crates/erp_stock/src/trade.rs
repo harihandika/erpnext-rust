@@ -5,14 +5,17 @@
 //! GL perpetual inventory: Purchase Receipt lihat [`crate::purchase_receipt_gl`]; Delivery Note memakai composer
 //! dasar (`erp_transactions::stock_gl`): persediaan lawan beban (HPP).
 //!
-//! Belum (ditolak): retur, barang ditolak, subkontrak, transfer internal, serial/batch, product bundle, dan
-//! penautan ke invoice dari dokumen ini.
+//! Transfer internal (pihak internal yang mewakili company dokumen) memindahkan stok antar gudang:
+//! `target_warehouse` di Delivery Note, `from_warehouse` di Purchase Receipt ([`crate::internal_transfer`]).
+//!
+//! Belum (ditolak): retur transfer internal, barang ditolak, subkontrak, product bundle, dan penautan ke
+//! invoice dari dokumen ini.
 
 use std::collections::HashMap;
 
 use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
-use erp_stock_core::ledger::make_sl_entries;
+use erp_stock_core::ledger::{make_sl_entries, posting_datetime};
 use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::order_links::{DN_SO, PR_PO, apply, to_rows, validate};
 use erp_transactions::set_missing::set_missing_values;
@@ -22,6 +25,7 @@ use erp_transactions::value::{put, record, rows_mut};
 use erp_transactions::{accounts_controller, buying_controller, selling_controller, stock_controller};
 use frappe_core::document::Controller;
 use frappe_core::meta::DocStatus;
+use frappe_core::meta::chrono::NaiveDateTime;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
@@ -33,7 +37,8 @@ use crate::common::{decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::repost::repost;
 use crate::tracking::attach_bundles;
 use crate::{
-    DeliveryNote, PurchaseReceipt, inspection, packing_slip, purchase_receipt_gl, returns, stock_reservation,
+    DeliveryNote, PurchaseReceipt, inspection, internal_transfer, packing_slip, purchase_receipt_gl, returns,
+    stock_reservation,
 };
 
 /// Entri aktif satu voucher.
@@ -117,8 +122,30 @@ fn float_of(v: &Value, key: &str) -> f64 {
 }
 
 /// Lengkapi baris item: satuan, qty stok, gudang, cost center, dan akun beban (penjualan).
-fn complete_rows(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Row) -> Result<()> {
+fn complete_rows(
+    ctx: &mut Ctx<'_>,
+    doctype: &str,
+    doc: &mut Value,
+    company: &Row,
+    at: NaiveDateTime,
+) -> Result<()> {
     let selling = doctype == "Delivery Note";
+    let internal = erp_transactions::value::flag(
+        doc,
+        if selling {
+            "is_internal_customer"
+        } else {
+            "is_internal_supplier"
+        },
+    ) && text_of(doc, "represents_company") == text(company, "name");
+    if internal {
+        if erp_transactions::value::flag(doc, "is_return") {
+            return throw("Return of an internal transfer is not supported yet");
+        }
+        if text_of(doc, "currency") != text(company, "default_currency") {
+            return throw("Internal transfers can only be done in company's default currency");
+        }
+    }
     let is_return = erp_transactions::value::flag(doc, "is_return");
     let warehouse = text_of(doc, "set_warehouse").to_string();
     let header_center = text_of(doc, "cost_center").to_string();
@@ -168,8 +195,25 @@ fn complete_rows(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Ro
         } else {
             "from_warehouse"
         };
-        if !text_of(row, other).is_empty() {
-            return throw(format!("Row #{idx}: internal transfer is not supported yet"));
+        if !internal {
+            // `validate_internal_transfer_warehouse`
+            put(row, other, Value::Null);
+            continue;
+        }
+        let other = text_of(row, other).to_string();
+        if other.is_empty() {
+            let label = if selling { "Target" } else { "From" };
+            return throw(format!(
+                "Row {idx}: {label} Warehouse is mandatory for internal transfers"
+            ));
+        }
+        if !selling {
+            if other == text_of(row, "warehouse") {
+                return throw(format!(
+                    "Row #{idx}: From Warehouse and Accepted Warehouse cannot be same."
+                ));
+            }
+            internal_transfer::set_incoming_rate(ctx, row, text(company, "name"), at)?;
         }
     }
     if let Some(slot) = rows_mut(doc, "items") {
@@ -179,7 +223,13 @@ fn complete_rows(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Ro
 }
 
 /// Validasi bersama (`BuyingController`/`SellingController.validate`) atas dokumen dalam bentuk JSON.
-fn validate_transaction(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Row) -> Result<()> {
+fn validate_transaction(
+    ctx: &mut Ctx<'_>,
+    doctype: &str,
+    doc: &mut Value,
+    company: &Row,
+    at: NaiveDateTime,
+) -> Result<()> {
     let selling = doctype == "Delivery Note";
     for (i, row) in rows_mut(doc, "items").into_iter().flatten().enumerate() {
         put(row, "idx", i + 1);
@@ -194,7 +244,7 @@ fn validate_transaction(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, compa
     if record(ctx, party_type, &party)?.is_some() {
         set_missing_values(ctx, doctype, doc, true)?;
     }
-    complete_rows(ctx, doctype, doc, company)?;
+    complete_rows(ctx, doctype, doc, company, at)?;
     stock_controller::validate_items_exist(ctx, doc)?;
     stock_controller::validate_warehouse(ctx, doc)?;
     stock_controller::validate(ctx, doctype, doc)?;
@@ -327,6 +377,22 @@ impl PurchaseReceipt {
             } else {
                 (row.valuation_rate, Decimal::ZERO)
             };
+            if set(&row.from_warehouse).is_some() {
+                // transfer internal: keluar dari gudang asal; rate masuk mengikuti nilai keluarnya
+                entries.push(StockLedgerEntry {
+                    item_code: row.item_code.clone(),
+                    warehouse: row.from_warehouse.clone(),
+                    company: self.company.clone(),
+                    posting_date: self.posting_date,
+                    posting_time: self.posting_time,
+                    voucher_type: Some("Purchase Receipt".into()),
+                    voucher_no: Some(self.base.name.clone()),
+                    voucher_detail_no: Some(row.base.name.clone()),
+                    actual_qty: -row.stock_qty,
+                    is_cancelled: cancelled,
+                    ..StockLedgerEntry::default()
+                });
+            }
             entries.push(StockLedgerEntry {
                 item_code: row.item_code.clone(),
                 warehouse: row.warehouse.clone(),
@@ -371,12 +437,18 @@ impl Controller for PurchaseReceipt {
             }
             row.received_qty = row.qty;
         }
+        let supplier = s(&self.supplier).to_string();
+        (self.is_internal_supplier, self.represents_company) =
+            internal_transfer::party_flags(ctx, "Supplier", &supplier)?;
         if set(&self.buying_price_list).is_none() && ctx.registry.has("Buying Settings") {
             let list = single::get_value(ctx, "Buying Settings", "buying_price_list")?;
             self.buying_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
         }
         let mut doc = serde_json::to_value(&*self)?;
-        validate_transaction(ctx, "Purchase Receipt", &mut doc, &company)?;
+        let at = self
+            .posting_date
+            .map_or_else(|| ctx.now(), |d| posting_datetime(d, self.posting_time));
+        validate_transaction(ctx, "Purchase Receipt", &mut doc, &company, at)?;
         *self = serde_json::from_value(doc)?;
         for row in &mut self.items {
             row.valuation_rate = decimal(float(row.valuation_rate));
@@ -393,8 +465,31 @@ impl Controller for PurchaseReceipt {
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let mut entries = self.entries(ctx)?;
         let against = s(&self.return_against).to_string();
-        attach_returnable(ctx, "Purchase Receipt", &against, self.is_return, &mut entries)?;
-        let revalued = make_sl_entries(ctx, entries, false)?;
+        let revalued = if self.items.iter().any(|r| set(&r.from_warehouse).is_some()) {
+            if let Some(note) = set(&self.inter_company_reference).map(str::to_string) {
+                let at = self
+                    .posting_date
+                    .map_or_else(|| ctx.now(), |d| posting_datetime(d, self.posting_time));
+                internal_transfer::validate_posting_datetime(ctx, &note, at)?;
+                internal_transfer::validate_received_qty(ctx, &note)?;
+            }
+            let (outward, mut inward): (Vec<_>, Vec<_>) =
+                entries.into_iter().partition(|e| e.actual_qty.is_sign_negative());
+            // landed cost per unit menempel di rate masuk
+            for sle in &mut inward {
+                sle.incoming_rate = decimal(
+                    self.items
+                        .iter()
+                        .find(|r| sle.voucher_detail_no.as_deref() == Some(r.base.name.as_str()))
+                        .filter(|r| !r.stock_qty.is_zero())
+                        .map_or(0.0, |r| float(r.landed_cost_voucher_amount) / float(r.stock_qty)),
+                );
+            }
+            internal_transfer::post(ctx, "Purchase Receipt", &self.base.name, outward, inward)?
+        } else {
+            attach_returnable(ctx, "Purchase Receipt", &against, self.is_return, &mut entries)?;
+            make_sl_entries(ctx, entries, false)?
+        };
         repost(ctx, &revalued)?;
         let company = row_of(ctx, "Company", s(&self.company))?;
         if flag(&company, "enable_perpetual_inventory")
@@ -468,6 +563,21 @@ impl DeliveryNote {
                 is_cancelled: cancelled,
                 ..StockLedgerEntry::default()
             });
+            if set(&row.target_warehouse).is_some() {
+                entries.push(StockLedgerEntry {
+                    item_code: row.item_code.clone(),
+                    warehouse: row.target_warehouse.clone(),
+                    company: self.company.clone(),
+                    posting_date: self.posting_date,
+                    posting_time: self.posting_time,
+                    voucher_type: Some("Delivery Note".into()),
+                    voucher_no: Some(self.base.name.clone()),
+                    voucher_detail_no: Some(row.base.name.clone()),
+                    actual_qty: row.stock_qty,
+                    is_cancelled: cancelled,
+                    ..StockLedgerEntry::default()
+                });
+            }
         }
         Ok(entries)
     }
@@ -476,10 +586,9 @@ impl DeliveryNote {
     pub(crate) fn apply_outgoing_rates(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let posted = ledger(ctx, "Delivery Note", &self.base.name)?;
         for row in &mut self.items {
-            if let Some(entry) = posted
-                .iter()
-                .find(|e| text(e, "voucher_detail_no") == row.base.name)
-            {
+            if let Some(entry) = posted.iter().find(|e| {
+                text(e, "voucher_detail_no") == row.base.name && text(e, "warehouse") == s(&row.warehouse)
+            }) {
                 let value = |k: &str| float(entry.get(k).map_or(Decimal::ZERO, flt));
                 let qty = value("actual_qty");
                 if qty != 0.0 {
@@ -521,12 +630,18 @@ impl Controller for DeliveryNote {
             return throw("Linking to Sales Invoice is not supported yet");
         }
         let company = prepare!(self, ctx, customer, "Customer", "Delivery Note");
+        let customer = s(&self.customer).to_string();
+        (self.is_internal_customer, self.represents_company) =
+            internal_transfer::party_flags(ctx, "Customer", &customer)?;
         if set(&self.selling_price_list).is_none() && ctx.registry.has("Selling Settings") {
             let list = single::get_value(ctx, "Selling Settings", "selling_price_list")?;
             self.selling_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
         }
         let mut doc = serde_json::to_value(&*self)?;
-        validate_transaction(ctx, "Delivery Note", &mut doc, &company)?;
+        let at = self
+            .posting_date
+            .map_or_else(|| ctx.now(), |d| posting_datetime(d, self.posting_time));
+        validate_transaction(ctx, "Delivery Note", &mut doc, &company, at)?;
         *self = serde_json::from_value(doc)?;
         let header = (s(&self.company), s(&self.currency), s(&self.customer));
         validate(ctx, header, &to_rows(&self.items)?, &[DN_SO])?;
@@ -538,10 +653,15 @@ impl Controller for DeliveryNote {
         let mut entries = self.entries(ctx)?;
         packing_slip::validate_packed_qty(ctx, &self.base.name)?;
         let against = s(&self.return_against).to_string();
-        attach_returnable(ctx, "Delivery Note", &against, self.is_return, &mut entries)?;
         // reservasi dipotong lebih dulu supaya ledger hanya menjaga stok yang masih tercadang
         stock_reservation::deliver(ctx, &self.base.name)?;
-        let revalued = make_sl_entries(ctx, entries, false)?;
+        let revalued = if self.items.iter().any(|r| set(&r.target_warehouse).is_some()) {
+            let (outward, inward) = entries.into_iter().partition(|e| e.actual_qty.is_sign_negative());
+            internal_transfer::post(ctx, "Delivery Note", &self.base.name, outward, inward)?
+        } else {
+            attach_returnable(ctx, "Delivery Note", &against, self.is_return, &mut entries)?;
+            make_sl_entries(ctx, entries, false)?
+        };
         repost(ctx, &revalued)?;
         self.apply_outgoing_rates(ctx)?;
         self.post_gl(ctx)?;
