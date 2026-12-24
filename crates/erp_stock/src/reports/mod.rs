@@ -21,6 +21,7 @@ pub mod pricing;
 pub mod projected_qty;
 pub mod replenishment;
 pub mod reservation;
+pub mod serial_batch;
 pub mod stock_balance;
 pub mod stock_ledger;
 pub mod structure;
@@ -50,6 +51,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         &structure::REPORTS[..],
         &pricing::REPORTS[..],
         &replenishment::REPORTS[..],
+        &serial_batch::REPORTS[..],
     ];
     for report in groups.into_iter().flatten() {
         reg.report(*report);

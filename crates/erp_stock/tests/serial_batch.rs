@@ -316,3 +316,82 @@ fn serial_and_batch_reports() -> Result<()> {
     }
     Ok(())
 }
+
+fn run(ctx: &mut Ctx<'_>, name: &str, filters: Value) -> Result<report::ReportResult> {
+    report::run(ctx, name, &row(filters)?)
+}
+
+#[test]
+fn serial_reports_follow_the_ledger_and_the_bundles() -> Result<()> {
+    setup!(ctx);
+    let receipt = json!({"item_code": "S", "qty": 3, "basic_rate": 100, "t_warehouse": "Gudang - C"});
+    let mut first: StockEntry = serde_json::from_value(
+        json!({"purpose": "Material Receipt", "stock_entry_type": "Material Receipt", "company": "_C",
+        "naming_series": "MAT-STE-.YYYY.-", "set_posting_time": 1, "posting_date": "2026-11-10",
+        "posting_time": "08:00:00", "items": [receipt]}),
+    )?;
+    document::insert(&mut ctx, &mut first)?;
+    document::submit(&mut ctx, &mut first)?;
+    let issue = submit(
+        &mut ctx,
+        "Material Issue",
+        json!({"item_code": "S", "qty": 1, "s_warehouse": "Gudang - C"}),
+    )?;
+
+    // saldo nomor seri sebelum from_date ikut terbawa
+    let available = run(
+        &mut ctx,
+        "Available Serial No",
+        json!({"company": "_C", "from_date": "2026-12-01", "to_date": "2026-12-31"}),
+    )?;
+    assert_eq!(available.result.len(), 1);
+    let line = &available.result[0];
+    assert_eq!(text(line, "voucher_no"), issue.base.name);
+    assert_eq!(number(line, "out_qty"), dec(-1));
+    assert_eq!(text(line, "serial_no_number").lines().count(), 1);
+    assert_eq!(text(line, "balance_serial_no_number").lines().count(), 2);
+
+    let summary = run(
+        &mut ctx,
+        "Serial and Batch Summary",
+        json!({"company": "_C", "item_code": "S"}),
+    )?;
+    let quantities: Vec<Decimal> = summary.result.iter().map(|r| number(r, "qty")).collect();
+    assert_eq!(quantities, [dec(1), dec(1), dec(1), dec(-1)]);
+    let shown: Vec<&str> = summary.columns.iter().map(|c| c.fieldname.as_str()).collect();
+    assert!(shown.contains(&"serial_no_number") && !shown.contains(&"batch_no"));
+    assert!(!shown.contains(&"item_code"));
+    Ok(())
+}
+
+#[test]
+fn batch_split_tree_lists_children_under_their_root() -> Result<()> {
+    setup!(ctx);
+    for (name, parent) in [("BT-A", ""), ("BT-A1", "BT-A"), ("BT-A2", "BT-A1"), ("BT-Z", "")] {
+        let reference = if parent.is_empty() { "" } else { "STE-1" };
+        ctx.store.insert(
+            "Batch",
+            row(
+                json!({"name": name, "batch_id": name, "item": "B", "parent_batch": parent,
+                "reference_name": reference, "docstatus": 0}),
+            )?,
+        )?;
+    }
+    let tree = |ctx: &mut Ctx<'_>, filters: Value| -> Result<Vec<(String, i64)>> {
+        Ok(run(ctx, "Batch Split Tree", filters)?
+            .result
+            .iter()
+            .map(|r| {
+                (
+                    text(r, "batch_no").to_string(),
+                    r.get("indent").and_then(Value::as_i64).unwrap_or(-1),
+                )
+            })
+            .collect())
+    };
+    let expected = [("BT-A", 0), ("BT-A1", 1), ("BT-A2", 2)].map(|(n, i)| (n.to_string(), i));
+    assert_eq!(tree(&mut ctx, json!({}))?, expected);
+    assert_eq!(tree(&mut ctx, json!({"item_code": "B"}))?, expected);
+    assert_eq!(tree(&mut ctx, json!({"item_code": "S"}))?, []);
+    Ok(())
+}
