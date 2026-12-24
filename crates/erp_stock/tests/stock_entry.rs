@@ -1,6 +1,7 @@
 //! Stock Entry: penerimaan, pengeluaran, dan transfer dengan Stock Ledger, Bin, dan GL perpetual inventory.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use erp_stock::{MaterialRequest, PickList, StockEntry};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
@@ -84,8 +85,13 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     Ok(())
 }
 
+/// Di PostgreSQL setiap tes membuat skema besar; bergantian agar tabel lock server tidak habis. Dideklarasikan
+/// sebelum store sehingga dilepas sesudah skema dihapus.
+static SCHEMA: Mutex<()> = Mutex::new(());
+
 macro_rules! setup {
     ($ctx:ident) => {
+        let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
         let reg = registry()?;
         let mut store = test_store(&reg)?;
         let mut $ctx = Ctx::new(&mut *store, &reg, "Administrator");
@@ -241,9 +247,9 @@ fn validation() -> Result<()> {
             "Row #1: Quantity for Item A cannot be zero",
         ),
         (
-            "Manufacture",
+            "Disassemble",
             json!({"item_code": "A", "qty": 1}),
-            "Stock Entry purpose Manufacture is not supported yet",
+            "Stock Entry purpose Disassemble is not supported yet",
         ),
     ] {
         let mut doc = entry(purpose, item)?;
@@ -324,6 +330,248 @@ fn backdated_entries_repost_issues() -> Result<()> {
     assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(1), dec(100)));
     assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(300));
     assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(100));
+    Ok(())
+}
+
+/// Biaya tambahan masuk ke nilai stok, dikredit ke akun biayanya, dan tetap menempel saat transfer di-repost.
+#[test]
+fn additional_costs_are_capitalised() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Account",
+        row(
+            json!({"name": "Biaya - C", "account_name": "Biaya", "company": "_C", "is_group": 0,
+            "report_type": "Profit and Loss", "account_type": "Expense Account", "account_currency": "IDR",
+            "docstatus": 0, "lft": 0, "rgt": 0}),
+        )?,
+    )?;
+    let with_cost = |purpose: &str, day: u32, item: Value, cost: i64| -> Result<StockEntry> {
+        let mut doc: StockEntry = serde_json::from_value(
+            json!({"purpose": purpose, "stock_entry_type": purpose,
+            "company": "_C", "naming_series": "MAT-STE-.YYYY.-", "items": [item],
+            "additional_costs": [{"expense_account": "Biaya - C", "description": "Ongkos", "amount": cost}]}),
+        )?;
+        doc.set_posting_time = true;
+        doc.posting_date = NaiveDate::from_ymd_opt(2026, 6, day);
+        doc.posting_time = Some(Default::default());
+        Ok(doc)
+    };
+    let post = |ctx: &mut Ctx<'_>, mut doc: StockEntry| -> Result<StockEntry> {
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    let receipt =
+        |rate: i64| json!({"item_code": "A", "qty": 10, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+    let received = post(&mut ctx, with_cost("Material Receipt", 10, receipt(100), 100)?)?;
+    let saved: StockEntry = document::get(&mut ctx, &received.base.name)?;
+    assert_eq!(
+        (
+            saved.total_additional_costs,
+            saved.items[0].valuation_rate,
+            saved.total_incoming_value
+        ),
+        (dec(100), dec(110), dec(1100))
+    );
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(10), dec(1100)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(1100));
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-1000));
+    assert_eq!(balance(&mut ctx, "Biaya - C")?, dec(-100));
+
+    let transfer =
+        json!({"item_code": "A", "qty": 5, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
+    let mut moved = post(&mut ctx, with_cost("Material Transfer", 20, transfer, 50)?)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(5), dec(600)));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(600));
+    assert_eq!(balance(&mut ctx, "Biaya - C")?, dec(-150));
+
+    // penerimaan lebih awal bertanggal mundur: rate masuk tujuan = rate keluar baru + biaya per unit
+    let early = json!({"item_code": "A", "qty": 10, "basic_rate": 50, "t_warehouse": "Gudang - C"});
+    let mut cheap = entry("Material Receipt", early)?;
+    cheap.set_posting_time = true;
+    cheap.posting_date = NaiveDate::from_ymd_opt(2026, 6, 1);
+    cheap.posting_time = Some(Default::default());
+    post(&mut ctx, cheap)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(5), dec(300)));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(300));
+
+    document::cancel(&mut ctx, &mut moved)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(0), dec(0)));
+    assert_eq!(balance(&mut ctx, "Biaya - C")?, dec(-100));
+    Ok(())
+}
+
+/// Item Standard Cost: stok selalu senilai rate standar, selisih penerimaan dan produksi ke akun varians,
+/// perubahan rate merevaluasi lewat Stock Reconciliation, entri mundur sebelum revaluasi ditolak.
+#[test]
+fn standard_cost_items_are_valued_at_the_standard_rate() -> Result<()> {
+    setup!(ctx);
+    for name in ["PPV", "Varians"] {
+        ctx.store.insert(
+            "Account",
+            row(
+                json!({"name": format!("{name} - C"), "account_name": name, "company": "_C", "is_group": 0,
+                "report_type": "Profit and Loss", "account_type": "Expense Account", "account_currency": "IDR",
+                "docstatus": 0, "lft": 0, "rgt": 0}),
+            )?,
+        )?;
+    }
+    frappe_core::store::set_value(
+        ctx.store,
+        "Company",
+        "_C",
+        &[
+            ("default_purchase_price_variance_account", Value::from("PPV - C")),
+            (
+                "default_manufacturing_variance_account",
+                Value::from("Varians - C"),
+            ),
+        ],
+    )?;
+    ctx.store.insert(
+        "Item",
+        row(
+            json!({"name": "S", "item_code": "S", "item_name": "Standar", "is_stock_item": 1,
+            "stock_uom": "Nos", "valuation_method": "Standard Cost", "docstatus": 0}),
+        )?,
+    )?;
+    let standard = |ctx: &mut Ctx<'_>, rate: i64, date: &str| -> Result<erp_stock::ItemStandardCost> {
+        let mut doc: erp_stock::ItemStandardCost = serde_json::from_value(json!({"item_code": "S",
+            "company": "_C", "naming_series": "ISC-.YYYY.-", "standard_rate": rate, "effective_date": date}))?;
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    let receive = json!({"item_code": "S", "qty": 10, "basic_rate": 120, "t_warehouse": "Gudang - C"});
+    let dated = |purpose: &str, day: u32, item: Value| -> Result<StockEntry> {
+        let mut doc = entry(purpose, item)?;
+        doc.set_posting_time = true;
+        doc.posting_date = NaiveDate::from_ymd_opt(2026, 12, day);
+        doc.posting_time = Some(Default::default());
+        Ok(doc)
+    };
+    let post = |ctx: &mut Ctx<'_>, mut doc: StockEntry| -> Result<StockEntry> {
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    let error = post(&mut ctx, dated("Material Receipt", 15, receive.clone())?).expect_err("belum ada rate");
+    assert!(
+        error.to_string().contains("No Standard Valuation Rate"),
+        "{error}"
+    );
+
+    standard(&mut ctx, 100, "2026-12-01")?;
+    post(&mut ctx, dated("Material Receipt", 15, receive.clone())?)?;
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(10), dec(1000)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(1000));
+    assert_eq!(balance(&mut ctx, "PPV - C")?, dec(200));
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-1200));
+    let issue = json!({"item_code": "S", "qty": 4, "s_warehouse": "Gudang - C"});
+    let issue = post(&mut ctx, dated("Material Issue", 16, issue)?)?;
+    let saved: StockEntry = document::get(&mut ctx, &issue.base.name)?;
+    assert_eq!(saved.total_outgoing_value, dec(400));
+
+    // rate baru: stok di tangan direvaluasi
+    let mut change = standard(&mut ctx, 150, "2026-12-22")?;
+    let saved: erp_stock::ItemStandardCost = document::get(&mut ctx, &change.base.name)?;
+    assert!(saved.revaluation_entry.is_some());
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(6), dec(900)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(900));
+
+    // sebelum revaluasi tidak boleh
+    let mut early = dated("Material Receipt", 10, receive)?;
+    document::insert(&mut ctx, &mut early)?;
+    let error = document::submit(&mut ctx, &mut early).expect_err("sebelum revaluasi");
+    assert!(error.to_string().contains("it is before 2026-12-22"), "{error}");
+
+    document::cancel(&mut ctx, &mut change)?;
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(6), dec(600)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(600));
+
+    // produksi: barang jadi senilai standar, selisih bahan ke varians
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 1, "basic_rate": 130, "t_warehouse": "Gudang - C"}),
+    )?;
+    let mut repack: StockEntry = serde_json::from_value(json!({"purpose": "Repack",
+        "stock_entry_type": "Repack", "company": "_C", "naming_series": "MAT-STE-.YYYY.-",
+        "items": [{"item_code": "A", "qty": 1, "s_warehouse": "Gudang - C"},
+            {"item_code": "S", "qty": 1, "is_finished_item": 1, "t_warehouse": "Gudang - C"}]}))?;
+    document::insert(&mut ctx, &mut repack)?;
+    document::submit(&mut ctx, &mut repack)?;
+    assert_eq!(balance(&mut ctx, "Varians - C")?, dec(30));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(700));
+    Ok(())
+}
+
+/// Transfer lewat gudang transit: penerimaan dibuat dari entri keluar dan mengisi `per_transferred`.
+#[test]
+fn transit_transfer_is_received_against_the_outward_entry() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Warehouse",
+        row(
+            json!({"name": "Transit - C", "company": "_C", "is_group": 0, "account": "Persediaan - C",
+            "warehouse_type": "Transit", "docstatus": 0}),
+        )?,
+    )?;
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Gudang - C"}),
+    )?;
+    let send = |to: &str| -> Result<StockEntry> {
+        let mut doc = entry(
+            "Material Transfer",
+            json!({"item_code": "A", "qty": 5, "s_warehouse": "Gudang - C", "t_warehouse": to}),
+        )?;
+        doc.add_to_transit = true;
+        Ok(doc)
+    };
+    let error = document::insert(&mut ctx, &mut send("Cabang - C")?).expect_err("bukan transit");
+    assert!(
+        error.to_string().contains("must be a Transit warehouse"),
+        "{error}"
+    );
+    let mut sent = send("Transit - C")?;
+    document::insert(&mut ctx, &mut sent)?;
+    document::submit(&mut ctx, &mut sent)?;
+
+    let receive = |ctx: &mut Ctx<'_>, qty: i64| -> Result<StockEntry> {
+        let mut draft = erp_stock::mappers::make_stock_in_entry(ctx, &sent.base.name)?;
+        draft.insert("to_warehouse".into(), Value::from("Cabang - C"));
+        let mut doc: StockEntry = serde_json::from_value(Value::Object(draft))?;
+        doc.items[0].qty = dec(qty);
+        doc.items[0].transfer_qty = dec(qty);
+        doc.items[0].t_warehouse = Some("Cabang - C".into());
+        Ok(doc)
+    };
+    // stok lain di transit, agar penerimaan berlebih ditolak karena qty kirim, bukan karena stok kurang
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Transit - C"}),
+    )?;
+    let mut excess = receive(&mut ctx, 6)?;
+    document::insert(&mut ctx, &mut excess)?;
+    let error = document::submit(&mut ctx, &mut excess).expect_err("melebihi yang dikirim");
+    assert!(error.to_string().contains("cannot be greater"), "{error}");
+
+    let mut arrived = receive(&mut ctx, 3)?;
+    document::insert(&mut ctx, &mut arrived)?;
+    document::submit(&mut ctx, &mut arrived)?;
+    assert_eq!(bin(&mut ctx, "Transit - C")?, (dec(12), dec(1200)));
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(3), dec(300)));
+    let outward: StockEntry = document::get(&mut ctx, &sent.base.name)?;
+    assert_eq!(
+        (outward.items[0].transferred_qty, outward.per_transferred),
+        (dec(3), dec(60))
+    );
+    document::cancel(&mut ctx, &mut arrived)?;
+    let outward: StockEntry = document::get(&mut ctx, &sent.base.name)?;
+    assert_eq!(outward.per_transferred, dec(0));
     Ok(())
 }
 

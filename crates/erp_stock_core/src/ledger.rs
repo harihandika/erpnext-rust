@@ -7,8 +7,12 @@
 //! Transfer antar gudang (baris voucher yang punya entri keluar dan masuk): bila nilai keluar berubah, rate entri
 //! masuk mengikuti dan gudang tujuan dihitung ulang, berantai.
 //!
-//! Belum: serial/batch, Standard Cost, inventory dimension, stok cadangan, rate barang jadi yang bergantung pada
+//! Item serial/batch memakai Serial and Batch Bundle di `serial_and_batch_bundle` entri ([`crate::bundle`]).
+//!
+//! Belum: ledger lama `batch_no`/`serial_no` tanpa bundle, Stock Reconciliation serial/batch, Standard Cost, inventory dimension, stok cadangan, rate barang jadi yang bergantung pada
 //! bahan baku (Manufacture/Repack), Repost Item Valuation, GL perpetual inventory, dan entri penyesuaian.
+
+use std::collections::HashMap;
 
 use frappe_core::document;
 use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime, NaiveTime};
@@ -20,7 +24,9 @@ use frappe_core::num::{cint, flt};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
-use crate::balance::{Balance, Movement, Rules, ValuationMethod, apply};
+use crate::balance::{Balance, Movement, Rules, ValuationMethod, apply, apply_amount};
+use crate::bundle::{self, Running};
+use crate::closing;
 use crate::valuation::{Method, Valuation};
 use crate::{Bin, StockLedgerEntry, StockSettings, Warehouse};
 
@@ -70,6 +76,7 @@ pub fn valuation_method(ctx: &mut Ctx<'_>, item_code: &str, company: &str) -> Re
         "" | "FIFO" => Ok(ValuationMethod::Fifo),
         "LIFO" => Ok(ValuationMethod::Lifo),
         "Moving Average" => Ok(ValuationMethod::MovingAverage),
+        "Standard Cost" => Ok(ValuationMethod::StandardCost),
         other => Err(Error::validation(format!(
             "Valuation method {other} is not supported yet"
         ))),
@@ -139,6 +146,76 @@ pub fn balance_at(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str, at: Naive
     }
 }
 
+/// `get_item_standard_rate`: rate Item Standard Cost submitted terakhir yang berlaku pada `date`.
+pub fn standard_rate(ctx: &mut Ctx<'_>, item_code: &str, company: &str, date: &str) -> Result<Option<f64>> {
+    Ok(standard_costs(ctx, item_code, company)?
+        .iter()
+        .rfind(|r| text(r, "effective_date") <= date)
+        .map(|r| number(r, "standard_rate")))
+}
+
+/// Item Standard Cost submitted, urut tanggal berlaku lalu waktu dibuat.
+fn standard_costs(ctx: &mut Ctx<'_>, item_code: &str, company: &str) -> Result<Vec<Row>> {
+    if !ctx.registry.has("Item Standard Cost") {
+        return Ok(Vec::new());
+    }
+    let filters = [
+        ("item_code", Value::from(item_code)),
+        ("company", Value::from(company)),
+        ("docstatus", Value::from(1)),
+    ];
+    let mut rows = ctx.store.find("Item Standard Cost", &filters)?;
+    rows.sort_by_key(|r| {
+        (
+            text(r, "effective_date").to_string(),
+            text(r, "creation").to_string(),
+        )
+    });
+    Ok(rows)
+}
+
+/// `validate_standard_cost_posting_date`: entri item Standard Cost tidak boleh sebelum revaluasi rate terakhir.
+/// `original` adalah waktu dibuat entri asli bila entri ini membatalkannya.
+fn check_standard_cost_date(ctx: &mut Ctx<'_>, sle: &StockLedgerEntry, original: Option<&str>) -> Result<()> {
+    let (item_code, company) = (s(&sle.item_code), s(&sle.company));
+    let Some(date) = sle.posting_date else {
+        return Ok(());
+    };
+    let Some(latest) = standard_costs(ctx, item_code, company)?.pop() else {
+        return Ok(());
+    };
+    let revaluation = text(&latest, "revaluation_entry").to_string();
+    if !revaluation.is_empty() && s(&sle.voucher_no) == revaluation {
+        return Ok(());
+    }
+    let effective = text(&latest, "effective_date").to_string();
+    let mut boundary = format!("{effective} 00:00:00.000000");
+    let mut revalued_at = String::new();
+    if !revaluation.is_empty() {
+        let filters = [
+            ("voucher_type", Value::from("Stock Reconciliation")),
+            ("voucher_no", Value::from(revaluation.as_str())),
+            ("item_code", Value::from(item_code)),
+        ];
+        if let Some(row) = ctx.store.find(StockLedgerEntry::DOCTYPE, &filters)?.first() {
+            boundary = text(row, "posting_datetime").to_string();
+            revalued_at = text(row, "creation").to_string();
+        }
+    }
+    let at = posting_datetime(date, sle.posting_time)
+        .format("%Y-%m-%d %H:%M:%S%.6f")
+        .to_string();
+    let before = at < boundary || (at == boundary && original.is_some_and(|c| c < revalued_at.as_str()));
+    if before {
+        return Err(Error::validation(format!(
+            "Cannot post Standard Cost item {item_code} on {date}: it is before {effective}, the effective date of \
+             its latest Standard Valuation Rate {}.<br><br>Post this entry after the revaluation on {effective}.",
+            text(&latest, "name")
+        )));
+    }
+    Ok(())
+}
+
 /// `get_incoming_rate` untuk barang keluar tanpa serial/batch: rata-rata rate bin yang akan dikonsumsi (FIFO/LIFO)
 /// atau rate saldo (Moving Average) pada waktu `at`.
 pub fn outgoing_rate(
@@ -150,6 +227,11 @@ pub fn outgoing_rate(
     quantity: f64,
 ) -> Result<f64> {
     let method = valuation_method(ctx, item_code, company)?;
+    if method == ValuationMethod::StandardCost {
+        if let Some(rate) = standard_rate(ctx, item_code, company, &at.date().to_string())? {
+            return Ok(rate);
+        }
+    }
     let balance = balance_at(ctx, item_code, warehouse, at)?;
     if method == ValuationMethod::MovingAverage || balance.queue.is_empty() || quantity == 0.0 {
         return Ok(balance.rate);
@@ -177,6 +259,12 @@ pub fn fallback_rate(
     company: &str,
     allow_zero_rate: bool,
 ) -> Result<f64> {
+    if valuation_method(ctx, item_code, company)? == ValuationMethod::StandardCost {
+        let today = ctx.now().date().to_string();
+        if let Some(rate) = standard_rate(ctx, item_code, company, &today)? {
+            return Ok(rate);
+        }
+    }
     let rows = entries(ctx, item_code, warehouse)?;
     let other = rows.iter().rev().find(|r| {
         number(r, "valuation_rate") >= 0.0 && (text(r, "voucher_type"), text(r, "voucher_no")) != voucher
@@ -243,6 +331,27 @@ struct Outward {
     rate: f64,
 }
 
+/// `get_transfer_added_cost_per_unit`: biaya tambahan per unit sebuah baris transfer (Stock Entry, atau
+/// landed cost Purchase Receipt transfer internal).
+fn added_cost(ctx: &mut Ctx<'_>, voucher_type: &str, detail: &str) -> Result<f64> {
+    let (table, field) = match voucher_type {
+        "Stock Entry" => ("Stock Entry Detail", "transfer_qty"),
+        "Purchase Receipt" => ("Purchase Receipt Item", "stock_qty"),
+        _ => return Ok(0.0),
+    };
+    if !ctx.registry.has(table) {
+        return Ok(0.0);
+    }
+    let Some(row) = store::get(ctx.store, table, detail)? else {
+        return Ok(0.0);
+    };
+    let quantity = number(&row, field);
+    if quantity == 0.0 {
+        return Ok(0.0);
+    }
+    Ok((number(&row, "additional_cost") + number(&row, "landed_cost_voucher_amount")) / quantity)
+}
+
 /// `update_rate_on_dependant_entry`: rate entri masuk di gudang tujuan mengikuti rate keluar baris yang sama.
 /// Gudang yang rate masuknya berubah ditambahkan ke `pending`.
 fn update_dependants(
@@ -253,6 +362,8 @@ fn update_dependants(
     pending: &mut Pending,
 ) -> Result<()> {
     for out in outwards {
+        // biaya tambahan dan landed cost baris transfer tetap menempel pada rate masuk
+        let rate = out.rate + added_cost(ctx, &out.voucher_type, &out.detail)?;
         let filters = [
             ("voucher_type", Value::from(out.voucher_type.as_str())),
             ("voucher_no", Value::from(out.voucher_no.as_str())),
@@ -263,14 +374,14 @@ fn update_dependants(
             let inward = number(&row, "actual_qty") > 0.0
                 && text(&row, "item_code") == item_code
                 && text(&row, "warehouse") != warehouse;
-            if !inward || (number(&row, "incoming_rate") - out.rate).abs() < 1e-9 {
+            if !inward || (number(&row, "incoming_rate") - rate).abs() < 1e-9 {
                 continue;
             }
             store::set_value(
                 ctx.store,
                 StockLedgerEntry::DOCTYPE,
                 text(&row, "name"),
-                &[("incoming_rate", json(out.rate))],
+                &[("incoming_rate", json(rate))],
             )?;
             touch(
                 pending,
@@ -310,16 +421,45 @@ fn recompute(
         None => Balance::default(),
     };
     let mut shortage: Option<Shortage> = None;
+    let mut running = Running::default();
+    for row in &rows[..start] {
+        let previous = text(row, "serial_and_batch_bundle");
+        if !previous.is_empty() {
+            running.prime(&bundle::entries_of(ctx, previous)?);
+        }
+    }
     for row in &rows[start..] {
         let voucher_type = text(row, "voucher_type").to_string();
         let voucher_no = text(row, "voucher_no").to_string();
         let detail = text(row, "voucher_detail_no").to_string();
-        let reconcile = (voucher_type == "Stock Reconciliation").then(|| {
+        let mut reconcile = (voucher_type == "Stock Reconciliation").then(|| {
             (
                 number(row, "qty_after_transaction"),
                 number(row, "valuation_rate"),
             )
         });
+        let mut incoming_rate = number(row, "incoming_rate");
+        let mut package = text(row, "serial_and_batch_bundle");
+        // `process_standard_cost`: saldo selalu senilai rate standar, tanpa FIFO/serial/batch
+        if rules.method == ValuationMethod::StandardCost {
+            let date = text(row, "posting_date");
+            let Some(rate) = standard_rate(ctx, item_code, company, date)? else {
+                return Err(Error::validation(format!(
+                    "No Standard Valuation Rate found for Item {item_code} in Company {company} as on {date}. \
+                     Please create an Item Standard Cost record."
+                )));
+            };
+            let quantity = reconcile
+                .filter(|_| package.is_empty())
+                .map_or_else(|| balance.qty + number(row, "actual_qty"), |r| r.0);
+            reconcile = Some((quantity, rate));
+            incoming_rate = if number(row, "actual_qty") > 0.0 {
+                rate
+            } else {
+                0.0
+            };
+            package = "";
+        }
         let is_return = matches!(
             voucher_type.as_str(),
             "Purchase Invoice" | "Purchase Receipt" | "Subcontracting Receipt"
@@ -327,33 +467,55 @@ fn recompute(
             && store::get(ctx.store, &voucher_type, &voucher_no)?.is_some_and(|d| flag(&d, "is_return"));
         let movement = Movement {
             actual_qty: number(row, "actual_qty"),
-            incoming_rate: number(row, "incoming_rate"),
+            incoming_rate,
             outgoing_rate: number(row, "outgoing_rate"),
             reconcile,
             is_return_purchase_entry: is_return,
             has_voucher_detail: !detail.is_empty(),
         };
         let mut failed = None;
-        let outcome = apply(&rules, &mut balance, &movement, &mut || {
-            let rate = allow_zero_valuation_rate(ctx, &voucher_type, &detail).and_then(|zero| {
-                if zero {
-                    Ok(0.0)
-                } else {
-                    fallback_rate(
-                        ctx,
-                        item_code,
-                        warehouse,
-                        (&voucher_type, &voucher_no),
-                        company,
-                        false,
-                    )
-                }
-            });
-            rate.unwrap_or_else(|e| {
-                failed = Some(e);
-                0.0
+        let outcome = if package.is_empty() {
+            apply(&rules, &mut balance, &movement, &mut || {
+                let rate = allow_zero_valuation_rate(ctx, &voucher_type, &detail).and_then(|zero| {
+                    if zero {
+                        Ok(0.0)
+                    } else {
+                        fallback_rate(
+                            ctx,
+                            item_code,
+                            warehouse,
+                            (&voucher_type, &voucher_no),
+                            company,
+                            false,
+                        )
+                    }
+                });
+                rate.unwrap_or_else(|e| {
+                    failed = Some(e);
+                    0.0
+                })
             })
-        });
+        } else {
+            let posting = bundle::Posting {
+                bundle: package,
+                item_code,
+                warehouse,
+                actual_qty: movement.actual_qty,
+                incoming_rate: movement.incoming_rate,
+                current_rate: balance.rate,
+                voucher_type: &voucher_type,
+                voucher_no: &voucher_no,
+                voucher_detail_no: &detail,
+            };
+            let amount = running.value(ctx, &posting)?;
+            apply_amount(
+                &rules,
+                &mut balance,
+                movement.actual_qty,
+                movement.incoming_rate,
+                amount,
+            )
+        };
         if let Some(e) = failed {
             return Err(e);
         }
@@ -488,8 +650,20 @@ pub fn make_sl_entries(
         s(&first.voucher_type).to_string(),
         s(&first.voucher_no).to_string(),
     );
+    let company = s(&first.company).to_string();
+    let earliest = sl_entries.iter().filter_map(|e| e.posting_date).min();
     ctx.transaction(|ctx| {
+        if let Some(date) = earliest {
+            closing::validate_not_frozen(ctx, &company, date)?;
+            closing::mark_outdated(ctx, &company, date)?;
+        }
         let mut pending: Pending = Vec::new();
+        // entri serial/batch: (baris SLE) untuk memperbarui nomor seri dan qty batch setelah posting
+        let mut tracked: Vec<Row> = Vec::new();
+        // (item, gudang) yang dikurangi voucher ini, untuk dicek terhadap stok tercadang
+        let mut drawn: Vec<(String, String)> = Vec::new();
+        // waktu dibuat entri yang dibatalkan (batas Standard Cost)
+        let mut original: Option<String> = None;
         if cancelled {
             let filters = [
                 ("voucher_type", Value::from(voucher_type.as_str())),
@@ -497,6 +671,7 @@ pub fn make_sl_entries(
                 ("is_cancelled", Value::from(0)),
             ];
             for row in ctx.store.find_for_update(StockLedgerEntry::DOCTYPE, &filters)? {
+                original.get_or_insert_with(|| text(&row, "creation").to_string());
                 touch(
                     &mut pending,
                     (
@@ -512,6 +687,11 @@ pub fn make_sl_entries(
                     text(&row, "name"),
                     &[("is_cancelled", Value::from(1))],
                 )?;
+                let package = text(&row, "serial_and_batch_bundle");
+                if !package.is_empty() {
+                    bundle::cancel(ctx, package)?;
+                    tracked.push(row);
+                }
             }
         }
         for mut sle in sl_entries {
@@ -526,14 +706,32 @@ pub fn make_sl_entries(
             if !flag(&item, "is_stock_item") {
                 continue;
             }
-            if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
-                return Err(Error::validation(format!(
-                    "Item {}: serial/batch stock posting is not supported yet",
-                    s(&sle.item_code)
-                )));
+            if valuation_method(ctx, s(&sle.item_code), &company)? == ValuationMethod::StandardCost {
+                check_standard_cost_date(ctx, &sle, original.as_deref())?;
+            }
+            let serial_or_batch = bundle::is_tracked(&item);
+            if serial_or_batch && !cancelled {
+                if voucher_type == "Stock Reconciliation" {
+                    return Err(Error::validation(format!(
+                        "Item {}: Stock Reconciliation of serial/batch Items is not supported yet",
+                        s(&sle.item_code)
+                    )));
+                }
+                if s(&sle.serial_and_batch_bundle).is_empty() {
+                    return Err(Error::validation(format!(
+                        "Serial and Batch Bundle not set for item {} in warehouse {}",
+                        s(&sle.item_code),
+                        s(&sle.warehouse)
+                    )));
+                }
+                sle.has_batch_no = flag(&item, "has_batch_no");
+                sle.has_serial_no = flag(&item, "has_serial_no");
             }
             if s(&sle.stock_uom).is_empty() {
                 sle.stock_uom = Some(text(&item, "stock_uom").to_string());
+            }
+            if !cancelled && sle.actual_qty.is_sign_negative() {
+                drawn.push((s(&sle.item_code).into(), s(&sle.warehouse).into()));
             }
             sle.base = Default::default();
             sle.base.docstatus = DocStatus::Submitted;
@@ -544,6 +742,12 @@ pub fn make_sl_entries(
                 },
                 |ctx| document::insert(ctx, &mut sle),
             )?;
+            if serial_or_batch && !cancelled {
+                tracked.push(match serde_json::to_value(&sle)? {
+                    Value::Object(row) => row,
+                    _ => Row::new(),
+                });
+            }
             let at = sle
                 .posting_datetime
                 .map(|d| d.format("%Y-%m-%d %H:%M:%S%.6f").to_string())
@@ -558,30 +762,182 @@ pub fn make_sl_entries(
                 at,
             );
         }
-        let mut revalued = Vec::new();
-        // transfer bolak-balik pada waktu yang sama bisa berulang sampai rate-nya stabil; dibatasi
-        let mut rounds = 0_u32;
-        while !pending.is_empty() {
-            let ((item_code, warehouse, company), from) = pending.remove(0);
-            rounds += 1;
-            if rounds > 10_000 {
-                return Err(Error::validation(format!(
-                    "Reposting of Item {item_code} does not converge"
-                )));
+        let revalued = settle(ctx, pending, allow_negative_stock, (&voucher_type, &voucher_no))?;
+        if !allow_negative_stock {
+            for (item_code, warehouse) in &drawn {
+                check_reserved_stock(ctx, item_code, warehouse)?;
             }
-            let outwards = recompute(
+        }
+        // pembatalan dibalik dari entri terakhir: nomor seri yang ditransfer kembali ke gudang asal
+        if cancelled {
+            tracked.sort_by_key(|r| text(r, "creation").to_string());
+            tracked.reverse();
+        }
+        for row in &tracked {
+            let actual = number(row, "actual_qty");
+            bundle::update_masters(
                 ctx,
-                &item_code,
-                &warehouse,
-                &company,
-                &from,
-                allow_negative_stock,
-                (&voucher_type, &voucher_no),
-                &mut revalued,
+                &bundle::Movement {
+                    bundle: text(row, "serial_and_batch_bundle"),
+                    item_code: text(row, "item_code"),
+                    warehouse: text(row, "warehouse"),
+                    company: text(row, "company"),
+                    actual_qty: if cancelled { -actual } else { actual },
+                    voucher_type: &voucher_type,
+                    voucher_no: &voucher_no,
+                    posting_date: text(row, "posting_date"),
+                    cancelled,
+                },
             )?;
-            update_dependants(ctx, &item_code, &warehouse, &outwards, &mut pending)?;
         }
         Ok(revalued)
+    })
+}
+
+/// `get_sre_reserved_qty_for_item_and_warehouse`: sisa qty Stock Reservation Entry submitted.
+pub fn reserved_stock(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str) -> Result<f64> {
+    if !ctx.registry.has("Stock Reservation Entry") {
+        return Ok(0.0);
+    }
+    let filters = [
+        ("item_code", Value::from(item_code)),
+        ("warehouse", Value::from(warehouse)),
+        ("docstatus", Value::from(1)),
+    ];
+    Ok(ctx
+        .store
+        .find("Stock Reservation Entry", &filters)?
+        .iter()
+        .filter(|r| number(r, "delivered_qty") < number(r, "reserved_qty"))
+        .map(|r| {
+            number(r, "reserved_qty")
+                - number(r, "delivered_qty")
+                - number(r, "transferred_qty")
+                - number(r, "consumed_qty")
+        })
+        .sum())
+}
+
+/// `validate_reserved_stock`: stok yang tersisa tidak boleh di bawah yang dicadangkan.
+fn check_reserved_stock(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str) -> Result<()> {
+    let reserved = reserved_stock(ctx, item_code, warehouse)?;
+    if reserved <= 0.0 {
+        return Ok(());
+    }
+    let allowed = ctx.store.singles(StockSettings::DOCTYPE)?;
+    if allowed
+        .get("allow_negative_stock")
+        .is_some_and(|v| cint(v, 0) != 0)
+    {
+        return Ok(());
+    }
+    let now = ctx.now();
+    let precision = match ctx.numbers.float_precision {
+        None | Some(0) => 3,
+        Some(p) => p,
+    };
+    let balance = balance_at(ctx, item_code, warehouse, now)?.qty;
+    let short = frappe_core::float::rounded(balance - reserved, precision, ctx.numbers.rounding);
+    if short < 0.0 {
+        return Err(Error::validation(format!(
+            "{} units of Item {item_code} needed in Warehouse {warehouse} on {} {} to complete this transaction.",
+            short.abs(),
+            now.format("%Y-%m-%d"),
+            now.format("%H:%M:%S")
+        )));
+    }
+    Ok(())
+}
+
+/// Hitung ulang semua (item, gudang) yang tersentuh sampai stabil. Mengembalikan voucher selain `current`
+/// yang nilai stoknya berubah.
+fn settle(
+    ctx: &mut Ctx<'_>,
+    mut pending: Pending,
+    allow_negative_stock: bool,
+    current: (&str, &str),
+) -> Result<Vec<(String, String)>> {
+    let mut revalued = Vec::new();
+    // transfer bolak-balik pada waktu yang sama bisa berulang sampai rate-nya stabil; dibatasi
+    let mut rounds = 0_u32;
+    while !pending.is_empty() {
+        let ((item_code, warehouse, company), from) = pending.remove(0);
+        rounds += 1;
+        if rounds > 10_000 {
+            return Err(Error::validation(format!(
+                "Reposting of Item {item_code} does not converge"
+            )));
+        }
+        let outwards = recompute(
+            ctx,
+            &item_code,
+            &warehouse,
+            &company,
+            &from,
+            allow_negative_stock,
+            current,
+            &mut revalued,
+        )?;
+        update_dependants(ctx, &item_code, &warehouse, &outwards, &mut pending)?;
+    }
+    Ok(revalued)
+}
+
+/// Repost Item Valuation: hitung ulang tiap (item, gudang, company) sejak waktu postingnya. Mengembalikan
+/// voucher yang nilai stoknya berubah.
+pub fn repost_stock(
+    ctx: &mut Ctx<'_>,
+    items: &[(String, String, String, String)],
+    allow_negative_stock: bool,
+) -> Result<Vec<(String, String)>> {
+    let mut pending: Pending = Vec::new();
+    for (item_code, warehouse, company, from) in items {
+        let key = (item_code.clone(), warehouse.clone(), company.clone());
+        touch(&mut pending, key, from.clone());
+    }
+    ctx.transaction(|ctx| settle(ctx, pending, allow_negative_stock, ("", "")))
+}
+
+/// Landed Cost: ganti rate masuk entri aktif satu voucher (kunci `voucher_detail_no`), lalu nilai ulang stok
+/// sejak waktu entri itu. Mengembalikan voucher lain yang nilai stoknya berubah.
+pub fn revalue_inwards(
+    ctx: &mut Ctx<'_>,
+    voucher_type: &str,
+    voucher_no: &str,
+    rates: &HashMap<String, f64>,
+) -> Result<Vec<(String, String)>> {
+    let filters = [
+        ("voucher_type", Value::from(voucher_type)),
+        ("voucher_no", Value::from(voucher_no)),
+        ("is_cancelled", Value::from(0)),
+    ];
+    ctx.transaction(|ctx| {
+        let mut pending: Pending = Vec::new();
+        for row in ctx.store.find_for_update(StockLedgerEntry::DOCTYPE, &filters)? {
+            let Some(rate) = rates.get(text(&row, "voucher_detail_no")) else {
+                continue;
+            };
+            if number(&row, "actual_qty") <= 0.0 {
+                continue;
+            }
+            store::set_value(
+                ctx.store,
+                StockLedgerEntry::DOCTYPE,
+                text(&row, "name"),
+                &[("incoming_rate", json(*rate))],
+            )?;
+            touch(
+                &mut pending,
+                (
+                    text(&row, "item_code").into(),
+                    text(&row, "warehouse").into(),
+                    text(&row, "company").into(),
+                ),
+                text(&row, "posting_datetime").into(),
+            );
+        }
+        // penilaian ulang boleh melewati saldo negatif sementara, seperti `allow_negative_stock=True` Python
+        settle(ctx, pending, true, (voucher_type, voucher_no))
     })
 }
 

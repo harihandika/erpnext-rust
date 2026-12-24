@@ -18,6 +18,8 @@ pub enum ValuationMethod {
     Lifo,
     /// Rata-rata bergerak.
     MovingAverage,
+    /// Rate tetap dari Item Standard Cost.
+    StandardCost,
 }
 
 /// Saldo yang dibawa dari satu Stock Ledger Entry ke berikutnya.
@@ -122,6 +124,38 @@ pub fn apply(
     balance.qty = rules.flt(balance.qty, rules.float_precision);
     Ok(Outcome {
         incoming_rate: if actual < 0.0 { 0.0 } else { movement.incoming_rate },
+        stock_value_difference: balance.value - previous_value,
+    })
+}
+
+/// Entri dengan Serial and Batch Bundle: nilai perubahannya sudah dihitung per batch/nomor seri (`amount`).
+/// Kekurangan stok dikembalikan sebagai `Err` seperti [`apply`].
+pub fn apply_amount(
+    rules: &Rules,
+    balance: &mut Balance,
+    actual_qty: f64,
+    incoming_rate: f64,
+    amount: f64,
+) -> Result<Outcome, f64> {
+    if !rules.allow_negative_stock {
+        let shortage = rules.flt(balance.qty + actual_qty, rules.float_precision);
+        if shortage < 0.0 {
+            balance.qty += actual_qty;
+            return Err(shortage);
+        }
+    }
+    let previous_value = balance.value;
+    balance.value = round_off_if_near_zero(balance.value + amount);
+    balance.qty = rules.flt(balance.qty + actual_qty, rules.float_precision);
+    if balance.qty != 0.0 {
+        balance.rate = rules.flt(balance.value, rules.float_precision) / balance.qty;
+    }
+    balance.value = rules.flt(balance.value, rules.currency_precision);
+    if balance.qty == 0.0 {
+        balance.value = 0.0;
+    }
+    Ok(Outcome {
+        incoming_rate: if actual_qty < 0.0 { 0.0 } else { incoming_rate },
         stock_value_difference: balance.value - previous_value,
     })
 }

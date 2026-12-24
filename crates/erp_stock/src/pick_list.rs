@@ -3,10 +3,14 @@
 //! Draf tanpa `pick_manually` mencari lokasi dari saldo Bin (dikurangi yang dipegang Pick List lain); submit mengisi
 //! `picked_qty` Sales Order Item dan Material Request Item; Stock Entry memperbarui `transferred_qty` dan status.
 //!
-//! Belum: item batch/serial, Product Bundle, Work Order, Stock Reservation, Delivery Note (delivery status),
+//! Item batch/serial: lokasi dipecah per batch (atau nomor seri) dan diisikan ke `batch_no`/`serial_no` baris.
+//!
+//! Belum: Product Bundle, Work Order, Stock Reservation, Delivery Note (delivery status),
 //! pemotongan qty yang dipegang melebihi sisa pesanan, dan mapper (`make_delivery_note`, `make_stock_entry`).
 
 use erp_setup::controllers::validate_uoms_are_enabled;
+use erp_stock_core::batch::serial_nos;
+use erp_stock_core::bundle::{available_batches, available_serials};
 use erp_stock_core::putaway::py_float;
 use erp_transactions::status_updater::{UpdateRule, get_status, set_status, update_qty};
 use erp_transactions::uom::conversion_factor;
@@ -79,16 +83,80 @@ fn refresh_status(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
     set_status(ctx, PickList::DOCTYPE, name, &method, true)
 }
 
-/// Lokasi stok sebuah item: gudang dan sisa qty (stock UOM).
+/// Lokasi stok sebuah item: gudang dan sisa qty (stock UOM), per batch untuk item batch.
 #[derive(Debug, Clone)]
 struct Location {
     warehouse: String,
     qty: f64,
+    batch_no: String,
+    serial_nos: Vec<String>,
+}
+
+/// Stok yang dipegang satu baris Pick List.
+#[derive(Debug, Clone)]
+pub(crate) struct Held {
+    pub(crate) pick_list: String,
+    pub(crate) status: String,
+    pub(crate) warehouse: String,
+    pub(crate) qty: f64,
+    pub(crate) batch_no: String,
+    serials: Vec<String>,
+}
+
+/// Lokasi item batch/serial: isi setiap gudang di `bins` dipecah per batch, dikurangi pegangan Pick List.
+fn tracked_locations(
+    ctx: &mut Ctx<'_>,
+    item_code: &str,
+    bins: &[Location],
+    has_serial: bool,
+    taken: &[Held],
+) -> Result<Vec<Location>> {
+    let now = ctx.now();
+    let mut out: Vec<Location> = Vec::new();
+    for bin in bins {
+        if has_serial {
+            for serial in available_serials(ctx, item_code, &bin.warehouse)? {
+                if taken.iter().any(|h| h.serials.contains(&serial.serial_no)) {
+                    continue;
+                }
+                match out
+                    .iter_mut()
+                    .find(|l| l.warehouse == bin.warehouse && l.batch_no == serial.batch_no)
+                {
+                    Some(location) => {
+                        location.qty += 1.0;
+                        location.serial_nos.push(serial.serial_no);
+                    }
+                    None => out.push(Location {
+                        warehouse: bin.warehouse.clone(),
+                        qty: 1.0,
+                        batch_no: serial.batch_no,
+                        serial_nos: vec![serial.serial_no],
+                    }),
+                }
+            }
+        } else {
+            for (batch_no, qty) in available_batches(ctx, item_code, &bin.warehouse, now)? {
+                let used: f64 = taken
+                    .iter()
+                    .filter(|h| h.warehouse == bin.warehouse && h.batch_no == batch_no)
+                    .map(|h| h.qty)
+                    .sum();
+                out.push(Location {
+                    warehouse: bin.warehouse.clone(),
+                    qty: qty - used,
+                    batch_no,
+                    serial_nos: Vec::new(),
+                });
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Baris Pick List lain (bukan `own`) yang masih memegang stok item ini (`get_open_pick_list_items_query`), sebagai
-/// (gudang, qty yang dipegang).
-fn held(ctx: &mut Ctx<'_>, item_code: &str, own: &str) -> Result<Vec<(String, f64)>> {
+/// gudang, qty, batch, dan nomor seri yang dipegang.
+pub(crate) fn held(ctx: &mut Ctx<'_>, item_code: &str, own: &str) -> Result<Vec<Held>> {
     let mut out = Vec::new();
     for row in ctx
         .store
@@ -133,7 +201,14 @@ fn held(ctx: &mut Ctx<'_>, item_code: &str, own: &str) -> Result<Vec<(String, f6
         } else {
             stock
         };
-        out.push((text(&row, "warehouse").to_string(), holding));
+        out.push(Held {
+            pick_list: parent.to_string(),
+            status: text(&list, "status").to_string(),
+            warehouse: text(&row, "warehouse").to_string(),
+            qty: holding,
+            batch_no: text(&row, "batch_no").to_string(),
+            serials: serial_nos(text(&row, "serial_no")),
+        });
     }
     Ok(out)
 }
@@ -168,16 +243,12 @@ impl PickList {
         self.base.docstatus == DocStatus::Submitted
     }
 
-    /// Item baris harus item biasa (tanpa batch, serial, atau bundle).
-    fn check_supported(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+    /// Work Order dan Product Bundle belum didukung.
+    fn check_supported(&self) -> Result<()> {
         if set(&self.work_order).is_some() {
             return throw("Pick List for a Work Order is not supported yet");
         }
         for row in &self.locations {
-            let item = row_of(ctx, "Item", s(&row.item_code))?;
-            if flag(&item, "has_batch_no") || flag(&item, "has_serial_no") {
-                return throw("Pick List with batch or serial items is not supported yet");
-            }
             if set(&row.product_bundle_item).is_some() {
                 return throw("Pick List with Product Bundle is not supported yet");
             }
@@ -283,8 +354,8 @@ impl PickList {
                 .sum();
             let taken: f64 = held(ctx, &item, &self.base.name)?
                 .iter()
-                .filter(|(w, _)| *w == warehouse)
-                .map(|(_, q)| q)
+                .filter(|h| h.warehouse == warehouse)
+                .map(|h| h.qty)
                 .sum();
             let (qty, free) = (p.qty(qty), p.qty(actual - taken));
             if qty > free {
@@ -414,6 +485,8 @@ impl PickList {
                         .map(|b| Location {
                             warehouse: text(b, "warehouse").to_string(),
                             qty: num(b, "actual_qty"),
+                            batch_no: String::new(),
+                            serial_nos: Vec::new(),
                         })
                         .collect();
 
@@ -425,15 +498,31 @@ impl PickList {
                         } else {
                             r.stock_qty
                         };
-                        (s(&r.warehouse).to_string(), float(qty))
+                        Held {
+                            pick_list: self.base.name.clone(),
+                            status: String::new(),
+                            warehouse: s(&r.warehouse).to_string(),
+                            qty: float(qty),
+                            batch_no: s(&r.batch_no).to_string(),
+                            serials: serial_nos(s(&r.serial_no)),
+                        }
                     }));
-                    for location in &mut locations {
-                        let used: f64 = taken
-                            .iter()
-                            .filter(|(w, _)| *w == location.warehouse)
-                            .map(|(_, q)| q)
-                            .sum();
-                        location.qty = p.qty(location.qty - used);
+                    let item = row_of(ctx, "Item", &item_code)?;
+                    if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
+                        let has_serial = flag(&item, "has_serial_no");
+                        locations = tracked_locations(ctx, &item_code, &locations, has_serial, &taken)?;
+                        for location in &mut locations {
+                            location.qty = p.qty(location.qty);
+                        }
+                    } else {
+                        for location in &mut locations {
+                            let used: f64 = taken
+                                .iter()
+                                .filter(|h| h.warehouse == location.warehouse)
+                                .map(|h| h.qty)
+                                .sum();
+                            location.qty = p.qty(location.qty - used);
+                        }
                     }
                     locations.retain(|l| l.qty > 0.0);
 
@@ -458,6 +547,13 @@ impl PickList {
             while p.qty(remaining) > 0.0 && !locations.is_empty() {
                 let mut location = locations.remove(0);
                 let mut stock_qty = remaining.min(location.qty);
+                let serialized = !location.serial_nos.is_empty();
+                if serialized {
+                    stock_qty = stock_qty.floor();
+                    if stock_qty == 0.0 {
+                        continue;
+                    }
+                }
                 let mut qty = stock_qty / factor;
                 if whole {
                     qty = qty.floor();
@@ -471,12 +567,26 @@ impl PickList {
                 row.qty = decimal(qty);
                 row.stock_qty = decimal(stock_qty);
                 row.warehouse = Some(location.warehouse.clone());
+                if serialized || !location.batch_no.is_empty() {
+                    // cint: qty nomor seri sudah dibulatkan ke bawah di atas
+                    let count = (stock_qty.trunc().max(0.0) as usize).min(location.serial_nos.len());
+                    let taken_serials: Vec<String> = location.serial_nos.drain(..count).collect();
+                    row.batch_no = (!location.batch_no.is_empty()).then(|| location.batch_no.clone());
+                    row.serial_no = serialized.then(|| taken_serials.join("\n"));
+                    row.serial_and_batch_bundle = None;
+                    row.use_serial_batch_fields = true;
+                }
                 let mut merge = key.clone();
                 merge.push(location.warehouse.clone());
+                merge.push(location.batch_no.clone());
                 match updated.iter_mut().find(|(k, _)| *k == merge) {
                     Some((_, found)) => {
                         found.qty += row.qty;
                         found.stock_qty += row.stock_qty;
+                        if let (Some(all), Some(more)) = (found.serial_no.as_mut(), row.serial_no.as_ref()) {
+                            all.push('\n');
+                            all.push_str(more);
+                        }
                     }
                     None => updated.push((merge, row)),
                 }
@@ -624,7 +734,7 @@ fn update_picking_status(ctx: &mut Ctx<'_>, order: &str) -> Result<()> {
 
 impl Controller for PickList {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        self.check_supported(ctx)?;
+        self.check_supported()?;
         self.set_stock_qty(ctx)?;
         self.check_whole_numbers(ctx)?;
         if self.purpose_is("Material Transfer for Manufacture") && self.for_qty.is_zero() {

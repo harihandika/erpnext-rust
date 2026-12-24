@@ -191,7 +191,7 @@ fn items(ctx: &mut Ctx<'_>, filters: &Row) -> Result<Option<Vec<String>>> {
 
 /// `apply_permitted_warehouses`: dengan User Permission Warehouse, filter gudang dibatasi ke gudang non-grup yang
 /// diizinkan. `None` = tidak ada gudang tersisa.
-fn permitted_warehouses(
+pub(super) fn permitted_warehouses(
     ctx: &mut Ctx<'_>,
     all: &[Row],
     selected: Vec<String>,
@@ -244,7 +244,7 @@ fn sort(rows: &mut [Row]) {
 }
 
 /// `get_stock_ledger_entries`.
-fn entries(
+pub(super) fn entries(
     ctx: &mut Ctx<'_>,
     filters: &Row,
     items: Option<&[String]>,
@@ -284,7 +284,7 @@ fn entries(
 }
 
 /// `get_opening_balance`: jumlah saldo terakhir tiap (item, gudang) sebelum `from_date`.
-fn opening(
+pub(super) fn opening(
     ctx: &mut Ctx<'_>,
     filters: &Row,
     all: &[Row],

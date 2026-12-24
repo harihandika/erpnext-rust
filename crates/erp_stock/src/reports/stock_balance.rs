@@ -137,7 +137,7 @@ impl Items {
 }
 
 /// Apakah voucher ini pembukaan stok (`get_opening_vouchers`).
-fn is_opening(
+pub(super) fn is_opening(
     ctx: &mut Ctx<'_>,
     seen: &mut HashMap<(String, String), bool>,
     kind: &str,
@@ -163,7 +163,7 @@ fn is_opening(
 }
 
 /// Stock Ledger Entry aktif sampai `to_date` menurut filter company dan gudang, urut posting.
-fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result<Vec<Row>> {
+pub(super) fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result<Vec<Row>> {
     let mut rows = ctx
         .store
         .find("Stock Ledger Entry", &[("is_cancelled", Value::from(0))])?;
@@ -195,7 +195,7 @@ fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result<Vec<Row>> 
     Ok(rows)
 }
 
-fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+pub(super) fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
     let (Some(from_date), Some(to_date)) = (filter(filters, "from_date"), filter(filters, "to_date")) else {
         return Err(Error::validation("From Date and To Date are required"));
     };

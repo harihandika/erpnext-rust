@@ -5,6 +5,7 @@ use erp_stock::quality_inspection::formula::{FormulaError, Operand, evaluate};
 use erp_stock::quality_inspection::parse_reading;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, store, test_store};
+use std::sync::{Mutex, PoisonError};
 
 fn golden() -> Result<Value> {
     Ok(serde_json::from_str(include_str!(
@@ -67,6 +68,9 @@ fn formulas_match_python() -> Result<()> {
     );
     Ok(())
 }
+
+/// Tes dijalankan bergantian: skema PostgreSQL yang dibuat paralel menghabiskan lock server.
+static SCHEMA: Mutex<()> = Mutex::new(());
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -148,6 +152,7 @@ fn statuses(doc: &QualityInspection) -> Vec<&str> {
 
 #[test]
 fn inspection_lifecycle() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
@@ -206,6 +211,7 @@ fn inspection_lifecycle() -> Result<()> {
 
 #[test]
 fn inspection_requirements_and_formula_errors() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");

@@ -11,12 +11,15 @@ pub mod doctypes {
 
 pub mod balance;
 pub mod batch;
+pub mod bundle;
+pub mod closing;
 pub mod controllers;
 pub mod item;
 pub mod item_series;
 pub mod ledger;
 pub mod masters;
 pub mod putaway;
+pub mod reposting;
 pub mod settings;
 pub mod utils;
 pub mod valuation;
@@ -31,6 +34,7 @@ use frappe_core::{Registry, Result};
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<StockClosingBalance>()
+        .controller::<StockClosingEntry>()
         .controller::<Batch>()
         .controller::<Bin>()
         .controller::<CustomsTariffNumber>()
@@ -43,9 +47,11 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<Manufacturer>()
         .controller::<PriceList>()
         .controller::<PutawayRule>()
+        .controller::<RepostItemValuation>()
         .controller::<QualityInspectionParameter>()
         .controller::<QualityInspectionParameterGroup>()
         .controller::<QualityInspectionTemplate>()
+        .controller::<SerialAndBatchBundle>()
         .controller::<SerialNo>()
         .controller::<ShipmentParcelTemplate>()
         .controller::<StockEntryType>()

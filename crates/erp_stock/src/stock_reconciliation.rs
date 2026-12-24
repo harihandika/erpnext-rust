@@ -6,21 +6,28 @@
 //!
 //! Belum: serial/batch, entri penyesuaian (Adjustment Entry), Standard Cost, dimensi, reservasi stok, putaway.
 
-use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
+use std::collections::HashMap;
+
+use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
-use erp_stock_core::ledger::{balance_at, fallback_rate, make_sl_entries, posting_datetime};
-use frappe_core::document::Controller;
+use erp_stock_core::balance::ValuationMethod;
+use erp_stock_core::ledger::{
+    balance_at, fallback_rate, make_sl_entries, posting_datetime, standard_rate, valuation_method,
+};
+use erp_stock_core::putaway::validate_putaway_capacity;
+use erp_transactions::order_links::to_rows;
+use erp_transactions::stock_gl::{self, GlOptions};
+use erp_transactions::value::put;
+use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::store;
 use frappe_core::{Ctx, Error, Result};
 
-use crate::StockReconciliation;
-use crate::common::{
-    Line, Precision, Voucher, decimal, flag, float, row_of, s, set, stock_gl_map, text, throw,
-};
+use crate::common::{Precision, decimal, flag, float, row_of, s, set, text, throw};
 use crate::repost::repost;
+use crate::{ItemStandardCost, StockReconciliation, standard_cost};
 
 const OPENING: &str = "Opening Stock";
 
@@ -56,6 +63,8 @@ impl StockReconciliation {
         let company = s(&self.company).to_string();
         let voucher = self.base.name.clone();
         let mut seen: Vec<(String, String)> = Vec::new();
+        // rate item Standard Cost di voucher ini (harus satu untuk semua gudang)
+        let mut rates: HashMap<String, f64> = HashMap::new();
         let mut changed = Vec::new();
         for (i, mut row) in std::mem::take(&mut self.items).into_iter().enumerate() {
             let idx = i + 1;
@@ -66,6 +75,10 @@ impl StockReconciliation {
             };
             if !flag(&item, "is_stock_item") {
                 return throw(format!("Row #{idx}: Item {item_code} is not a stock Item"));
+            }
+            if flag(&item, "is_customer_provided_item") {
+                row.allow_zero_valuation_rate = true;
+                row.valuation_rate = Decimal::ZERO;
             }
             if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
                 return throw(format!(
@@ -86,6 +99,19 @@ impl StockReconciliation {
                 return throw(format!("Row #{idx}: Negative Valuation Rate is not allowed"));
             }
             let previous = balance_at(ctx, &item_code, &warehouse, at)?;
+            let standard = valuation_method(ctx, &item_code, &company)? == ValuationMethod::StandardCost;
+            if standard {
+                let current = standard_rate(ctx, &item_code, &company, &at.date().to_string())?;
+                if row.valuation_rate.is_zero() {
+                    let Some(rate) = current else {
+                        return throw(format!(
+                            "Row #{idx}: Enter a Valuation Rate for Item {item_code} to set up its opening \
+                             Standard Cost."
+                        ));
+                    };
+                    row.valuation_rate = decimal(rate);
+                }
+            }
             if !row.qty.is_zero() && row.valuation_rate.is_zero() && !row.allow_zero_valuation_rate {
                 let mut rate = previous.rate;
                 if rate == 0.0 {
@@ -104,6 +130,15 @@ impl StockReconciliation {
             if same_qty && (same_rate || row.qty.is_zero()) {
                 continue;
             }
+            if standard {
+                let rate = p.money(float(row.valuation_rate));
+                if *rates.entry(item_code.clone()).or_insert(rate) != rate {
+                    return throw(format!(
+                        "Row #{idx}: Valuation Rate for Item {item_code} must be the same across all rows, as it \
+                         is the item's company-wide Standard Cost."
+                    ));
+                }
+            }
             row.current_qty = decimal(previous.qty);
             row.current_valuation_rate = decimal(previous.rate);
             row.amount = decimal(p.money(float(row.qty) * float(row.valuation_rate)));
@@ -120,6 +155,101 @@ impl StockReconciliation {
         }
         self.items = changed;
         self.difference_amount = self.items.iter().map(|r| r.amount_difference).sum();
+        Ok(())
+    }
+
+    /// Item Standard Cost di voucher ini beserta rate barisnya.
+    fn standard_items(&self, ctx: &mut Ctx<'_>) -> Result<Vec<(String, Decimal)>> {
+        let mut out: Vec<(String, Decimal)> = Vec::new();
+        for row in &self.items {
+            let item_code = s(&row.item_code);
+            if !out.iter().any(|(i, _)| i == item_code)
+                && valuation_method(ctx, item_code, s(&self.company))? == ValuationMethod::StandardCost
+            {
+                out.push((item_code.to_string(), row.valuation_rate));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Entri pembuka menetapkan Standard Cost, dan rate yang berubah membuat yang baru
+    /// (`set_standard_cost_for_opening_items`, `apply_standard_cost_rate_changes`).
+    fn set_standard_costs(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let company = s(&self.company).to_string();
+        let date = self.posting_date.map(|d| d.to_string()).unwrap_or_default();
+        let p = Precision::of(ctx);
+        for (item_code, rate) in self.standard_items(ctx)? {
+            let current = standard_rate(ctx, &item_code, &company, &date)?;
+            if current.is_some_and(|c| p.money(c) == p.money(float(rate))) {
+                continue;
+            }
+            if current.is_some() {
+                // rate company-wide: semua gudang yang berstok harus ikut direvaluasi
+                let missing: Vec<String> = standard_cost::balances(ctx, &item_code, &company)?
+                    .into_iter()
+                    .map(|(warehouse, _)| warehouse)
+                    .filter(|w| {
+                        !self
+                            .items
+                            .iter()
+                            .any(|r| s(&r.item_code) == item_code && s(&r.warehouse) == w)
+                    })
+                    .collect();
+                if !missing.is_empty() {
+                    return throw(format!(
+                        "Changing the Standard Cost of Item {item_code} revalues all its stock. Add rows for the \
+                         warehouses: {}.",
+                        missing.join(", ")
+                    ));
+                }
+            }
+            let mut record = ItemStandardCost {
+                item_code: Some(item_code),
+                company: Some(company.clone()),
+                naming_series: Some("ISC-.YYYY.-".into()),
+                effective_date: self.posting_date,
+                standard_rate: rate,
+                revaluation_entry: Some(self.base.name.clone()),
+                ..ItemStandardCost::default()
+            };
+            ctx.with_flags(
+                |f| f.ignore_permissions = true,
+                |ctx| {
+                    document::insert(ctx, &mut record)?;
+                    document::submit(ctx, &mut record)
+                },
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Membatalkan Standard Cost yang dibuat voucher ini, kecuali sudah dipakai transaksi lain.
+    fn cancel_standard_costs(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.standard_items(ctx)?.is_empty() {
+            return Ok(());
+        }
+        let own = row_of(ctx, "Stock Reconciliation", &self.base.name)?;
+        let filters = [
+            ("revaluation_entry", Value::from(self.base.name.as_str())),
+            ("docstatus", Value::from(1)),
+        ];
+        for record in ctx.store.find("Item Standard Cost", &filters)? {
+            // record yang lebih tua dari voucher ini adalah sumbernya, bukan buatannya
+            if text(&record, "creation") <= text(&own, "creation") {
+                continue;
+            }
+            let item_code = text(&record, "item_code");
+            let company = text(&record, "company");
+            let date = text(&record, "effective_date");
+            if standard_cost::has_activity_since(ctx, item_code, company, date, &self.base.name)? {
+                continue;
+            }
+            let mut doc: ItemStandardCost = document::get(ctx, text(&record, "name"))?;
+            ctx.with_flags(
+                |f| f.ignore_permissions = true,
+                |ctx| document::cancel(ctx, &mut doc),
+            )?;
+        }
         Ok(())
     }
 
@@ -160,36 +290,17 @@ impl StockReconciliation {
         if set(&self.cost_center).is_none() {
             return throw("Please enter Cost Center");
         }
-        let posted = ctx.store.find(
-            "Stock Ledger Entry",
-            &[
-                ("voucher_type", Value::from("Stock Reconciliation")),
-                ("voucher_no", Value::from(self.base.name.as_str())),
-                ("is_cancelled", Value::from(0)),
-            ],
-        )?;
-        let voucher = Voucher {
-            doctype: "Stock Reconciliation",
-            name: &self.base.name,
-            company: s(&self.company),
-            posting_date: self.posting_date,
-            subtype: self.purpose.as_deref(),
-            remarks: None,
-            is_opening: (s(&self.purpose) == OPENING).then_some("Yes"),
+        let mut doc = serde_json::to_value(self)?;
+        if s(&self.purpose) == OPENING {
+            put(&mut doc, "is_opening", "Yes");
+        }
+        let options = GlOptions {
+            default_expense_account: self.expense_account.clone(),
+            default_cost_center: self.cost_center.clone(),
+            enforce_pl_expense_account: false,
+            book_expenses_added_to_stock: true,
         };
-        let lines: Vec<Line<'_>> = self
-            .items
-            .iter()
-            .map(|r| Line {
-                detail: &r.base.name,
-                item_code: s(&r.item_code),
-                expense_account: set(&self.expense_account),
-                cost_center: set(&self.cost_center),
-                project: None,
-            })
-            .collect();
-        let gl_map = stock_gl_map(ctx, &voucher, &lines, &posted)?;
-        make_gl_entries(ctx, gl_map, PostingOptions::default())
+        stock_gl::make_gl_entries(ctx, "Stock Reconciliation", &doc, &options)
     }
 
     fn entries(&self) -> Vec<StockLedgerEntry> {
@@ -215,17 +326,24 @@ impl StockReconciliation {
 
 impl Controller for StockReconciliation {
     fn ignore_linked_doctypes(&self) -> &[&str] {
-        &["GL Entry", "Stock Ledger Entry", "Repost Item Valuation"]
+        &[
+            "GL Entry",
+            "Stock Ledger Entry",
+            "Repost Item Valuation",
+            "Item Standard Cost",
+        ]
     }
 
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         self.prepare(ctx)?;
         // Saat submit, baris dibandingkan lagi dengan saldo terbaru.
         self.set_current(ctx)?;
-        self.validate_expense_account(ctx)
+        self.validate_expense_account(ctx)?;
+        validate_putaway_capacity(ctx, "Stock Reconciliation", &to_rows(&self.items)?)
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.set_standard_costs(ctx)?;
         let revalued = make_sl_entries(ctx, self.entries(), false)?;
         repost(ctx, &revalued)?;
         self.post_gl(ctx)
@@ -234,6 +352,7 @@ impl Controller for StockReconciliation {
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let revalued = make_sl_entries(ctx, self.entries(), false)?;
         repost(ctx, &revalued)?;
+        self.cancel_standard_costs(ctx)?;
         reverse_gl_entries(
             ctx,
             "Stock Reconciliation",
