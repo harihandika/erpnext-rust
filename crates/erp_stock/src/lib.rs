@@ -30,6 +30,7 @@ pub mod reorder;
 pub mod reports;
 mod repost;
 pub mod reposting;
+pub mod sabb_api;
 pub mod shipment;
 pub mod stock_entry;
 pub mod stock_reconciliation;
@@ -77,6 +78,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     stock_reservation::register(reg);
     quick_stock_balance::register(reg);
     voucher_api::register(reg);
+    sabb_api::register(reg);
     action_api::register(reg);
     item_api::register(reg);
     reports::register(reg);
