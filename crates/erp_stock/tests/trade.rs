@@ -288,7 +288,7 @@ fn trend_reports_sum_receipts_and_deliveries_per_period() -> Result<()> {
     document::insert(&mut ctx, &mut pr)?;
     document::submit(&mut ctx, &mut pr)?;
     let mut dn: DeliveryNote = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
-        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C",
+        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C", "selling_price_list": "Standard Selling",
         "items": [{"item_code": "A", "qty": 4, "rate": 1500}]}))?;
     document::insert(&mut ctx, &mut dn)?;
     document::submit(&mut ctx, &mut dn)?;
