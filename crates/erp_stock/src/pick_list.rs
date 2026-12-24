@@ -499,6 +499,8 @@ impl PickList {
                             r.stock_qty
                         };
                         Held {
+                            pick_list: self.base.name.clone(),
+                            status: String::new(),
                             warehouse: s(&r.warehouse).to_string(),
                             qty: float(qty),
                             batch_no: s(&r.batch_no).to_string(),
