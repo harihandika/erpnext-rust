@@ -6,10 +6,10 @@
 //! diperoleh pada Sales Invoice gabungan (di Python pada tiap POS Invoice).
 
 use frappe_core::document::{self, Controller};
-use frappe_core::meta::DocStatus;
 use frappe_core::meta::serde::Serialize;
 use frappe_core::meta::serde::de::DeserializeOwned;
 use frappe_core::meta::serde_json::{self, Map, Value, json};
+use frappe_core::meta::{DocStatus, DocTypeInfo};
 use frappe_core::{Ctx, Result, store};
 
 use crate::common::{Money, flag, float, row_of, s, set, text, throw};
