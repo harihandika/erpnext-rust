@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): `b32ec3d` (run 51369607724).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51469446272 (Process Payment Reconciliation dan Bank Transaction Rule).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -41,6 +41,8 @@ ambil versi barunya.
 | `24d4af9` | ACC-05-011 (GL, status Sanctioned/Disbursed/Settled dari Journal Entry, akun piutang diskonto) dan ACC-09-028 endpoint; Payment Ledger tidak mengubah sisa faktur untuk akun tanpa baris faktur itu sendiri, seperti Python | selesai |
 | `faf6ee9` | ACC-03-008 Opening Invoice Creation Tool (satu transaksi, sinkron; dimensi tambahan belum) | dikerjakan |
 | `7d97702`, `b32ec3d` | ACC-05-019 tipe Payment Request, ACC-06-005 `make_payment_order`, `make_payment_records` (tanpa pemecahan per termin, satu mata uang) | dikerjakan |
+| `7328cbd` | ACC-06-002 transaksi antar company, 06-006 Purchase Receipt, 06-007 Stock Entry, 06-008 Delivery Note, 06-009 Maintenance Schedule (draft; tanpa alamat antar company) | dikerjakan |
+| `2548d6c` | ACC-05-023 Process Payment Reconciliation (sinkron saat dipicu), ACC-02-013 Bank Transaction Rule (regex ditolak), ACC-08-001 job evaluasi aturan | dikerjakan |
 
 Laporan-laporan ini belum punya golden test terhadap Python.
 
