@@ -68,6 +68,17 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-04-002 manufacturing.py | dikerjakan | Repack/Manufacture tanpa BOM dan Work Order: `validate_finished_goods`, `validate_repack_entry`. Belum: sisanya (BOM, Work Order, Job Card) |
 | STK-04-038 gl_composer Stock Entry | dikerjakan | Biaya tambahan dan varians Standard Cost. Belum: entri Landed Cost Voucher khusus Stock Entry |
 | STK-04-007 material_transfer.py | dikerjakan | Gudang transit (`add_to_transit`, penerimaan dari entri keluar, `transferred_qty`/`per_transferred`, status transfer Material Request). Belum: Transfer for Manufacture, Work Order, subcontracting, inventory dimension |
+| STK-04-016 validation.py SABB | dikerjakan | `bundle::SerialAndBatchBundle::validate` dan `link`: serial/batch wajib, kepemilikan item, duplikat, bundle dipakai voucher lain, item/gudang/arah/qty. Belum: transaksi masa depan, status serial |
+| STK-04-023 creation.py, STK-04-034 bundle_entries.py | dikerjakan | `bundle::attach` (salin transfer, pilih otomatis, batch dan nomor seri baru), `entries_of`, `sabb_api`. Belum: paket ganda untuk retur sebagian, reservasi |
+| STK-04-024 availability/batches, STK-04-029 availability/serial_nos | dikerjakan | `bundle::{available_batches,available_serials}`, pilih FIFO/LIFO/kedaluwarsa, batch nonaktif/kedaluwarsa dilewati. Belum: konflik reservasi, POS, nomor seri lama di SLE |
+| STK-04-027 valuation.py, STK-04-035 valuation service | dikerjakan | `bundle::Running` (rata-rata per batch, rate per nomor seri), rate kaki transfer. Belum: benih dari Stock Closing Balance, subcontracting, transit |
+| STK-04-043 batch_stock.py | dikerjakan | Penolakan stok batch negatif (`BatchNegativeStockError`) dengan izin per setting/batch. Belum: cek batch pada transaksi masa depan |
+| STK-04-049 serial_batch_identity.py | dikerjakan | `batch::Identity`: cari, unik per item, resolve. Belum: resolve massal dan peta nomor |
+| STK-04-057 batch_qty.py, STK-04-058 serial_no_status.py | dikerjakan | `bundle::update_masters`: qty batch, gudang/status/pelanggan/garansi nomor seri; `update_batch_qty`. Belum: `set_batch_no_in_serial_nos`, status dari Stock Reconciliation |
+| STK-04-017 ledger_posting.py, STK-04-044 stock_ledger_service.py | dikerjakan | `erp_stock::tracking::attach_bundles`, `ledger::make_sl_entries`, repost voucher. Belum: ledger lama tanpa bundle, inventory dimension |
+| STK-04-033 stock_balance.py | dikerjakan | `bin_qty` (reserved dan ordered), `material_request::indented_qty`, hitung ulang Bin. Belum: planned dan subcontracting, `set_stock_balance_as_per_serial_no` |
+| STK-04-037 base_stock_gl_composer.py | dikerjakan | Diport modul lain di `erp_transactions::stock_gl`, dipakai semua dokumen stok di sini |
+| STK-04-064 material_receipt_issue.py | dikerjakan | Gudang default dan wajib per purpose di `stock_entry`. Belum: ambil item dari BOM/Work Order |
 
 ## Sambungan ke mesin transaksi
 
