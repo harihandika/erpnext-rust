@@ -146,3 +146,9 @@ sekali lewat Rust di site yang sama, hasil dibaca lewat Python: dokumen (total, 
 payment_schedule), selisih Bin, GL/SLE/PLE per voucher, dan ledger bersih nol setelah batal. Belum pernah
 dijalankan; menunggu run bench.yml pertama dan pemilahan bedanya. Belum: pajak, termin, uang muka, retur,
 multi mata uang."
+
+## Status CI
+- Run 51608200505 gagal di Clippy: unnecessary_lazy_evaluations di crates/erp_transactions/src/returns.rs:794 (	hen(|| ...)).
+- Perbaikan: merge origin/order-controller (memakai 	hen_some). Tidak ada perubahan pada flow.py atau bench.yml.
+- Run 51612447777 (commit 409021d) hijau: fmt, clippy, tes memori, tes PostgreSQL.
+- bench.yml belum dijalankan.
