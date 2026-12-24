@@ -450,9 +450,6 @@ impl PurchaseInvoice {
                 transaction,
             )?;
             entry.cost_center.clone_from(&item.cost_center);
-            if item.enable_deferred_expense {
-                entry.voucher_detail_no = Some(item.base.name.clone());
-            }
             gl_map.push(entry.into());
         }
         for tax in &self.taxes {

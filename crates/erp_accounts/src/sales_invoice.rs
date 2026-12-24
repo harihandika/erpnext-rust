@@ -475,9 +475,6 @@ impl SalesInvoice {
                 transaction,
             )?;
             entry.cost_center.clone_from(&item.cost_center);
-            if item.enable_deferred_revenue {
-                entry.voucher_detail_no = Some(item.base.name.clone());
-            }
             gl_map.push(entry.into());
         }
         // make_loyalty_point_redemption_gle
