@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51369997333, commit `718b8b3`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51469315785, commit `114298c`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -34,6 +34,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-05-010, STK-08-001, 002, 005, STK-04-054, STK-09-028 | dikerjakan | Controller Repost Item Valuation (`erp_stock_core::reposting`), antrean dan job (`erp_stock::reposting`), audit Stock Ledger mingguan, endpoint `execute_repost_item_valuation` dan `bulk_restart_reposting`. Tes `tests/reposting.rs`. Belum: repost paralel, penggabungan antrean, email galat, `recreate_stock_ledgers`, hitung ulang valuation rate. |
 | STK-05-017, STK-07-032, STK-09-043 | dikerjakan | `erp_stock::stock_reservation`: validasi, status, qty yang boleh dicadangkan, serial/batch otomatis, `stock_reserved_qty`, `reserved_stock` Bin, pemotongan dan pengembalian oleh Delivery Note, penjagaan stok tercadang di ledger, endpoint buat/batal/daftar reservasi, laporan Reserved Stock. Tes `tests/reservation.rs`. Belum: reservasi produksi (`StockReservation`, pindah antar voucher), Pick List/Purchase Receipt sebagai sumber, Packed Item, cek serial/batch tercadang pada pengeluaran otomatis. |
 | STK-05-013, STK-09-035 | dikerjakan | Stock Closing Entry: `erp_stock_core::closing` (validasi, status, pembekuan periode tertutup, tanda `Outdated` pada entri mundur dan repost), `erp_stock::closing` (Stock Closing Balance per item-gudang dan batch dari penutupan sebelumnya + SLE, antrean FIFO, `enqueue_job`, `regenerate_closing_balance`; dibuat langsung saat submit, bukan job latar). Tes `tests/closing.rs`. Belum: Inventory Dimension, pemakaian saldo penutupan oleh Stock Balance dan Stock Ageing. |
+| STK-07-041, STK-07-054 | dikerjakan | `erp_stock::reports::analytics`: Stock Analytics (mingguan sampai tahunan, qty/nilai, saldo dibawa antar periode, chart) dan Warehouse wise Item Balance Age and Value (kolom per gudang, umur FIFO). Tes `tests/analytics.rs`. Belum: golden vs Python. |
 
 ## Sambungan ke mesin transaksi
 
