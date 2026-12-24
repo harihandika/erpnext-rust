@@ -84,6 +84,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-04-022 availability/reservations.py | dikerjakan | Cadangan serial/batch di `stock_reservation`. Belum: POS, konflik lintas gudang saat memilih batch |
 | STK-04-060 stock_entry_base.py | dikerjakan | Gudang default dan validasi per purpose di `stock_entry`. Belum: metode berbasis BOM/Work Order |
 | STK-04-065 utilitas kecil | dikerjakan | Belum diport: `entry_update`, data dashboard form (metadata UI), patch index SLE (index dibuat skema) |
+| STK-04-008, STK-04-010 billing_status DN dan PR | dikerjakan | `billed_amt`/`per_billed` langsung dari invoice diisi modul lain (`order_links::{SI_DN, PI_PR}`); status dan retur di `returns`. Belum: pembagian FIFO tagihan atas SO/PO, tagihan berdasarkan qty, kredit retur |
 
 ## Sambungan ke mesin transaksi
 
