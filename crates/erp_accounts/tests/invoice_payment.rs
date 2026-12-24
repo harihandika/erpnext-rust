@@ -1258,3 +1258,32 @@ fn deferred_revenue_is_booked_per_month() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Diterima Dimuka - C")?, dec("-92000"));
     Ok(())
 }
+
+/// Pembelian tunai dengan write off: utang langsung lunas.
+#[test]
+fn paid_purchase_invoice_with_write_off() -> Result<()> {
+    setup!(ctx);
+    let base = json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "ACC-PINV-.YYYY.-",
+        "items": [{"item_name": "Jasa", "uom": "Nos", "qty": 1, "rate": 100_000,
+            "expense_account": "Beban - C"}]});
+    let mut draft = base.clone();
+    draft["is_paid"] = json!(1);
+    draft["cash_bank_account"] = json!("Kas - C");
+    draft["paid_amount"] = json!(99_000);
+    let mut pi: PurchaseInvoice = serde_json::from_value(draft.clone())?;
+    pi.write_off_amount = dec("5000");
+    pi.write_off_account = Some("Beban - C".into());
+    assert!(message(document::insert(&mut ctx, &mut pi)).contains("can not be greater than Grand Total"));
+
+    let mut pi: PurchaseInvoice = serde_json::from_value(draft)?;
+    pi.write_off_amount = dec("1000");
+    pi.write_off_account = Some("Beban - C".into());
+    document::insert(&mut ctx, &mut pi)?;
+    document::submit(&mut ctx, &mut pi)?;
+    let stored: PurchaseInvoice = document::get(&mut ctx, &pi.base.name)?;
+    assert_eq!(stored.outstanding_amount.normalize(), dec("0"));
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("-99000"));
+    // beban 100.000 dikurangi write off 1.000
+    assert_eq!(balance(&mut ctx, "Beban - C")?, dec("99000"));
+    Ok(())
+}

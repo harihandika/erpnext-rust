@@ -47,11 +47,9 @@ impl PurchaseInvoice {
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
-            (self.is_paid, "Is Paid"),
             (self.is_return, "Return / Debit Note"),
             (self.apply_tds, "Tax Withholding"),
             (!self.advances.is_empty(), "Advances"),
-            (!self.write_off_amount.is_zero(), "Write Off"),
             (self.items.iter().any(|i| i.is_fixed_asset), "Fixed Asset"),
             (
                 self.items
@@ -302,6 +300,9 @@ impl PurchaseInvoice {
             "additional_discount_percentage": float(self.additional_discount_percentage),
             "discount_amount": float(self.discount_amount),
             "disable_rounded_total": self.disable_rounded_total,
+            "paid_amount": float(self.paid_amount),
+            "base_paid_amount": float(self.base_paid_amount),
+            "write_off_amount": float(self.write_off_amount),
         }))?;
         calculate(&mut document, &settings)?;
         for (item, out) in self.items.iter_mut().zip(&document.items) {
@@ -330,6 +331,7 @@ impl PurchaseInvoice {
             ($($field:ident),*) => {$( self.$field = decimal(document.$field); )*};
         }
         total_fields!(write_totals);
+        self.base_write_off_amount = decimal(document.base_write_off_amount);
         write_totals!(
             taxes_and_charges_added,
             taxes_and_charges_deducted,
@@ -482,6 +484,60 @@ impl PurchaseInvoice {
                 .map(str::to_string);
             gl_map.push(entry.into());
         }
+        // make_payment_gl_entries dan make_write_off_gl_entry: keduanya melunasi utang
+        let party_currency = s(&self.party_account_currency);
+        let paid = self.is_paid && !self.paid_amount.is_zero();
+        let settlements = [
+            (
+                set(&self.cash_bank_account).filter(|_| paid),
+                (float(self.paid_amount), float(self.base_paid_amount)),
+                set(&self.cost_center),
+            ),
+            (
+                set(&self.write_off_account).filter(|_| !self.write_off_amount.is_zero()),
+                (float(self.write_off_amount), float(self.base_write_off_amount)),
+                set(&self.cost_center).or_else(|| set(&self.write_off_cost_center)),
+            ),
+        ];
+        for (account, (amount, base), center) in settlements {
+            let Some(account) = account else {
+                continue;
+            };
+            let own = account_currency(ctx, account)?;
+            let base = money.flt(base);
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: s(&self.credit_to),
+                    against: account,
+                    account_currency: party_currency,
+                    base,
+                    in_account: pick(party_currency, base, amount),
+                    in_transaction: amount,
+                },
+                transaction,
+            )?;
+            entry.party_type = Some("Supplier".into());
+            entry.party = Some(supplier.clone());
+            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher_type = Some("Purchase Invoice".into());
+            entry.cost_center.clone_from(&self.cost_center);
+            gl_map.push(entry.into());
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account,
+                    against: &supplier,
+                    account_currency: &own,
+                    base: -base,
+                    in_account: -pick(&own, base, amount),
+                    in_transaction: -amount,
+                },
+                transaction,
+            )?;
+            entry.cost_center = center.map(str::to_string);
+            gl_map.push(entry.into());
+        }
         if !self.rounding_adjustment.is_zero() && !self.base_rounding_adjustment.is_zero() {
             let account = text(&company_row, "round_off_account").to_string();
             let center = text(&company_row, "round_off_cost_center").to_string();
@@ -523,6 +579,47 @@ impl PurchaseInvoice {
 }
 
 impl PurchaseInvoice {
+    /// `validate_cash`, `validate_write_off_account`, `_cost_center`, `_amount`.
+    fn validate_payment_and_write_off(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let total = if self.rounded_total.is_zero() {
+            self.grand_total
+        } else {
+            self.rounded_total
+        };
+        if self.is_paid {
+            if set(&self.cash_bank_account).is_none() && !self.paid_amount.is_zero() {
+                return throw("Cash or Bank Account is mandatory for making payment entry");
+            }
+            if float(self.paid_amount) + float(self.write_off_amount) - float(total) > 0.001 {
+                return throw("Paid amount + Write Off Amount can not be greater than Grand Total");
+            }
+        }
+        let company = s(&self.company);
+        let Some(account) = set(&self.write_off_account) else {
+            if !self.write_off_amount.is_zero() {
+                return throw("Please enter Write Off Account");
+            }
+            return Ok(());
+        };
+        let row = row_of(ctx, "Account", account)?;
+        if text(&row, "report_type") != "Profit and Loss"
+            || crate::common::flag(&row, "is_group")
+            || text(&row, "company") != company
+        {
+            return throw("Please enter a valid Write Off Account");
+        }
+        if let Some(center) = set(&self.write_off_cost_center) {
+            let row = row_of(ctx, "Cost Center", center)?;
+            if crate::common::flag(&row, "is_group") || text(&row, "company") != company {
+                return throw("Please enter a valid Write Off Cost Center");
+            }
+        }
+        if float(self.write_off_amount).abs() > float(total).abs() {
+            return throw(format!("Write Off Amount cannot be greater than {total}"));
+        }
+        Ok(())
+    }
+
     /// Jumlah tertagih di order dan dokumen Purchase Receipt, serta statusnya.
     fn apply_links(&self, ctx: &mut Ctx<'_>, submitting: bool) -> Result<()> {
         let lines = to_rows(&self.items)?;
@@ -555,7 +652,13 @@ impl Controller for PurchaseInvoice {
             set_missing_values(ctx, Self::DOCTYPE, doc, true)
         })?;
         let company_currency = self.set_defaults(ctx)?;
+        if !self.is_paid {
+            self.paid_amount = 0.into();
+        }
+        self.base_paid_amount =
+            decimal(Money::of(ctx).flt(float(self.paid_amount) * float(self.conversion_rate)));
         self.calculate(ctx, &company_currency)?;
+        self.validate_payment_and_write_off(ctx)?;
         for (i, item) in self.items.iter_mut().enumerate() {
             let row = crate::deferred::ServiceRow {
                 idx: i + 1,
