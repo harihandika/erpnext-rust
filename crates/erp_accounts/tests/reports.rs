@@ -747,3 +747,37 @@ fn profit_reports_by_cost_center() -> Result<()> {
     assert_eq!(values(&out, "'Net Profit'", &["dec_2026"]), vec![600]);
     Ok(())
 }
+
+#[test]
+fn bisect_walks_the_date_tree() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    frappe_core::single::set_value(
+        &mut ctx,
+        "Bisect Accounting Statements",
+        &[
+            ("company", Value::from("_C")),
+            ("algorithm", Value::from("BFS")),
+            ("from_date", Value::from("2026-03-01 00:00:00")),
+            ("to_date", Value::from("2026-03-04 00:00:00")),
+        ],
+    )?;
+    let at = |state: &Value| {
+        (
+            state["current_node"].as_str().unwrap_or("").to_string(),
+            state["p_l_summary"].as_f64().unwrap_or(-1.0).round() as i64,
+        )
+    };
+    let root = erp_accounts::tools::build_tree(&mut ctx)?;
+    assert_eq!(at(&root), ("1".to_string(), 1000));
+    assert_eq!(ctx.store.find("Bisect Nodes", &[])?.len(), 7);
+    let left = erp_accounts::tools::step(&mut ctx, "left_child")?;
+    assert_eq!(at(&left), ("2".to_string(), 1000));
+    let right = erp_accounts::tools::step(&mut ctx, "right_child")?;
+    assert_eq!(at(&right), ("5".to_string(), 0));
+    let end = erp_accounts::tools::step(&mut ctx, "left_child")?;
+    assert_eq!(end["message"], "No more children on Left");
+    let up = erp_accounts::tools::step(&mut ctx, "root")?;
+    assert_eq!(at(&up), ("2".to_string(), 1000));
+    Ok(())
+}

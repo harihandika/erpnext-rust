@@ -41,6 +41,7 @@ pub mod repost;
 pub mod sales_invoice;
 pub mod share_transfer;
 pub mod subscription;
+pub mod tools;
 pub mod tools_api;
 pub mod unreconcile;
 
@@ -58,6 +59,9 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<BankGuarantee>()
         .controller::<InvoiceDiscounting>()
         .controller::<ProcessDeferredAccounting>()
+        .controller::<BisectAccountingStatements>()
+        .controller::<CurrencyExchangeSettings>()
+        .controller::<PosSettings>()
         .controller::<ProcessPaymentReconciliation>()
         .controller::<CashierClosing>()
         .controller::<ShareTransfer>()
@@ -97,6 +101,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     opening_invoices::register(reg);
     mappers::register(reg);
     deferred::register(reg);
+    tools::register(reg);
     bank_rules::register(reg);
     process_reconciliation::register(reg);
     master_api::register(reg);
