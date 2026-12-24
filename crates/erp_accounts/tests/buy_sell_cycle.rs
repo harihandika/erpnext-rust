@@ -432,3 +432,142 @@ fn orders_track_delivery_receipt_and_billing() -> Result<()> {
     assert_eq!(dn.status.as_deref(), Some("Completed"));
     Ok(())
 }
+
+/// Sales Order dan Purchase Order memakai mesin transaksi bersama: harga dari Item Price dan nilai bawaan pihak
+/// (`set_missing_values`), jadwal pembayaran dari termin Customer, supplier ditahan (`AccountsController.validate`),
+/// dan anggaran Purchase Order saat submit (`BudgetValidation`).
+#[test]
+fn orders_use_shared_transaction_controller() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.clock = clock;
+    fixtures(&mut ctx)?;
+    ctx.flags.ignore_links = true;
+    for (doctype, value) in [
+        (
+            "Item Price",
+            json!({"name": "IP-S", "item_code": "A", "price_list": "Standard Selling",
+                "price_list_rate": 2000, "selling": 1, "currency": "IDR"}),
+        ),
+        (
+            "Item Price",
+            json!({"name": "IP-B", "item_code": "A", "price_list": "Standard Buying",
+                "price_list_rate": 1200, "buying": 1, "currency": "IDR"}),
+        ),
+        (
+            "Payment Terms Template",
+            json!({"name": "50-50", "template_name": "50-50"}),
+        ),
+        (
+            "Payment Terms Template Detail",
+            json!({"name": "T1", "parent": "50-50", "parenttype": "Payment Terms Template",
+                "parentfield": "terms", "idx": 1, "invoice_portion": 50,
+                "due_date_based_on": "Day(s) after invoice date", "credit_days": 0}),
+        ),
+        (
+            "Payment Terms Template Detail",
+            json!({"name": "T2", "parent": "50-50", "parenttype": "Payment Terms Template",
+                "parentfield": "terms", "idx": 2, "invoice_portion": 50,
+                "due_date_based_on": "Day(s) after invoice date", "credit_days": 30}),
+        ),
+        (
+            "Customer",
+            json!({"name": "Tempo", "customer_name": "PT Tempo", "payment_terms": "50-50"}),
+        ),
+    ] {
+        let mut value = row(value)?;
+        value.insert("docstatus".into(), Value::from(0));
+        ctx.store.insert(doctype, value)?;
+    }
+
+    let so: SalesOrder = submit(
+        &mut ctx,
+        json!({"company": "_C", "customer": "Tempo", "naming_series": "SAL-ORD-.YYYY.-",
+            "delivery_date": "2026-12-31", "selling_price_list": "Standard Selling",
+            "items": [{"item_code": "A", "qty": 3, "warehouse": "Gudang - C"}]}),
+    )?;
+    assert_eq!(so.customer_name.as_deref(), Some("PT Tempo"));
+    assert_eq!(
+        (
+            so.items[0].price_list_rate.normalize(),
+            so.items[0].rate.normalize()
+        ),
+        (Decimal::from(2000), Decimal::from(2000))
+    );
+    assert_eq!(so.grand_total.normalize(), Decimal::from(6000));
+    assert_eq!(so.payment_terms_template.as_deref(), Some("50-50"));
+    let schedule: Vec<(String, Decimal)> = so
+        .payment_schedule
+        .iter()
+        .map(|r| {
+            let due = r.get("due_date").and_then(Value::as_str).unwrap_or("");
+            let amount = r
+                .get("payment_amount")
+                .map_or(Decimal::ZERO, frappe_core::num::flt);
+            (due.to_string(), amount.normalize())
+        })
+        .collect();
+    assert_eq!(
+        schedule,
+        [
+            ("2026-12-22".to_string(), Decimal::from(3000)),
+            ("2027-01-21".to_string(), Decimal::from(3000))
+        ]
+    );
+
+    // anggaran Stop untuk Purchase Order: order pertama masih muat, order kedua melampauinya
+    ctx.store.insert(
+        "Budget",
+        row(
+            json!({"name": "BUD-1", "naming_series": "BUDGET-.########", "docstatus": 1, "company": "_C",
+            "budget_against": "Cost Center", "cost_center": "Utama - C", "account": "HPP - C",
+            "budget_amount": 3000, "from_fiscal_year": "2026", "to_fiscal_year": "2026",
+            "budget_start_date": "2026-01-01", "budget_end_date": "2026-12-31",
+            "applicable_on_purchase_order": 1, "action_if_annual_budget_exceeded_on_po": "Stop",
+            "action_if_accumulated_monthly_budget_exceeded_on_po": "Ignore", "commitment_version": 0}),
+        )?,
+    )?;
+    let order = |qty: i64| {
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "PUR-ORD-.YYYY.-",
+            "schedule_date": "2026-12-31", "buying_price_list": "Standard Buying",
+            "items": [{"item_code": "A", "qty": qty, "warehouse": "Gudang - C",
+            "expense_account": "HPP - C", "cost_center": "Utama - C"}]})
+    };
+    let po: PurchaseOrder = submit(&mut ctx, order(2))?;
+    assert_eq!(po.supplier_name.as_deref(), Some("PT Sumber"));
+    assert_eq!(
+        (
+            po.items[0].price_list_rate.normalize(),
+            po.items[0].rate.normalize()
+        ),
+        (Decimal::from(1200), Decimal::from(1200))
+    );
+    assert_eq!(po.grand_total.normalize(), Decimal::from(2400));
+    assert_eq!(po.payment_schedule.len(), 1);
+    let over = submit::<PurchaseOrder>(&mut ctx, order(1)).expect_err("melebihi anggaran");
+    assert_eq!(over.kind(), "BudgetError", "{over}");
+
+    // pengendali anggaran lama belum diport: ditolak selama company punya anggaran
+    let legacy = |value: i64| [("use_legacy_budget_controller", Value::from(value))];
+    frappe_core::single::set_value(&mut ctx, "Accounts Settings", &legacy(1))?;
+    let error = submit::<PurchaseOrder>(&mut ctx, order(1)).expect_err("anggaran lama");
+    assert!(error.to_string().contains("Legacy Budget Controller"), "{error}");
+    frappe_core::single::set_value(&mut ctx, "Accounts Settings", &legacy(0))?;
+
+    // supplier ditahan
+    frappe_core::store::set_value(
+        ctx.store,
+        "Supplier",
+        "PT Sumber",
+        &[("on_hold", Value::from(1)), ("hold_type", Value::from("All"))],
+    )?;
+    let blocked = submit::<PurchaseOrder>(&mut ctx, order(1)).expect_err("supplier ditahan");
+    assert!(
+        blocked
+            .to_string()
+            .contains("PT Sumber is blocked so this transaction cannot proceed"),
+        "{blocked}"
+    );
+    Ok(())
+}

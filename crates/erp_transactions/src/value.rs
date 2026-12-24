@@ -2,13 +2,35 @@
 //!
 //! Controller bersama di crate ini bekerja atas `serde_json::Value`, karena struct DocType transaksi
 //! (Sales Invoice, Purchase Order, ...) dibangkitkan di crate modul masing-masing. Crate modul mengubah struct-nya
-//! ke `Value`, memanggil fungsi di sini, lalu membacanya kembali (lihat [`crate::apply::calculate_value`]).
+//! ke `Value`, memanggil fungsi di sini, lalu membacanya kembali ([`through_json`]).
 
 use frappe_core::dates::getdate;
 use frappe_core::meta::chrono::NaiveDate;
-use frappe_core::meta::serde_json::{Map, Value};
+use frappe_core::meta::serde::Serialize;
+use frappe_core::meta::serde::de::DeserializeOwned;
+use frappe_core::meta::serde_json::{self, Map, Value};
 use frappe_core::num::{cint, flt};
 use frappe_core::{Ctx, Error, Result, store};
+
+/// Jalankan `f` atas struct DocType crate modul dalam bentuk JSON, lalu baca hasilnya kembali ke struct. Nilai
+/// `null` yang ditinggalkan `f` dibuang (juga di baris anak), sama seperti saat dokumen dibaca dari database.
+pub fn through_json<T, R>(doc: &mut T, f: impl FnOnce(&mut Value) -> Result<R>) -> Result<R>
+where
+    T: Serialize + DeserializeOwned,
+{
+    let mut value = serde_json::to_value(&*doc)?;
+    let out = f(&mut value)?;
+    if let Some(map) = value.as_object_mut() {
+        map.retain(|_, v| !v.is_null());
+        for children in map.values_mut().filter_map(Value::as_array_mut) {
+            for child in children.iter_mut().filter_map(Value::as_object_mut) {
+                child.retain(|_, v| !v.is_null());
+            }
+        }
+    }
+    *doc = serde_json::from_value(value)?;
+    Ok(out)
+}
 
 /// Teks field, `""` bila tidak ada atau bukan teks.
 pub fn text<'v>(v: &'v Value, key: &str) -> &'v str {

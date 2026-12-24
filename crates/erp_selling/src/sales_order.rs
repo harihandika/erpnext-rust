@@ -1,19 +1,29 @@
 //! Sales Order (SEL, sebagian): order penjualan yang dipenuhi Delivery Note dan ditagih Sales Invoice.
 //! Port bagian inti `selling/doctype/sales_order/sales_order.py`.
 //!
+//! Validasi memakai mesin transaksi bersama (`erp_transactions`): `set_missing_values` (nilai bawaan Customer,
+//! kurs price list, harga dan nilai baris dari `get_item_details`), pajak dan total, komisi dan tim sales,
+//! `AccountsController.validate` (price list, tahun buku, jadwal pembayaran, pihak, Pricing Rule transaksi), dan
+//! `SellingController.validate`.
+//!
 //! Belum: Quotation, reservasi stok, `reserved_qty` di Bin, batas kredit, delivery schedule, drop ship,
-//! subkontrak, blanket order, payment schedule, tutup/tahan order, dan pengisian harga otomatis.
+//! subkontrak, blanket order, dan tutup/tahan order.
 
 use erp_transactions::apply::calculate_value;
 use erp_transactions::order_links::refresh;
+use erp_transactions::set_missing::{clear_unset_prices, set_missing_values};
 use erp_transactions::uom::conversion_factor;
-use frappe_core::document::Controller;
+use erp_transactions::value::{record, through_json};
+use erp_transactions::{accounts_controller, selling_controller};
+use frappe_core::document::{self, Controller};
 use frappe_core::format::money_in_words;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::{Ctx, Error, Result};
 use frappe_core::{single, store};
 
 use crate::SalesOrder;
+
+const DOCTYPE: &str = "Sales Order";
 
 fn set(value: &Option<String>) -> Option<&str> {
     value.as_deref().filter(|v| !v.is_empty())
@@ -39,9 +49,9 @@ impl Controller for SalesOrder {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        if set(&self.customer).is_none() {
+        let Some(customer) = set(&self.customer).map(str::to_string) else {
             return throw("Customer is required");
-        }
+        };
         if self.items.is_empty() {
             return throw("Items table cannot be empty");
         }
@@ -51,10 +61,20 @@ impl Controller for SalesOrder {
         if self.transaction_date.is_none() {
             self.transaction_date = Some(ctx.now().date());
         }
+        // `set_missing_values`: alamat, kontak, price list, pajak, termin, dan tim sales dari Customer, kurs price
+        // list, lalu harga dan nilai baris dari `get_item_details`
+        if record(ctx, "Customer", &customer)?.is_some() {
+            let messages = through_json(self, |doc| {
+                clear_unset_prices(doc);
+                set_missing_values(ctx, DOCTYPE, doc, true)
+            })?;
+            for message in messages {
+                ctx.msgprint(message);
+            }
+        }
         if set(&self.currency).is_none() {
             self.currency = Some(company_currency.clone());
         }
-        // price list bawaan; harga dari price list belum diisi otomatis
         if set(&self.selling_price_list).is_none() && ctx.registry.has("Selling Settings") {
             let list = single::get_value(ctx, "Selling Settings", "selling_price_list")?;
             self.selling_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
@@ -110,9 +130,21 @@ impl Controller for SalesOrder {
             }
             item.stock_qty = item.qty * item.conversion_factor;
         }
-        let mut doc = serde_json::to_value(&*self)?;
-        calculate_value(ctx, "Sales Order", &company_currency, &mut doc)?;
-        *self = serde_json::from_value(doc)?;
+        // `calculate_taxes_and_totals` (dengan komisi dan kontribusi tim sales), sisa `AccountsController.validate`,
+        // lalu `SellingController.validate`. Komisi dihitung setelah Pricing Rule transaksi mengubah total.
+        let previous = document::previous(ctx, &*self)?
+            .map(serde_json::to_value)
+            .transpose()?;
+        let messages = through_json(self, |doc| {
+            calculate_value(ctx, DOCTYPE, &company_currency, doc)?;
+            accounts_controller::validate(ctx, DOCTYPE, doc, &company_currency)?;
+            selling_controller::calculate_commission(ctx, DOCTYPE, doc, previous.as_ref())?;
+            selling_controller::calculate_contribution(ctx, DOCTYPE, doc, previous.as_ref())?;
+            selling_controller::validate(ctx, DOCTYPE, doc)
+        })?;
+        for message in messages {
+            ctx.msgprint(message);
+        }
         let shown = if self.rounded_total.is_zero() {
             self.grand_total
         } else {
@@ -126,7 +158,7 @@ impl Controller for SalesOrder {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        refresh(ctx, "Sales Order", &self.base.name)
+        refresh(ctx, DOCTYPE, &self.base.name)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -148,7 +180,7 @@ impl Controller for SalesOrder {
         }
         store::set_value(
             ctx.store,
-            "Sales Order",
+            DOCTYPE,
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )
