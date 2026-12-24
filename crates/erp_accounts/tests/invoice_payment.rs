@@ -1464,7 +1464,7 @@ fn advances_are_applied_on_submit_and_released_on_cancel() -> Result<()> {
     document::submit(&mut ctx, &mut si)?;
     assert_eq!(
         state(&mut ctx, &si.base.name)?,
-        ("71000".into(), "Partly Paid".into())
+        (dec("71000"), "Partly Paid".into())
     );
     let entry: PaymentEntry = document::get(&mut ctx, &advance.base.name)?;
     assert_eq!(entry.unallocated_amount, dec("0"));
