@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51475240013, commit `ee89bed`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51476968642, commit `b0ec39a`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -38,6 +38,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-07-002, STK-07-005, STK-07-038 | dikerjakan | `erp_stock::reports::serial_batch`: Available Serial No (saldo nomor seri dibawa dari sebelum `from_date`, kolom nomor fisik), Serial and Batch Summary, Batch Split Tree. Tes `tests/serial_batch.rs`. Belum: golden vs Python. |
 | STK-07-013, STK-07-014, STK-07-039, STK-09-048, STK-09-049, STK-09-050 | dikerjakan | Incorrect Serial No Valuation, Incorrect Serial and Batch Bundle + `fix_sabb_entries`, Serial and Batch Wise Stock Balance (`reports::{serial_checks,batch_balance}`), pencarian voucher type/nomor seri/batch dan `has_stock_closing_entry_before`. Tes `tests/serial_batch.rs`. Belum: golden vs Python, netting Adjustment Entry. |
 | STK-07-010, STK-07-030 | dikerjakan | Delivery Note Trends dan Purchase Receipt Trends (`reports::trends`: based on, group by, periode, baris total, chart top 10). Tes `tests/trade.rs`. Belum: golden vs Python. |
+| STK-09-007, 008, 017, 018, 024, 026, 039, 041 | dikerjakan | `erp_stock::voucher_api`: tutup/buka DN dan PR, supplier default dan PO per supplier, Material Request menurut supplier, transit entry, `get_items`/`get_stock_balance_for`/`get_difference_account` rekonsiliasi, `get_uom_details`/`get_warehouse_details`, pencarian Quality Inspection, `company_query`. Tes `tests/voucher_api.rs` (PO per supplier hanya jalur penolakan: controller Purchase Order ada di `erp_buying`). |
 
 ## Sambungan ke mesin transaksi
 
