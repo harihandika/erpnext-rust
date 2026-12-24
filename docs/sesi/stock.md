@@ -49,6 +49,16 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-09-009 | dikerjakan | `make_sales_return` ada; `make_inter_company_purchase_receipt` belum |
 | STK-09-023 | dikerjakan | `make_purchase_return` ada; retur dari gudang rejected dan mapper inter company belum |
 | STK-07-037 | dikerjakan | Laporan di `reports/traceability.rs`, tes dengan entri Repack yang ditulis langsung (Repack sendiri belum diport). Belum: golden test terhadap Python |
+| STK-04-009 | dikerjakan | `make_sales_invoice`, `make_sales_return`, packing slip, delivery trip, installation note, shipment di `mappers.rs`. Belum: transaksi inter company |
+| STK-04-012 | dikerjakan | Mapper Pick List ke Delivery Note/Stock Entry di `picking_api.rs`; rincian belum (lihat STK-09-021) |
+| STK-04-015 | dikerjakan | Mapper Material Request di `mappers.rs`. Belum: pemberitahuan item jasa, supplier bawaan |
+| STK-04-019 | dikerjakan | GL Purchase Receipt di `purchase_receipt_gl.rs`. Belum: rejected material, akun selisih per divisi, baris pada rate invoice |
+| STK-04-030 | dikerjakan | Endpoint inline editor di `sabb_api.rs` |
+| STK-04-032 | dikerjakan | Endpoint Serial and Batch Bundle di `sabb_api.rs` |
+| STK-04-040 | dikerjakan | `make_purchase_invoice`, `make_purchase_return` di `mappers.rs`. Belum: retur gudang rejected, inter company |
+| STK-04-050 | dikerjakan | Quality Inspection wajib di `inspection.rs`. Belum: peringatan (`msgprint`) |
+| STK-04-051 | dikerjakan | `make_stock_entry` di `action_api.rs` |
+| STK-04-061 | dikerjakan | Impor CSV bundle di `sabb_api.rs` |
 
 ## Sambungan ke mesin transaksi
 
