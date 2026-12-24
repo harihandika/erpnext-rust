@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51492670049 (endpoint form).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51501385097 (Payment Entry multi mata uang).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -51,6 +51,11 @@ ambil versi barunya.
 | Form Payment Entry | `get_outstanding_reference_documents`, `get_reference_details`, `get_party_details`, `get_party_balance`, `get_company_defaults`, `get_account_details`, `get_linked_bank_transactions`, `allocate_amount_to_references`, `set_matched_payment_requests`; bagian ACC-09-037 | dikerjakan |
 | Record Payment | ACC-04-020 dan ACC-09-038 (satu mata uang, tanpa diskon dan surel) | dikerjakan |
 | Endpoint form lain | Sales Invoice (mode pembayaran, loyalitas, antar company, diskonto), `get_fiscal_year_filter_field`, `get_account_balances(_coa)`, Payment Request (pesan bawaan, langganan, jadwal, pencarian), `get_plan_dimensions`, `make_inter_company_journal_entry`; bagian ACC-09-041, 055, 056, 059 | dikerjakan |
+| Pricing Rule | `apply_pricing_rule`, `remove_pricing_rule_for_item`, `remove_pricing_rules`, `get_item_uoms`; ACC-09-047 | selesai |
+| ACC-07-021 Consolidated Trial Balance | Grup company, gabung per nama akun, Foreign Currency Translation Reserve. Belum: company beda mata uang dan presentation currency (ditolak) | dikerjakan |
+| Endpoint kecil | Account Balance Timeline (ACC-04-040, ACC-09-003), `get_billing_heatmap`, `calculate_difference_on_allocation_change` dan `get_queries_for_dimension_filters` (ACC-09-040 lengkap), `fetch_customers` dan `get_customer_emails` (bagian ACC-09-050) | selesai |
+| Uang muka invoice | Tabel `advances` Sales/Purchase Invoice: `allocate_advances_automatically`, alokasi dari Payment Entry (sisa dan alokasi order) dan Journal Entry saat submit; pembayaran dilepas saat invoice dibatalkan bila diaktifkan di Accounts Settings. Belum: akun uang muka terpisah, akun pihak valuta asing; bagian ACC-04-011 | dikerjakan |
+| Payment Entry multi mata uang | Kurs sumber/tujuan, `received_amount`, deductions selisih kurs/biaya bank otomatis, GL, jurnal "Exchange Gain Or Loss" per rujukan, `get_payment_entry` untuk akun bank beda mata uang; bagian ACC-05-017. Belum: pajak, diskon termin, Payment Reconciliation dan uang muka pada akun valuta asing (ditolak) | dikerjakan |
 
 Laporan-laporan ini belum punya golden test terhadap Python.
 
@@ -106,7 +111,7 @@ Catatan untuk tugas di atas:
 | ACC-05-012 Journal Entry | dikerjakan | Referensi Sales/Purchase Invoice (outstanding, status, Dunning) dan Sales/Purchase Order (uang muka), seperti `JournalEntryReferenceValidator`. **Belum:** pajak, aset, inter company, invoice discounting, batas kredit, `get_outstanding_invoices`. |
 | ACC-05-029 Sales Invoice, ACC-05-026 Purchase Invoice | dikerjakan | Kini memakai `set_missing_values` dan `accounts_controller::validate`: default pihak, harga dari Item Price, Pricing Rule, jadwal pembayaran dari template atau Order, validasi price list/tahun buku/pajak/pihak, job `update_invoice_status`. **Belum:** update stock, retur, uang muka (`advances`), write off non-POS, deferred, aset tetap, pemotongan pajak, batas kredit. |
 | ACC-03-010 Payment Reconciliation | dikerjakan | Payment Entry terhadap Sales/Purchase Invoice: ambil data, alokasi, validasi, rekonsiliasi (referensi ditambahkan, Payment Ledger diposting ulang, GL tetap); pembatalan pembayaran melepas entrinya. **Belum:** Journal Entry, nota debit/kredit, order, selisih kurs, dimensi, Process Payment Reconciliation. Tes: `tests/banking.rs`. |
-| ACC-09-040 endpoint `payment_reconciliation.py` | dikerjakan | 4 dari 6. Belum: `calculate_difference_on_allocation_change` dan `get_queries_for_dimension_filters` (menunggu multi mata uang dan dimensi). |
+| ACC-09-040 endpoint `payment_reconciliation.py` | selesai | 6 dari 6. |
 | ACC-07-024 Day Book | dikerjakan | Port lengkap, termasuk baris anak `detailed`. Belum golden test. Tes: `tests/banking.rs`. |
 | ACC-07-038 Payment Ledger | dikerjakan | Port lengkap, termasuk pembatasan User Permission atas pihak. Belum golden test. |
 | ACC-07-056 Trial Balance for Party | dikerjakan | Port lengkap kecuali pembatasan Company Restriction master. Belum golden test. |
@@ -143,11 +148,11 @@ Catatan untuk tugas di atas:
 
 ## Belum dikerjakan
 
-- Laporan: Consolidated Trial Balance/Financial Statement, Custom Financial Statement, Gross Profit,
+- Laporan: Consolidated Financial Statement, Custom Financial Statement, Gross Profit,
   Calculated Discount Mismatch (menunggu Version), Asset Depreciation (menunggu modul aset).
 - Endpoint yang tertahan sarana yang belum ada: impor rekening koran dan bagan akun (pembacaan berkas), surel
   dan PDF (Payment Request, Process Statement Of Accounts, Cheque Print), alamat (render Address Template).
-- POS Invoice dan Merge Log, Payment Entry multi mata uang, Payment Reconciliation untuk nota dan selisih kurs.
+- POS Invoice dan Merge Log, Payment Reconciliation untuk nota dan selisih kurs.
 - ACC-10 (UI) dan ACC-11-001 (uji banding dengan server Python).
 
 ## Catatan teknis
