@@ -588,8 +588,10 @@ fn parity_prices_outstanding_and_cancel() -> Result<()> {
     ] {
         ctx.store.insert(
             "Item Price",
-            row(json!({"name": name, "item_code": "A", "price_list": list, "price_list_rate": rate,
-                side: 1, "currency": "IDR", "docstatus": 0}))?,
+            row(
+                json!({"name": name, "item_code": "A", "price_list": list, "price_list_rate": rate,
+                side: 1, "currency": "IDR", "docstatus": 0}),
+            )?,
         )?;
     }
     frappe_core::single::set_value(
@@ -620,10 +622,7 @@ fn parity_prices_outstanding_and_cancel() -> Result<()> {
     )?;
     assert!(pi.cost_center.is_none());
     assert_eq!(pi.items[0].cost_center.as_deref(), Some("Utama - C"));
-    let paid: PaymentEntry = submit(
-        &mut ctx,
-        payment("Pay", "Purchase Invoice", &pi.base.name, 2400),
-    )?;
+    let paid: PaymentEntry = submit(&mut ctx, payment("Pay", "Purchase Invoice", &pi.base.name, 2400))?;
     let mut paid: PaymentEntry = document::get(&mut ctx, &paid.base.name)?;
     assert!(paid.references[0].outstanding_amount.is_zero());
     document::cancel(&mut ctx, &mut paid)?;
