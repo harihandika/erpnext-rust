@@ -1308,7 +1308,8 @@ fn credit_notes_reduce_the_original_invoice() -> Result<()> {
     let draft = erp_accounts::returns::make_return(&mut ctx, "Sales Invoice", &si.base.name)?;
     let mut too_much: SalesInvoice = serde_json::from_value(draft.clone())?;
     too_much.items[0].qty = dec("-5");
-    assert!(message(document::insert(&mut ctx, &mut too_much)).contains("Cannot return more than 4"));
+    let error = message(document::insert(&mut ctx, &mut too_much));
+    assert!(error.contains("Cannot return more than 4"), "{error}");
 
     let mut first: SalesInvoice = serde_json::from_value(draft)?;
     first.items[0].qty = dec("-1");
