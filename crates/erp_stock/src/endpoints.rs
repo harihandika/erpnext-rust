@@ -945,6 +945,116 @@ pub fn item_dashboard(ctx: &mut Ctx<'_>, args: DashboardArgs) -> Result<Vec<Row>
     Ok(out)
 }
 
+/// Argumen `warehouse_capacity_dashboard.get_data`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(crate = "frappe_core::meta::serde")]
+pub struct CapacityArgs {
+    #[serde(default)]
+    item_code: Option<String>,
+    #[serde(default)]
+    warehouse: Option<String>,
+    #[serde(default)]
+    parent_warehouse: Option<String>,
+    #[serde(default)]
+    company: Option<String>,
+    #[serde(default)]
+    start: Value,
+    #[serde(default)]
+    sort_by: Option<String>,
+    #[serde(default)]
+    sort_order: Option<String>,
+}
+
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+
+/// `warehouse_capacity_dashboard.get_data`: 11 Putaway Rule aktif beserta saldo dan persen terisi.
+pub fn warehouse_capacity(ctx: &mut Ctx<'_>, args: CapacityArgs) -> Result<Vec<Row>> {
+    require(ctx, "Item", Perm::Read)?;
+    require(ctx, "Putaway Rule", Perm::Read)?;
+    let sort_by = args.sort_by.as_deref().unwrap_or("stock_capacity");
+    let order = args.sort_order.as_deref().unwrap_or("desc");
+    if !["stock_capacity", "actual_qty", "percent_occupied"].contains(&sort_by)
+        || !matches!(order, "asc" | "desc")
+    {
+        return Err(Error::validation("Invalid sort order"));
+    }
+    let subtree = match non_empty(args.parent_warehouse.as_ref()) {
+        Some(name) => {
+            require_document(ctx, "Warehouse", name, Perm::Read)?;
+            Some(child_warehouses(ctx, name)?)
+        }
+        None => None,
+    };
+    if !permissions::has_permission(ctx, "Warehouse", Perm::Read, None)? {
+        return Ok(Vec::new());
+    }
+    let readable: Vec<String> = permissions::get_list(ctx, "Warehouse", &[])?
+        .iter()
+        .map(|w| text(w, "name").to_string())
+        .collect();
+    let item_code = non_empty(args.item_code.as_ref());
+    let warehouse = non_empty(args.warehouse.as_ref());
+    let company = non_empty(args.company.as_ref());
+    let mut rules = permissions::get_list(ctx, "Putaway Rule", &[])?;
+    rules.retain(|r| {
+        let place = text(r, "warehouse");
+        !flag(r, "disable")
+            && item_code.is_none_or(|i| i == text(r, "item_code"))
+            && warehouse.is_none_or(|w| w == place)
+            && company.is_none_or(|c| c == text(r, "company"))
+            && subtree.as_ref().is_none_or(|w| w.iter().any(|n| n == place))
+            && readable.iter().any(|n| n == place)
+    });
+    let descending = order == "desc";
+    rules.sort_by(|a, b| text(a, "name").cmp(text(b, "name")));
+    let start = usize::try_from(cint(&args.start, 0)).unwrap_or(0);
+    if sort_by == "stock_capacity" {
+        rules.sort_by(|a, b| {
+            let ordering = number(a, "stock_capacity").cmp(&number(b, "stock_capacity"));
+            if descending { ordering.reverse() } else { ordering }
+        });
+        rules = rules.into_iter().skip(start).take(11).collect();
+    }
+    let now = ctx.now();
+    let mut entries = Vec::with_capacity(rules.len());
+    for rule in rules {
+        let (code, place) = (text(&rule, "item_code"), text(&rule, "warehouse"));
+        let balance = Decimal::try_from(balance_at(ctx, code, place, now)?.qty).unwrap_or_default();
+        let capacity = number(&rule, "stock_capacity");
+        let percent = balance
+            .checked_div(capacity)
+            .map_or(Decimal::ZERO, |ratio| ratio * Decimal::ONE_HUNDRED);
+        let percent = frappe_core::num::rounded(percent, 0, ctx.numbers.rounding);
+        let mut row = Row::new();
+        for (key, found) in [
+            ("item_code", json!(escape_html(code))),
+            ("warehouse", json!(escape_html(place))),
+            ("company", json!(escape_html(text(&rule, "company")))),
+            ("stock_capacity", json_number(capacity)),
+            ("actual_qty", json_number(balance)),
+            ("percent_occupied", json_number(percent)),
+        ] {
+            row.insert(key.to_string(), found);
+        }
+        entries.push(row);
+    }
+    if sort_by != "stock_capacity" {
+        entries.sort_by(|a, b| {
+            let ordering = number(a, sort_by).cmp(&number(b, sort_by));
+            if descending { ordering.reverse() } else { ordering }
+        });
+        entries = entries.into_iter().skip(start).take(11).collect();
+    }
+    Ok(entries)
+}
+
 /// Argumen sumber chart dashboard.
 #[derive(Debug, Default, Deserialize)]
 #[serde(crate = "frappe_core::meta::serde")]
@@ -1222,6 +1332,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         "doctype.putaway_rule.putaway_rule.get_available_putaway_capacity" => get_available_putaway_capacity,
         "doctype.packing_slip.packing_slip.item_details" => packing_slip_items,
         "dashboard.item_dashboard.get_data" => item_dashboard,
+        "dashboard.warehouse_capacity_dashboard.get_data" => warehouse_capacity,
         "dashboard_chart_source.stock_value_by_item_group.stock_value_by_item_group.get"
             => stock_value_by_item_group,
         "dashboard_chart_source.warehouse_wise_stock_value.warehouse_wise_stock_value.get"

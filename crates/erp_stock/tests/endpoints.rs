@@ -129,6 +129,25 @@ fn stock_endpoints() -> Result<()> {
 
     let items = call(&mut ctx, "dashboard.item_dashboard.get_data", json!({}))?;
     assert_eq!(items.as_array().map(Vec::len), Some(1));
+    insert(
+        &mut ctx,
+        "Putaway Rule",
+        json!({"name": "PUT-1", "item_code": "A", "warehouse": "Gudang - C", "company": "_C",
+            "stock_capacity": 10, "disable": 0}),
+    )?;
+    let capacity = call(
+        &mut ctx,
+        "dashboard.warehouse_capacity_dashboard.get_data",
+        json!({"parent_warehouse": "Semua - C", "sort_by": "percent_occupied"}),
+    )?;
+    assert_eq!(capacity[0]["actual_qty"].as_f64(), Some(7.0));
+    assert_eq!(capacity[0]["percent_occupied"].as_f64(), Some(70.0));
+    let bad = call(
+        &mut ctx,
+        "dashboard.warehouse_capacity_dashboard.get_data",
+        json!({"sort_by": "name"}),
+    );
+    assert!(bad.is_err());
     let chart = call(
         &mut ctx,
         "dashboard_chart_source.warehouse_wise_stock_value.warehouse_wise_stock_value.get",
