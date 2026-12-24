@@ -23,7 +23,7 @@ use erp_transactions::accounts_controller;
 use erp_transactions::order_links::to_rows;
 use erp_transactions::stock_gl::{self, GlOptions};
 use erp_transactions::uom::conversion_factor;
-use frappe_core::document::Controller;
+use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocStatus;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
@@ -321,6 +321,199 @@ impl StockEntry {
             builder.add(ctx, &line)?;
         }
         Ok(builder.out)
+    }
+
+    /// Baris penerimaan yang mengambil dari gudang transit: (entri keluar, baris keluar, indeks).
+    fn stock_in_rows(&self) -> Vec<(String, String, usize)> {
+        self.items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| {
+                let entry = set(&r.against_stock_entry)?.to_string();
+                Some((entry, set(&r.ste_detail)?.to_string(), i))
+            })
+            .collect()
+    }
+
+    /// `validate_transit_warehouses`, `validate_posting_datetime_with_outgoing_entry`, `validate_stock_in_rows`.
+    fn check_transit(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let outgoing = set(&self.outgoing_stock_entry);
+        if !self.add_to_transit && outgoing.is_none() && self.stock_in_rows().is_empty() {
+            return Ok(());
+        }
+        if self.purpose() != "Material Transfer" {
+            return throw("Transit is only supported for Material Transfer");
+        }
+        if self.add_to_transit {
+            let targets = set(&self.to_warehouse).map(|w| (0, w)).into_iter().chain(
+                self.items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, r)| Some((i + 1, set(&r.t_warehouse)?))),
+            );
+            for (idx, warehouse) in targets {
+                let row = row_of(ctx, "Warehouse", warehouse)?;
+                if text(&row, "warehouse_type") == "Transit" && text(&row, "company") == s(&self.company) {
+                    continue;
+                }
+                return throw(match idx {
+                    0 => format!(
+                        "Default Target Warehouse {warehouse} must be a Transit warehouse when Add to Transit is \
+                         enabled."
+                    ),
+                    idx => format!(
+                        "Row #{idx}: Target Warehouse {warehouse} must be a Transit warehouse when Add to Transit \
+                         is enabled."
+                    ),
+                });
+            }
+        }
+        if let Some(outgoing) = outgoing {
+            let sent: StockEntry = document::get(ctx, outgoing)?;
+            if sent.base.docstatus != DocStatus::Submitted {
+                return throw(format!("Stock Entry {outgoing} is not submitted"));
+            }
+            let at = posting_datetime(self.posting_date.unwrap_or_default(), self.posting_time);
+            let sent_at = posting_datetime(sent.posting_date.unwrap_or_default(), sent.posting_time);
+            if at < sent_at {
+                return throw(format!(
+                    "Posting Date and Time {at} cannot be before {sent_at}, when Stock Entry {outgoing} sent this \
+                     material."
+                ));
+            }
+        }
+        for (entry, detail, i) in self.stock_in_rows() {
+            let sent = row_of(ctx, "Stock Entry Detail", &detail)?;
+            if sent.is_empty() {
+                continue;
+            }
+            let row = &self.items[i];
+            let item = s(&row.item_code);
+            if item != text(&sent, "item_code") {
+                return throw(format!(
+                    "Row #{}: Item {item} does not match item {} sent by {entry}.",
+                    i + 1,
+                    text(&sent, "item_code")
+                ));
+            }
+            if s(&row.s_warehouse) != text(&sent, "t_warehouse") {
+                return throw(format!(
+                    "Row #{}: Item {item} must be taken from {}, where {entry} sent it.",
+                    i + 1,
+                    text(&sent, "t_warehouse")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// `update_transferred_qty` dan `set_material_request_transfer_status`.
+    fn update_transit(&self, ctx: &mut Ctx<'_>, submitting: bool) -> Result<()> {
+        let rows = self.stock_in_rows();
+        let mut entries: Vec<String> = Vec::new();
+        for (entry, detail, i) in &rows {
+            let filters = [
+                ("ste_detail", Value::from(detail.as_str())),
+                ("docstatus", Value::from(1)),
+            ];
+            let received: f64 = ctx
+                .store
+                .find("Stock Entry Detail", &filters)?
+                .iter()
+                .map(|r| row_float(r, "transfer_qty"))
+                .sum();
+            let sent = row_of(ctx, "Stock Entry Detail", detail)?;
+            if submitting && Precision::of(ctx).qty(received - row_float(&sent, "transfer_qty")) > 0.0 {
+                return throw(format!(
+                    "Row {}: Transferred quantity cannot be greater than the requested quantity.",
+                    i + 1
+                ));
+            }
+            store::set_value(
+                ctx.store,
+                "Stock Entry Detail",
+                detail,
+                &[("transferred_qty", number(decimal(received)))],
+            )?;
+            if !entries.contains(entry) {
+                entries.push(entry.clone());
+            }
+        }
+        for entry in &entries {
+            let lines = ctx
+                .store
+                .find("Stock Entry Detail", &[("parent", Value::from(entry.as_str()))])?;
+            let (mut sent, mut received) = (0.0, 0.0);
+            for line in &lines {
+                let quantity = row_float(line, "transfer_qty").abs();
+                sent += quantity;
+                received += row_float(line, "transferred_qty").abs().min(quantity);
+            }
+            let percent = if sent == 0.0 { 0.0 } else { received / sent * 100.0 };
+            store::set_value(
+                ctx.store,
+                "Stock Entry",
+                entry,
+                &[("per_transferred", number(decimal(percent)))],
+            )?;
+        }
+        self.update_transfer_status(ctx, submitting)
+    }
+
+    /// Status transfer Material Request: In Transit saat dikirim, Completed saat semuanya diterima.
+    fn update_transfer_status(&self, ctx: &mut Ctx<'_>, submitting: bool) -> Result<()> {
+        let outgoing = set(&self.outgoing_stock_entry);
+        let status = match (submitting, self.add_to_transit, outgoing.is_some()) {
+            (_, false, false) => return Ok(()),
+            (true, _, true) => "Completed",
+            (true, true, false) => "In Transit",
+            (false, _, true) => "In Transit",
+            (false, true, false) => "Not Started",
+        };
+        let sent_to_transit = match outgoing {
+            Some(entry) => flag(&row_of(ctx, "Stock Entry", entry)?, "add_to_transit"),
+            None => false,
+        };
+        let mut requests: Vec<String> = Vec::new();
+        for row in &self.items {
+            let mut request = s(&row.material_request).to_string();
+            if sent_to_transit && set(&row.ste_detail).is_some() {
+                let sent = row_of(ctx, "Stock Entry Detail", s(&row.ste_detail))?;
+                request = text(&sent, "material_request").to_string();
+            }
+            if !request.is_empty() && !requests.contains(&request) {
+                requests.push(request);
+            }
+        }
+        for request in requests {
+            let mut status = status;
+            if status == "Completed" {
+                let filters = [
+                    ("material_request", Value::from(request.as_str())),
+                    ("docstatus", Value::from(1)),
+                ];
+                let (mut sent, mut received) = (0.0, 0.0);
+                for line in ctx.store.find("Stock Entry Detail", &filters)? {
+                    sent += row_float(&line, "transfer_qty");
+                    let parent = row_of(ctx, "Stock Entry", text(&line, "parent"))?;
+                    received += if flag(&parent, "add_to_transit") {
+                        row_float(&line, "transferred_qty")
+                    } else {
+                        row_float(&line, "transfer_qty")
+                    };
+                }
+                if sent > received {
+                    status = "In Transit";
+                }
+            }
+            store::set_value(
+                ctx.store,
+                "Material Request",
+                &request,
+                &[("transfer_status", Value::from(status))],
+            )?;
+        }
+        Ok(())
     }
 
     /// `validate_material_request`: item baris harus sama dengan baris Material Request yang dirujuk.
@@ -697,16 +890,14 @@ impl Controller for StockEntry {
         if set(&self.work_order).is_some()
             || set(&self.purchase_order).is_some()
             || set(&self.subcontracting_order).is_some()
-            || set(&self.outgoing_stock_entry).is_some()
-            || self.add_to_transit
-            || self.items.iter().any(|r| set(&r.against_stock_entry).is_some())
         {
-            return throw("Stock Entry linked to Work Order, order, or transit is not supported yet");
+            return throw("Stock Entry linked to Work Order or order is not supported yet");
         }
         if self.from_bom || set(&self.bom_no).is_some() {
             return throw("Stock Entry from a BOM is not supported yet");
         }
         self.set_warehouses()?;
+        self.check_transit(ctx)?;
         if self.produces() {
             self.check_finished_goods()?;
         }
@@ -727,6 +918,7 @@ impl Controller for StockEntry {
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         self.post_stock(ctx)?;
         self.post_gl(ctx)?;
+        self.update_transit(ctx, true)?;
         update_from_stock_entry(ctx, &self.base.name, true)?;
         pick_list::update_from_stock_entry(ctx, &self.base.name, true)
     }
@@ -738,6 +930,7 @@ impl Controller for StockEntry {
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         reverse_gl_entries(ctx, "Stock Entry", &self.base.name, PostingOptions::default())?;
+        self.update_transit(ctx, false)?;
         update_from_stock_entry(ctx, &self.base.name, false)?;
         pick_list::update_from_stock_entry(ctx, &self.base.name, false)
     }
@@ -756,4 +949,8 @@ fn split_by_weights(p: Precision, amount: f64, weights: &[f64]) -> Vec<f64> {
             share
         })
         .collect()
+}
+
+fn row_float(row: &Row, key: &str) -> f64 {
+    float(row.get(key).map_or(Decimal::ZERO, flt))
 }

@@ -506,6 +506,69 @@ fn standard_cost_items_are_valued_at_the_standard_rate() -> Result<()> {
     Ok(())
 }
 
+/// Transfer lewat gudang transit: penerimaan dibuat dari entri keluar dan mengisi `per_transferred`.
+#[test]
+fn transit_transfer_is_received_against_the_outward_entry() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Warehouse",
+        row(
+            json!({"name": "Transit - C", "company": "_C", "is_group": 0, "account": "Persediaan - C",
+            "warehouse_type": "Transit", "docstatus": 0}),
+        )?,
+    )?;
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Gudang - C"}),
+    )?;
+    let send = |to: &str| -> Result<StockEntry> {
+        let mut doc = entry(
+            "Material Transfer",
+            json!({"item_code": "A", "qty": 5, "s_warehouse": "Gudang - C", "t_warehouse": to}),
+        )?;
+        doc.add_to_transit = true;
+        Ok(doc)
+    };
+    let error = document::insert(&mut ctx, &mut send("Cabang - C")?).expect_err("bukan transit");
+    assert!(
+        error.to_string().contains("must be a Transit warehouse"),
+        "{error}"
+    );
+    let mut sent = send("Transit - C")?;
+    document::insert(&mut ctx, &mut sent)?;
+    document::submit(&mut ctx, &mut sent)?;
+
+    let receive = |ctx: &mut Ctx<'_>, qty: i64| -> Result<StockEntry> {
+        let mut draft = erp_stock::mappers::make_stock_in_entry(ctx, &sent.base.name)?;
+        draft.insert("to_warehouse".into(), Value::from("Cabang - C"));
+        let mut doc: StockEntry = serde_json::from_value(Value::Object(draft))?;
+        doc.items[0].qty = dec(qty);
+        doc.items[0].transfer_qty = dec(qty);
+        doc.items[0].t_warehouse = Some("Cabang - C".into());
+        Ok(doc)
+    };
+    let mut excess = receive(&mut ctx, 6)?;
+    document::insert(&mut ctx, &mut excess)?;
+    let error = document::submit(&mut ctx, &mut excess).expect_err("melebihi yang dikirim");
+    assert!(error.to_string().contains("cannot be greater"), "{error}");
+
+    let mut arrived = receive(&mut ctx, 3)?;
+    document::insert(&mut ctx, &mut arrived)?;
+    document::submit(&mut ctx, &mut arrived)?;
+    assert_eq!(bin(&mut ctx, "Transit - C")?, (dec(2), dec(200)));
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(3), dec(300)));
+    let outward: StockEntry = document::get(&mut ctx, &sent.base.name)?;
+    assert_eq!(
+        (outward.items[0].transferred_qty, outward.per_transferred),
+        (dec(3), dec(60))
+    );
+    document::cancel(&mut ctx, &mut arrived)?;
+    let outward: StockEntry = document::get(&mut ctx, &sent.base.name)?;
+    assert_eq!(outward.per_transferred, dec(0));
+    Ok(())
+}
+
 #[test]
 fn quick_stock_balance_and_delivery_settings() -> Result<()> {
     use erp_stock::DeliverySettings;
