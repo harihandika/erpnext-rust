@@ -6,7 +6,7 @@
 //! `Payment Ledger Entry`. [`reverse_gl_entries`] membatalkan posting satu voucher.
 //!
 //! Belum: anggaran (budget), alokasi Cost Center, entri penyeimbang Accounting Dimension, Accounting Dimension
-//! Filter, buku besar immutable, partial cancel, uang muka (Advance Payment Ledger Entry), dan CWIP.
+//! Filter, buku besar immutable, partial cancel, dan CWIP.
 
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::chrono::NaiveDate;
@@ -663,6 +663,7 @@ fn payment_ledger(ctx: &mut Ctx<'_>, gl_map: &[GlEntry], cancel: bool) -> Result
     }
     let p = precision(ctx);
     let mut entries = Vec::new();
+    let mut advances = Vec::new();
     for gle in gl_map {
         let Some(kind) = party_account_type(ctx, s(&gle.account))? else {
             continue;
@@ -686,6 +687,30 @@ fn payment_ledger(ctx: &mut Ctx<'_>, gl_map: &[GlEntry], cancel: bool) -> Result
         let or_own = |value: &Option<String>, own: &Option<String>| {
             value.clone().filter(|v| !v.is_empty()).or_else(|| own.clone())
         };
+        let advance = |key: &str| {
+            gle.extra
+                .get(key)
+                .and_then(Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string)
+        };
+        if let (Some(kind), Some(name)) = (advance("advance_voucher_type"), advance("advance_voucher_no")) {
+            // `get_advance_ledger_entry`
+            let own = or_own(&gle.against_voucher_type, &gle.voucher_type) == gle.voucher_type
+                && or_own(&gle.against_voucher, &gle.voucher_no) == gle.voucher_no;
+            advances.push(AdvancePaymentLedgerEntry {
+                company: gle.company.clone(),
+                voucher_type: gle.voucher_type.clone(),
+                voucher_no: gle.voucher_no.clone(),
+                against_voucher_type: Some(kind),
+                against_voucher_no: Some(name),
+                amount: in_account,
+                currency: gle.account_currency.clone(),
+                event: Some(if own { "Submit" } else { "Adjustment" }.into()),
+                delinked: cancel,
+                ..AdvancePaymentLedgerEntry::default()
+            });
+        }
         entries.push(PaymentLedgerEntry {
             posting_date: gle.posting_date,
             company: gle.company.clone(),
@@ -737,6 +762,50 @@ fn payment_ledger(ctx: &mut Ctx<'_>, gl_map: &[GlEntry], cancel: bool) -> Result
             |ctx| document::insert(ctx, &mut entry),
         )?;
     }
+    if !ctx.registry.has(AdvancePaymentLedgerEntry::DOCTYPE) {
+        return Ok(());
+    }
+    for mut entry in advances {
+        if cancel {
+            delink_advances(
+                ctx,
+                &[
+                    ("voucher_type", Value::from(s(&entry.voucher_type))),
+                    ("voucher_no", Value::from(s(&entry.voucher_no))),
+                    (
+                        "against_voucher_type",
+                        Value::from(s(&entry.against_voucher_type)),
+                    ),
+                    ("against_voucher_no", Value::from(s(&entry.against_voucher_no))),
+                    ("event", Value::from(s(&entry.event))),
+                ],
+            )?;
+        }
+        entry.base.docstatus = DocStatus::Submitted;
+        ctx.with_flags(
+            |f| {
+                f.ignore_permissions = true;
+                // order dirujuk lintas crate, tidak selalu terdaftar
+                f.ignore_links = true;
+            },
+            |ctx| document::insert(ctx, &mut entry),
+        )?;
+    }
+    Ok(())
+}
+
+fn delink_advances(ctx: &mut Ctx<'_>, filters: &[(&str, Value)]) -> Result<()> {
+    if !ctx.registry.has(AdvancePaymentLedgerEntry::DOCTYPE) {
+        return Ok(());
+    }
+    for row in ctx.store.find(AdvancePaymentLedgerEntry::DOCTYPE, filters)? {
+        store::set_value(
+            ctx.store,
+            AdvancePaymentLedgerEntry::DOCTYPE,
+            text(&row, "name"),
+            &[("delinked", Value::from(1)), ("event", Value::from("Cancel"))],
+        )?;
+    }
     Ok(())
 }
 
@@ -757,6 +826,15 @@ pub fn repost_payment_ledger(
                 ("voucher_no", Value::from(voucher_no)),
             ],
         )?;
+        if ctx.registry.has(AdvancePaymentLedgerEntry::DOCTYPE) {
+            ctx.store.delete(
+                AdvancePaymentLedgerEntry::DOCTYPE,
+                &[
+                    ("voucher_type", Value::from(voucher_type)),
+                    ("voucher_no", Value::from(voucher_no)),
+                ],
+            )?;
+        }
         let entries: Vec<GlEntry> = gl_map.iter().map(|p| p.entry.clone()).collect();
         payment_ledger(ctx, &entries, false)?;
         update_outstanding(ctx, &entries, PostingOptions::default())
@@ -770,6 +848,13 @@ pub fn delink_payment_ledger(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: 
         return Ok(());
     }
     ctx.transaction(|ctx| {
+        delink_advances(
+            ctx,
+            &[
+                ("voucher_type", Value::from(voucher_type)),
+                ("voucher_no", Value::from(voucher_no)),
+            ],
+        )?;
         let rows = ctx.store.find(
             PaymentLedgerEntry::DOCTYPE,
             &[
@@ -804,6 +889,9 @@ fn make_entry(ctx: &mut Ctx<'_>, entry: &GlEntry) -> Result<()> {
     let mut gle = entry.clone();
     gle.base = Default::default();
     gle.base.docstatus = DocStatus::Submitted;
+    // hanya untuk Advance Payment Ledger, bukan kolom GL Entry
+    gle.extra.remove("advance_voucher_type");
+    gle.extra.remove("advance_voucher_no");
     let cancelled = gle.is_cancelled;
     ctx.with_flags(
         |f| {
@@ -1169,6 +1257,8 @@ impl Controller for GlEntry {
         throw("Individual GL Entry cannot be cancelled.<br>Please cancel related transaction.")
     }
 }
+
+impl Controller for AdvancePaymentLedgerEntry {}
 
 impl Controller for PaymentLedgerEntry {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {

@@ -504,15 +504,17 @@ impl PaymentEntry {
         let sign = if self.receiving() { -1.0 } else { 1.0 };
         let cost_center = set(&self.cost_center).map(str::to_string);
         // (DocType rujukan, nama, alokasi); uang muka order dibukukan terhadap Payment Entry sendiri
-        let mut allocations: Vec<(&str, &str, f64)> = self
+        // (DocType rujukan, nama, alokasi, order untuk Advance Payment Ledger)
+        let mut allocations: Vec<(&str, &str, f64, Option<&str>)> = self
             .references
             .iter()
             .map(|r| {
                 let amount = float(r.allocated_amount);
                 if s(&r.reference_doctype) == self.order_doctype() {
-                    ("Payment Entry", self.base.name.as_str(), amount)
+                    let order = Some(s(&r.reference_name));
+                    ("Payment Entry", self.base.name.as_str(), amount, order)
                 } else {
-                    (self.invoice_doctype(), s(&r.reference_name), amount)
+                    (self.invoice_doctype(), s(&r.reference_name), amount, None)
                 }
             })
             .collect();
@@ -521,10 +523,11 @@ impl PaymentEntry {
                 "Payment Entry",
                 self.base.name.as_str(),
                 float(self.unallocated_amount),
+                None,
             ));
         }
         let mut gl_map: Vec<Posting> = Vec::new();
-        for (kind, reference, amount) in allocations {
+        for (kind, reference, amount, order) in allocations {
             let value = sign * amount;
             let mut entry = voucher.entry(
                 ctx,
@@ -548,6 +551,14 @@ impl PaymentEntry {
             }
             entry.against_voucher_type = Some(kind.into());
             entry.against_voucher = Some(reference.into());
+            if let Some(order) = order {
+                for (key, value) in [
+                    ("advance_voucher_type", self.order_doctype()),
+                    ("advance_voucher_no", order),
+                ] {
+                    entry.extra.insert(key.into(), Value::from(value));
+                }
+            }
             gl_map.push(entry.into());
         }
         let value = -sign * float(self.paid_amount);

@@ -310,8 +310,17 @@ fn orders_track_delivery_receipt_and_billing() -> Result<()> {
     };
     let mut advance: PaymentEntry = submit(&mut ctx, payment("Pay", "Purchase Order", &po.base.name, 1000))?;
     assert_eq!(advance_paid(&mut ctx)?, Decimal::from(1000));
+    let ledger = |ctx: &mut Ctx<'_>| -> Result<(usize, Decimal)> {
+        let filters = [("against_voucher_no", Value::from(po.base.name.as_str()))];
+        let rows = ctx.store.find("Advance Payment Ledger Entry", &filters)?;
+        let live = rows.iter().filter(|r| number(r, "delinked").is_zero());
+        Ok((rows.len(), live.map(|r| number(r, "amount")).sum()))
+    };
+    // utang: debit Payment Entry mengurangi saldo, jadi nilainya negatif
+    assert_eq!(ledger(&mut ctx)?, (1, Decimal::from(-1000)));
     document::cancel(&mut ctx, &mut advance)?;
     assert_eq!(advance_paid(&mut ctx)?, Decimal::ZERO);
+    assert_eq!(ledger(&mut ctx)?.1, Decimal::ZERO);
     let order_row = po.items[0].base.name.clone();
     let progress_po = |ctx: &mut Ctx<'_>| progress(ctx, "Purchase Order", &po.base.name, "per_received");
     assert_eq!(progress_po(&mut ctx)?, state("To Receive and Bill", 0, 0));
