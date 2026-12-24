@@ -1404,3 +1404,29 @@ fn record_payment_settles_several_invoices() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Beban - C")?, dec("1000"));
     Ok(())
 }
+
+/// Endpoint form: saldo bagan akun, dan qty antar company hanya untuk field yang dikenal.
+#[test]
+fn form_helpers_report_balances() -> Result<()> {
+    setup!(ctx);
+    let mut si = invoice(
+        json!([{"item_code": "", "item_name": "Jasa", "uom": "Nos", "qty": 1,
+        "rate": 100_000}]),
+    )?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+
+    let args = row(json!({"company": "_C",
+        "accounts": [{"value": "Piutang - C", "account_currency": "IDR"}]}))?;
+    let path = "erpnext.accounts.utils.get_account_balances";
+    let out = frappe_core::method::execute(&mut ctx, path, "GET", args)?;
+    assert_eq!(number(&row(out[0].clone())?, "balance"), dec("111000"));
+
+    let bad = row(
+        json!({"reference_name": si.base.name, "doctype": "Purchase Invoice",
+        "reference_fieldname": "rate"}),
+    )?;
+    let error = message(erp_accounts::form_api::received_items(&mut ctx, &bad));
+    assert!(error.contains("Invalid field"), "{error}");
+    Ok(())
+}

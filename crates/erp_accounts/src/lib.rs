@@ -19,6 +19,7 @@ pub mod default_accounts;
 pub mod deferred;
 pub mod dunning;
 pub mod exchange_rate_revaluation;
+pub mod form_api;
 pub mod invoice_discounting;
 pub mod jobs;
 pub mod journal_entry;
@@ -111,6 +112,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     returns::register(reg);
     payment_api::register(reg);
     record_payment::register(reg);
+    form_api::register(reg);
     bank_rules::register(reg);
     process_reconciliation::register(reg);
     master_api::register(reg);
