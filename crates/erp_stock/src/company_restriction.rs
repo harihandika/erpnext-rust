@@ -178,7 +178,7 @@ pub fn validate_transaction_company(ctx: &mut Ctx<'_>, doctype: &str, row: &mut 
 }
 
 /// Company yang boleh diatur pengguna (`get_allowed_companies`); `None` = tanpa batas.
-fn allowed_companies(ctx: &mut Ctx<'_>, doctype: &str) -> Result<Option<Vec<String>>> {
+pub(crate) fn allowed_companies(ctx: &mut Ctx<'_>, doctype: &str) -> Result<Option<Vec<String>>> {
     let rules = permissions::user_permissions(ctx)?;
     let allowed: Vec<String> = rules
         .get("Company")

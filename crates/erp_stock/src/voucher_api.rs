@@ -17,6 +17,7 @@ use frappe_core::resource::create_doc;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Registry, Result, document};
 
+use crate::common::item_default;
 use crate::endpoints::{IncomingArgs, check_company, check_warehouse_company, get_incoming_rate};
 use crate::mappers::{make_purchase_order, make_stock_entry};
 use crate::pick_list::held as pick_list_holds;
@@ -159,32 +160,7 @@ pub struct RequestArgs {
 
 /// `get_default_supplier`: Item Default milik Item, lalu Item Group, lalu Brand.
 fn default_supplier(ctx: &mut Ctx<'_>, item_code: &str, company: &str) -> Result<Option<String>> {
-    let item = store::get(ctx.store, "Item", item_code)?.unwrap_or_default();
-    let sources = [
-        ("Item", item_code.to_string()),
-        ("Item Group", text(&item, "item_group").to_string()),
-        ("Brand", text(&item, "brand").to_string()),
-    ];
-    for (parenttype, parent) in sources {
-        if parent.is_empty() || !ctx.registry.has("Item Default") {
-            continue;
-        }
-        let filters = [
-            ("parent", Value::from(parent.as_str())),
-            ("parenttype", Value::from(parenttype)),
-            ("company", Value::from(company)),
-        ];
-        let supplier = ctx
-            .store
-            .find("Item Default", &filters)?
-            .iter()
-            .map(|d| text(d, "default_supplier").to_string())
-            .find(|s| !s.is_empty());
-        if supplier.is_some() {
-            return Ok(supplier);
-        }
-    }
-    Ok(None)
+    item_default(ctx, item_code, company, "default_supplier")
 }
 
 /// `get_item_default_suppliers`: baris yang masih kurang dipesan beserta supplier defaultnya.

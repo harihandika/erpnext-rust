@@ -76,6 +76,7 @@ pub fn valuation_method(ctx: &mut Ctx<'_>, item_code: &str, company: &str) -> Re
         "" | "FIFO" => Ok(ValuationMethod::Fifo),
         "LIFO" => Ok(ValuationMethod::Lifo),
         "Moving Average" => Ok(ValuationMethod::MovingAverage),
+        "Standard Cost" => Ok(ValuationMethod::StandardCost),
         other => Err(Error::validation(format!(
             "Valuation method {other} is not supported yet"
         ))),
@@ -145,6 +146,76 @@ pub fn balance_at(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str, at: Naive
     }
 }
 
+/// `get_item_standard_rate`: rate Item Standard Cost submitted terakhir yang berlaku pada `date`.
+pub fn standard_rate(ctx: &mut Ctx<'_>, item_code: &str, company: &str, date: &str) -> Result<Option<f64>> {
+    Ok(standard_costs(ctx, item_code, company)?
+        .iter()
+        .rfind(|r| text(r, "effective_date") <= date)
+        .map(|r| number(r, "standard_rate")))
+}
+
+/// Item Standard Cost submitted, urut tanggal berlaku lalu waktu dibuat.
+fn standard_costs(ctx: &mut Ctx<'_>, item_code: &str, company: &str) -> Result<Vec<Row>> {
+    if !ctx.registry.has("Item Standard Cost") {
+        return Ok(Vec::new());
+    }
+    let filters = [
+        ("item_code", Value::from(item_code)),
+        ("company", Value::from(company)),
+        ("docstatus", Value::from(1)),
+    ];
+    let mut rows = ctx.store.find("Item Standard Cost", &filters)?;
+    rows.sort_by_key(|r| {
+        (
+            text(r, "effective_date").to_string(),
+            text(r, "creation").to_string(),
+        )
+    });
+    Ok(rows)
+}
+
+/// `validate_standard_cost_posting_date`: entri item Standard Cost tidak boleh sebelum revaluasi rate terakhir.
+/// `original` adalah waktu dibuat entri asli bila entri ini membatalkannya.
+fn check_standard_cost_date(ctx: &mut Ctx<'_>, sle: &StockLedgerEntry, original: Option<&str>) -> Result<()> {
+    let (item_code, company) = (s(&sle.item_code), s(&sle.company));
+    let Some(date) = sle.posting_date else {
+        return Ok(());
+    };
+    let Some(latest) = standard_costs(ctx, item_code, company)?.pop() else {
+        return Ok(());
+    };
+    let revaluation = text(&latest, "revaluation_entry").to_string();
+    if !revaluation.is_empty() && s(&sle.voucher_no) == revaluation {
+        return Ok(());
+    }
+    let effective = text(&latest, "effective_date").to_string();
+    let mut boundary = format!("{effective} 00:00:00.000000");
+    let mut revalued_at = String::new();
+    if !revaluation.is_empty() {
+        let filters = [
+            ("voucher_type", Value::from("Stock Reconciliation")),
+            ("voucher_no", Value::from(revaluation.as_str())),
+            ("item_code", Value::from(item_code)),
+        ];
+        if let Some(row) = ctx.store.find(StockLedgerEntry::DOCTYPE, &filters)?.first() {
+            boundary = text(row, "posting_datetime").to_string();
+            revalued_at = text(row, "creation").to_string();
+        }
+    }
+    let at = posting_datetime(date, sle.posting_time)
+        .format("%Y-%m-%d %H:%M:%S%.6f")
+        .to_string();
+    let before = at < boundary || (at == boundary && original.is_some_and(|c| c < revalued_at.as_str()));
+    if before {
+        return Err(Error::validation(format!(
+            "Cannot post Standard Cost item {item_code} on {date}: it is before {effective}, the effective date of \
+             its latest Standard Valuation Rate {}.<br><br>Post this entry after the revaluation on {effective}.",
+            text(&latest, "name")
+        )));
+    }
+    Ok(())
+}
+
 /// `get_incoming_rate` untuk barang keluar tanpa serial/batch: rata-rata rate bin yang akan dikonsumsi (FIFO/LIFO)
 /// atau rate saldo (Moving Average) pada waktu `at`.
 pub fn outgoing_rate(
@@ -156,6 +227,11 @@ pub fn outgoing_rate(
     quantity: f64,
 ) -> Result<f64> {
     let method = valuation_method(ctx, item_code, company)?;
+    if method == ValuationMethod::StandardCost {
+        if let Some(rate) = standard_rate(ctx, item_code, company, &at.date().to_string())? {
+            return Ok(rate);
+        }
+    }
     let balance = balance_at(ctx, item_code, warehouse, at)?;
     if method == ValuationMethod::MovingAverage || balance.queue.is_empty() || quantity == 0.0 {
         return Ok(balance.rate);
@@ -183,6 +259,12 @@ pub fn fallback_rate(
     company: &str,
     allow_zero_rate: bool,
 ) -> Result<f64> {
+    if valuation_method(ctx, item_code, company)? == ValuationMethod::StandardCost {
+        let today = ctx.now().date().to_string();
+        if let Some(rate) = standard_rate(ctx, item_code, company, &today)? {
+            return Ok(rate);
+        }
+    }
     let rows = entries(ctx, item_code, warehouse)?;
     let other = rows.iter().rev().find(|r| {
         number(r, "valuation_rate") >= 0.0 && (text(r, "voucher_type"), text(r, "voucher_no")) != voucher
@@ -344,12 +426,34 @@ fn recompute(
         let voucher_type = text(row, "voucher_type").to_string();
         let voucher_no = text(row, "voucher_no").to_string();
         let detail = text(row, "voucher_detail_no").to_string();
-        let reconcile = (voucher_type == "Stock Reconciliation").then(|| {
+        let mut reconcile = (voucher_type == "Stock Reconciliation").then(|| {
             (
                 number(row, "qty_after_transaction"),
                 number(row, "valuation_rate"),
             )
         });
+        let mut incoming_rate = number(row, "incoming_rate");
+        let mut package = text(row, "serial_and_batch_bundle");
+        // `process_standard_cost`: saldo selalu senilai rate standar, tanpa FIFO/serial/batch
+        if rules.method == ValuationMethod::StandardCost {
+            let date = text(row, "posting_date");
+            let Some(rate) = standard_rate(ctx, item_code, company, date)? else {
+                return Err(Error::validation(format!(
+                    "No Standard Valuation Rate found for Item {item_code} in Company {company} as on {date}. \
+                     Please create an Item Standard Cost record."
+                )));
+            };
+            let quantity = reconcile
+                .filter(|_| package.is_empty())
+                .map_or_else(|| balance.qty + number(row, "actual_qty"), |r| r.0);
+            reconcile = Some((quantity, rate));
+            incoming_rate = if number(row, "actual_qty") > 0.0 {
+                rate
+            } else {
+                0.0
+            };
+            package = "";
+        }
         let is_return = matches!(
             voucher_type.as_str(),
             "Purchase Invoice" | "Purchase Receipt" | "Subcontracting Receipt"
@@ -357,14 +461,13 @@ fn recompute(
             && store::get(ctx.store, &voucher_type, &voucher_no)?.is_some_and(|d| flag(&d, "is_return"));
         let movement = Movement {
             actual_qty: number(row, "actual_qty"),
-            incoming_rate: number(row, "incoming_rate"),
+            incoming_rate,
             outgoing_rate: number(row, "outgoing_rate"),
             reconcile,
             is_return_purchase_entry: is_return,
             has_voucher_detail: !detail.is_empty(),
         };
         let mut failed = None;
-        let package = text(row, "serial_and_batch_bundle");
         let outcome = if package.is_empty() {
             apply(&rules, &mut balance, &movement, &mut || {
                 let rate = allow_zero_valuation_rate(ctx, &voucher_type, &detail).and_then(|zero| {
@@ -553,6 +656,8 @@ pub fn make_sl_entries(
         let mut tracked: Vec<Row> = Vec::new();
         // (item, gudang) yang dikurangi voucher ini, untuk dicek terhadap stok tercadang
         let mut drawn: Vec<(String, String)> = Vec::new();
+        // waktu dibuat entri yang dibatalkan (batas Standard Cost)
+        let mut original: Option<String> = None;
         if cancelled {
             let filters = [
                 ("voucher_type", Value::from(voucher_type.as_str())),
@@ -560,6 +665,7 @@ pub fn make_sl_entries(
                 ("is_cancelled", Value::from(0)),
             ];
             for row in ctx.store.find_for_update(StockLedgerEntry::DOCTYPE, &filters)? {
+                original.get_or_insert_with(|| text(&row, "creation").to_string());
                 touch(
                     &mut pending,
                     (
@@ -593,6 +699,9 @@ pub fn make_sl_entries(
             let item = item_row(ctx, s(&sle.item_code))?;
             if !flag(&item, "is_stock_item") {
                 continue;
+            }
+            if valuation_method(ctx, s(&sle.item_code), &company)? == ValuationMethod::StandardCost {
+                check_standard_cost_date(ctx, &sle, original.as_deref())?;
             }
             let serial_or_batch = bundle::is_tracked(&item);
             if serial_or_batch && !cancelled {

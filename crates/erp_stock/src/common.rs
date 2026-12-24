@@ -82,3 +82,41 @@ impl Precision {
         rounded(value, self.float, self.rounding)
     }
 }
+
+/// Field Item Default untuk company: milik Item, lalu Item Group, lalu Brand.
+pub(crate) fn item_default(
+    ctx: &mut Ctx<'_>,
+    item_code: &str,
+    company: &str,
+    field: &str,
+) -> Result<Option<String>> {
+    if !ctx.registry.has("Item Default") {
+        return Ok(None);
+    }
+    let item = row_of(ctx, "Item", item_code)?;
+    let sources = [
+        ("Item", item_code.to_string()),
+        ("Item Group", text(&item, "item_group").to_string()),
+        ("Brand", text(&item, "brand").to_string()),
+    ];
+    for (parenttype, parent) in sources {
+        if parent.is_empty() {
+            continue;
+        }
+        let filters = [
+            ("parent", Value::from(parent.as_str())),
+            ("parenttype", Value::from(parenttype)),
+            ("company", Value::from(company)),
+        ];
+        let value = ctx
+            .store
+            .find("Item Default", &filters)?
+            .iter()
+            .map(|d| text(d, field).to_string())
+            .find(|v| !v.is_empty());
+        if value.is_some() {
+            return Ok(value);
+        }
+    }
+    Ok(None)
+}

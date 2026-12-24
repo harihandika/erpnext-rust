@@ -1087,7 +1087,7 @@ fn source(ctx: &mut Ctx<'_>, filters: &Row, to_date: NaiveDate) -> Result<Source
             ValuationMethod::Lifo => {
                 lifo.insert(name.clone());
             }
-            ValuationMethod::MovingAverage => {
+            ValuationMethod::MovingAverage | ValuationMethod::StandardCost => {
                 moving_average.insert(name.clone());
             }
             ValuationMethod::Fifo => {}

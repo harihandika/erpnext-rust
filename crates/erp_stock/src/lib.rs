@@ -34,6 +34,7 @@ pub mod reposting;
 mod returns;
 pub mod sabb_api;
 pub mod shipment;
+pub mod standard_cost;
 pub mod stock_entry;
 pub mod stock_reconciliation;
 pub mod stock_reservation;
@@ -52,6 +53,7 @@ use frappe_core::{Registry, Result};
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<DeliverySettings>()
+        .controller::<ItemStandardCost>()
         .controller::<DeliveryTrip>()
         .controller::<Shipment>()
         .controller::<ItemVariantSettings>()
@@ -84,6 +86,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     picking_api::register(reg);
     action_api::register(reg);
     item_api::register(reg);
+    standard_cost::register(reg);
     reports::register(reg);
     Ok(reg)
 }

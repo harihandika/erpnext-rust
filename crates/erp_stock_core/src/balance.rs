@@ -18,6 +18,8 @@ pub enum ValuationMethod {
     Lifo,
     /// Rata-rata bergerak.
     MovingAverage,
+    /// Rate tetap dari Item Standard Cost.
+    StandardCost,
 }
 
 /// Saldo yang dibawa dari satu Stock Ledger Entry ke berikutnya.

@@ -14,7 +14,10 @@ use erp_accounts_core::general_ledger::{
     Posting, PostingOptions, make_gl_entries, process_gl_map, reverse_gl_entries,
 };
 use erp_stock_core::StockLedgerEntry;
-use erp_stock_core::ledger::{fallback_rate, make_sl_entries, outgoing_rate, posting_datetime};
+use erp_stock_core::balance::ValuationMethod;
+use erp_stock_core::ledger::{
+    fallback_rate, make_sl_entries, outgoing_rate, posting_datetime, valuation_method,
+};
 use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::accounts_controller;
 use erp_transactions::order_links::to_rows;
@@ -34,7 +37,7 @@ use crate::pick_list::{self, TransferLine, check_stock_entry};
 use crate::purchase_receipt_gl::{Builder, Line};
 use crate::repost::repost;
 use crate::tracking::attach_bundles;
-use crate::{StockEntry, inspection};
+use crate::{StockEntry, inspection, standard_cost};
 
 impl StockEntry {
     fn purpose(&self) -> &str {
@@ -241,6 +244,78 @@ impl StockEntry {
                 against: &account,
                 credit: -base,
                 in_account: None,
+                ..line
+            };
+            builder.add(ctx, &line)?;
+        }
+        Ok(builder.out)
+    }
+
+    /// `_append_manufacturing_variance_gl_entries` dan `_append_receipt_variance_gl_entries`: item Standard Cost
+    /// dicatat senilai rate standar; selisihnya terhadap nilai baris dipindah ke akun varians.
+    fn variance_entries(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Posting>> {
+        let manufacturing = self.produces();
+        if !manufacturing && self.purpose() != "Material Receipt" {
+            return Ok(Vec::new());
+        }
+        let p = Precision::of(ctx);
+        let company = s(&self.company).to_string();
+        let posted = self.ledger(ctx)?;
+        let doc = serde_json::to_value(self)?;
+        let mut accounts = stock_gl::get_inventory_account_map(ctx, &doc)?;
+        let mut builder = Builder::new(ctx, &doc, "Stock Entry")?;
+        for row in &self.items {
+            let item = s(&row.item_code);
+            let target = set(&row.t_warehouse).is_some();
+            let relevant = if manufacturing {
+                row.is_finished_item && target
+            } else {
+                target && set(&row.s_warehouse).is_none() && !row.is_finished_item
+            };
+            if !relevant || valuation_method(ctx, item, &company)? != ValuationMethod::StandardCost {
+                continue;
+            }
+            let booked: f64 = posted
+                .iter()
+                .filter(|e| text(e, "voucher_detail_no") == row.base.name)
+                .filter(|e| e.get("actual_qty").is_some_and(|q| flt(q) > Decimal::ZERO))
+                .map(|e| float(e.get("stock_value_difference").map_or(Decimal::ZERO, flt)))
+                .sum();
+            let difference = p.money(float(row.amount) - booked);
+            if difference == 0.0 {
+                continue;
+            }
+            let kind = if manufacturing {
+                standard_cost::MANUFACTURING
+            } else {
+                standard_cost::PURCHASE
+            };
+            let account = kind.account(ctx, item, &company)?;
+            let expense = s(&row.expense_account).to_string();
+            let mut inventory = None;
+            if manufacturing {
+                let line = serde_json::to_value(row)?;
+                inventory = stock_gl::get_inventory_account(ctx, &doc, &line, &mut accounts, "t_warehouse")?
+                    .map(|a| a.account);
+            }
+            let default_center = text(&row_of(ctx, "Company", &company)?, "cost_center").to_string();
+            let remarks =
+                set(&self.remarks).map_or_else(|| format!("{} for {item}", kind.label), str::to_string);
+            let line = Line {
+                account: &account,
+                against: &expense,
+                cost_center: Some(set(&row.cost_center).unwrap_or(&default_center)),
+                project: set(&row.project),
+                debit: difference,
+                credit: 0.0,
+                in_account: None,
+                remarks: Some(remarks),
+            };
+            builder.add(ctx, &line)?;
+            let line = Line {
+                account: &expense,
+                against: inventory.as_deref().unwrap_or(&account),
+                debit: -difference,
                 ..line
             };
             builder.add(ctx, &line)?;
@@ -567,18 +642,22 @@ impl StockEntry {
             ..GlOptions::default()
         };
         let doc = serde_json::to_value(self)?;
-        if self.additional_costs.is_empty()
-            || self.base.docstatus != DocStatus::Submitted
-            || !flag(
+        let posting = self.base.docstatus == DocStatus::Submitted
+            && flag(
                 &row_of(ctx, "Company", s(&self.company))?,
                 "enable_perpetual_inventory",
-            )
-        {
+            );
+        let mut extra = Vec::new();
+        if posting {
+            extra = self.cost_entries(ctx)?;
+            extra.extend(self.variance_entries(ctx)?);
+        }
+        if extra.is_empty() {
             return stock_gl::make_gl_entries(ctx, "Stock Entry", &doc, &options);
         }
         let accounts = stock_gl::get_inventory_account_map(ctx, &doc)?;
         let mut entries = stock_gl::compose(ctx, "Stock Entry", &doc, accounts, &options)?;
-        entries.extend(self.cost_entries(ctx)?);
+        entries.extend(extra);
         let entries = process_gl_map(ctx, entries, true)?;
         make_gl_entries(ctx, entries, PostingOptions::default())
     }

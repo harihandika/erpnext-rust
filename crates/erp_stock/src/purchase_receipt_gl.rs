@@ -10,6 +10,8 @@
 use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::{Posting, process_gl_map};
+use erp_stock_core::balance::ValuationMethod;
+use erp_stock_core::ledger::valuation_method;
 use erp_transactions::get_item_details::Defaults;
 use erp_transactions::stock_gl::{self, get_inventory_account, get_inventory_account_map};
 use erp_transactions::value::{
@@ -20,7 +22,7 @@ use frappe_core::num::flt;
 use frappe_core::{Ctx, Error, Result};
 
 use crate::common::{decimal, throw};
-use crate::landed_cost;
+use crate::{landed_cost, standard_cost};
 
 const DOCTYPE: &str = "Purchase Receipt";
 
@@ -419,7 +421,17 @@ pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
             + amount_difference;
         let loss = round(ctx, value - difference, p);
         if loss != 0.0 {
-            let account = set(&company, "default_expense_account").unwrap_or(rbnb);
+            // item Standard Cost: selisih harga beli terhadap rate standar
+            let item_code = text(row, "item_code");
+            let variance =
+                if valuation_method(ctx, item_code, &company_name)? == ValuationMethod::StandardCost {
+                    Some(standard_cost::PURCHASE.account(ctx, item_code, &company_name)?)
+                } else {
+                    None
+                };
+            let account = variance
+                .as_deref()
+                .unwrap_or_else(|| set(&company, "default_expense_account").unwrap_or(rbnb));
             let mut entry = line(account, inventory.account.as_str(), loss);
             entry.cost_center = cost_center.or_else(|| set(&company, "cost_center"));
             b.add(ctx, &entry)?;
