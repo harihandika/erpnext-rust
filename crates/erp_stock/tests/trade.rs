@@ -585,6 +585,12 @@ fn internal_transfer_moves_stock_at_its_outgoing_value() -> Result<()> {
             json!({"name": warehouse, "company": "_C", "is_group": 0, "account": account}),
         )?;
     }
+    insert(
+        &mut ctx,
+        "Price List",
+        json!({"name": "Standard Selling", "price_list_name": "Standard Selling", "enabled": 1, "buying": 1,
+            "selling": 1, "currency": "IDR"}),
+    )?;
     // pihak yang tercatat memicu nilai bawaan dan Pricing Rule, yang butuh Item Group
     store::set_value(ctx.store, "Item", "A", &[("item_group", Value::from("Barang"))])?;
     insert(
