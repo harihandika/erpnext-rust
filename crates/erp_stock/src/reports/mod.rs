@@ -27,6 +27,7 @@ pub mod serial_checks;
 pub mod stock_balance;
 pub mod stock_ledger;
 pub mod structure;
+pub mod traceability;
 pub mod trends;
 
 pub(crate) use crate::common::flag;
@@ -42,7 +43,8 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         .report(lists::SERIAL_NO_STATUS)
         .report(lists::SERIAL_NO_WARRANTY_EXPIRY)
         .report(lists::SERIAL_NO_SERVICE_CONTRACT_EXPIRY)
-        .report(lists::ITEM_WISE_PRICE_LIST_RATE);
+        .report(lists::ITEM_WISE_PRICE_LIST_RATE)
+        .report(traceability::REPORT);
     for report in integrity::REPORTS {
         reg.report(report);
     }

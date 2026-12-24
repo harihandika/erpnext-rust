@@ -483,3 +483,104 @@ fn incorrect_serial_checks_find_and_fix_orphan_bundles() -> Result<()> {
     assert_eq!(serials.as_array().map(Vec::len), Some(1));
     Ok(())
 }
+
+#[test]
+fn traceability_report_follows_repack_both_ways() -> Result<()> {
+    setup!(ctx);
+    let add = |ctx: &mut Ctx<'_>, doctype: &str, v: Value| -> Result<()> {
+        let mut r = row(v)?;
+        r.entry("docstatus").or_insert(Value::from(1));
+        ctx.store.insert(doctype, r)
+    };
+    // penerimaan R -> repack R menjadi F -> pengiriman F (entri ditulis langsung: Repack belum diport)
+    add(
+        &mut ctx,
+        "Purchase Receipt",
+        json!({"name": "PR1", "company": "_C", "supplier": "Sumber"}),
+    )?;
+    add(
+        &mut ctx,
+        "Delivery Note",
+        json!({"name": "DN1", "company": "_C", "customer": "Budi"}),
+    )?;
+    add(
+        &mut ctx,
+        "Stock Entry",
+        json!({"name": "SE1", "company": "_C", "purpose": "Repack", "fg_completed_qty": 5}),
+    )?;
+    for (name, item, reference, voucher) in [
+        ("RB", "R", "Purchase Receipt", "PR1"),
+        ("FB", "F", "Stock Entry", "SE1"),
+    ] {
+        add(
+            &mut ctx,
+            "Batch",
+            json!({"name": name, "batch_id": name, "item": item, "item_name": item,
+                "reference_doctype": reference, "reference_name": voucher}),
+        )?;
+    }
+    for (name, voucher_type, voucher, item, batch, qty) in [
+        ("B1", "Purchase Receipt", "PR1", "R", "RB", 10),
+        ("B2", "Stock Entry", "SE1", "R", "RB", -10),
+        ("B3", "Stock Entry", "SE1", "F", "FB", 5),
+        ("B4", "Delivery Note", "DN1", "F", "FB", -2),
+    ] {
+        let direction = if qty > 0 { "Inward" } else { "Outward" };
+        add(
+            &mut ctx,
+            "Serial and Batch Bundle",
+            json!({"name": name, "company": "_C", "item_code": item, "warehouse": "Gudang - C",
+                "voucher_type": voucher_type, "voucher_no": voucher, "type_of_transaction": direction,
+                "is_cancelled": 0, "posting_datetime": format!("2026-12-22 08:00:0{}", &name[1..])}),
+        )?;
+        add(
+            &mut ctx,
+            "Serial and Batch Entry",
+            json!({"name": format!("{name}-1"), "parent": name, "parenttype": "Serial and Batch Bundle",
+                "parentfield": "entries", "idx": 1, "batch_no": batch, "qty": qty}),
+        )?;
+    }
+    for (name, item, source, target, finished, bundle) in [
+        ("D1", "R", "Gudang - C", "", 0, "B2"),
+        ("D2", "F", "", "Gudang - C", 1, "B3"),
+    ] {
+        add(
+            &mut ctx,
+            "Stock Entry Detail",
+            json!({"name": name, "parent": "SE1", "parenttype": "Stock Entry", "parentfield": "items",
+                "idx": 1, "item_code": item, "s_warehouse": source, "t_warehouse": target, "qty": 5,
+                "is_finished_item": finished, "serial_and_batch_bundle": bundle}),
+        )?;
+    }
+
+    let trace = |ctx: &mut Ctx<'_>, direction: &str, batch: &str| -> Result<Vec<String>> {
+        let filters = row(json!({"batches": [batch], "traceability_direction": direction}))?;
+        let found = report::run(ctx, "Serial No and Batch Traceability", &filters)?;
+        Ok(found
+            .result
+            .iter()
+            .map(|r| {
+                format!(
+                    "{} {} {} {} {}{}",
+                    number(r, "indent"),
+                    text(r, "item_code"),
+                    text(r, "batch_no_number"),
+                    text(r, "reference_name"),
+                    number(r, "qty"),
+                    text(r, "supplier").to_string() + text(r, "customer"),
+                )
+            })
+            .collect())
+    };
+    assert_eq!(
+        trace(&mut ctx, "Backward", "FB")?,
+        ["0 F FB SE1 5", "1 R RB PR1 10Sumber"]
+    );
+    assert_eq!(
+        trace(&mut ctx, "Forward", "RB")?,
+        ["0 F FB SE1 5", "1 R RB SE1 -10", "1 F FB DN1 -2Budi"]
+    );
+    let error = report::run(&mut ctx, "Serial No and Batch Traceability", &Row::new()).expect_err("filter");
+    assert!(error.to_string().contains("at least one filter"), "{error}");
+    Ok(())
+}
