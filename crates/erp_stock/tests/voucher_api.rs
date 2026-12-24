@@ -11,6 +11,7 @@ fn registry() -> Result<Registry> {
     builtin::register(&mut reg)?;
     erp_setup::register(&mut reg)?;
     erp_accounts_core::register(&mut reg)?;
+    erp_party::register(&mut reg)?;
     erp_stock_core::register(&mut reg)?;
     erp_stock::register(&mut reg)?;
     Ok(reg)
