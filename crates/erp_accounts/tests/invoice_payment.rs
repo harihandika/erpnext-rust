@@ -1379,10 +1379,8 @@ fn payment_form_lists_outstanding_invoices() -> Result<()> {
 #[test]
 fn record_payment_settles_several_invoices() -> Result<()> {
     setup!(ctx);
-    let mut company = row(json!({}))?;
-    company.insert("write_off_account".into(), Value::from("Beban - C"));
-    ctx.store
-        .update("Company", &[("name", Value::from("_C"))], company)?;
+    let account = [("write_off_account", Value::from("Beban - C"))];
+    frappe_core::store::set_value(ctx.store, "Company", "_C", &account)?;
     let mut names = Vec::new();
     for _ in 0..2 {
         let mut si = invoice(
