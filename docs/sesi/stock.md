@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51490410179, commit `2501079`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51492346932, commit `8053156`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -48,6 +48,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-04-018 | dikerjakan | Retur DN/PR di `returns.rs` (validasi terhadap dokumen asal, rate dari ledger asal, serial/batch dari baris asal, `returned_qty`/`per_returned`/status). Belum: retur tanpa Return Against, baris tanpa rujukan baris asal, rejected qty, packed item, revaluasi saat dokumen asal di-repost |
 | STK-09-009 | dikerjakan | `make_sales_return` ada; `make_inter_company_purchase_receipt` belum |
 | STK-09-023 | dikerjakan | `make_purchase_return` ada; retur dari gudang rejected dan mapper inter company belum |
+| STK-07-037 | dikerjakan | Laporan di `reports/traceability.rs`, tes dengan entri Repack yang ditulis langsung (Repack sendiri belum diport). Belum: golden test terhadap Python, kolom Python `prepare_serial_batch_report` untuk serial multi-baris tidak diperlukan |
 
 ## Sambungan ke mesin transaksi
 
