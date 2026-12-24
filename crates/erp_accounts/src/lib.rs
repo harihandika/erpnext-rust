@@ -28,6 +28,7 @@ pub mod master_api;
 pub mod minor;
 pub mod opening_invoices;
 pub mod party_match;
+pub mod payment_api;
 pub mod payment_entry;
 pub mod payment_mapper;
 pub mod payment_order;
@@ -107,6 +108,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     tools::register(reg);
     default_accounts::register(reg);
     returns::register(reg);
+    payment_api::register(reg);
     bank_rules::register(reg);
     process_reconciliation::register(reg);
     master_api::register(reg);

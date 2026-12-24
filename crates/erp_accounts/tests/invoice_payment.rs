@@ -1335,3 +1335,42 @@ fn credit_notes_reduce_the_original_invoice() -> Result<()> {
     assert_eq!(state(&mut ctx, &si.base.name)?.0, dec("83250"));
     Ok(())
 }
+
+/// Form Payment Entry: daftar tagihan terutang dan detail rujukannya.
+#[test]
+fn payment_form_lists_outstanding_invoices() -> Result<()> {
+    setup!(ctx);
+    let mut si = invoice(
+        json!([{"item_code": "", "item_name": "Jasa", "uom": "Nos", "qty": 1,
+        "rate": 100_000}]),
+    )?;
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    let mut partial = payment(&si.base.name, 11_000)?;
+    document::insert(&mut ctx, &mut partial)?;
+    document::submit(&mut ctx, &mut partial)?;
+
+    let args = row(json!({"company": "_C", "party_type": "Customer", "party": "Budi",
+        "party_account": "Piutang - C"}))?;
+    let rows = erp_accounts::payment_api::get_outstanding_reference_documents(&mut ctx, args)?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["voucher_no"], json!(si.base.name));
+    assert_eq!(number(&rows[0], "invoice_amount"), dec("111000"));
+    assert_eq!(number(&rows[0], "outstanding_amount"), dec("100000"));
+    assert_eq!(number(&rows[0], "payment_amount"), dec("11000"));
+
+    // di luar rentang tanggal posting
+    let args = row(json!({"company": "_C", "party_type": "Customer", "party": "Budi",
+        "party_account": "Piutang - C", "to_posting_date": "2020-01-01"}))?;
+    assert!(erp_accounts::payment_api::get_outstanding_reference_documents(&mut ctx, args)?.is_empty());
+
+    let args = row(
+        json!({"reference_doctype": "Sales Invoice", "reference_name": si.base.name,
+        "party_account_currency": "IDR"}),
+    )?;
+    let details = row(erp_accounts::payment_api::get_reference_details(&mut ctx, &args)?)?;
+    assert_eq!(number(&details, "total_amount"), dec("111000"));
+    assert_eq!(number(&details, "outstanding_amount"), dec("100000"));
+    assert_eq!(details["account"], json!("Piutang - C"));
+    Ok(())
+}
