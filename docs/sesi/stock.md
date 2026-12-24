@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51485861209, commit `829756d`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51487184669, commit `a9b0f2e`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -44,6 +44,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-09-006, 016, 019, 040, 042, 051, 052, 053, 054, 055 | dikerjakan | `erp_stock::action_api` (tes `tests/action_api.rs`): `Bin.recalculate_values`, empat endpoint Landed Cost Voucher, `get_items_from_product_bundle`, `make_stock_entry`, `convert_to_item_wh_reposting`, aksi laporan (repost, perbaikan SLE batal, `update_batch_qty`, `sync_serial_no_status` yang dikerjakan langsung, bukan job). |
 | STK-09-013, 020 | dikerjakan | `get_alternative_items` dan `packing_slip.item_details` sudah ada di `erp_stock::endpoints`. |
 | STK-09-029, 030, 031, 032 | dikerjakan | `erp_stock::sabb_api` (tes `tests/sabb_api.rs`): `get_auto_data`, `get_serial_batch_ledgers`, `add_serial_batch_ledgers`, pindai/nomor/duplikat, `item_query`, CSV, `upsert_bundle_entries`, `get_bundle_entries`, `add_serial_batch`, `set_warehouse`. Ekspor CSV mengembalikan teks (bukan unduhan). |
+| STK-09-021, 036, 037 | dikerjakan | `erp_stock::picking_api` (tes `tests/picking_api.rs`): draf Delivery Note dan Stock Entry dari Pick List (belum: Work Order, Job Card, Product Bundle, tujuan Sales Invoice; draf tidak disimpan), `validate_sample_quantity`, `move_sample_to_retention_warehouse`, `get_expired_batch_items`, `get_fg_mapping`/`set_fg_mapping`. |
 
 ## Sambungan ke mesin transaksi
 
