@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51471795223 (deferred accounting).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51477354632 (Bisect dan alat bantu).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -44,6 +44,8 @@ ambil versi barunya.
 | `7328cbd` | ACC-06-002 transaksi antar company, 06-006 Purchase Receipt, 06-007 Stock Entry, 06-008 Delivery Note, 06-009 Maintenance Schedule (draft; tanpa alamat antar company) | dikerjakan |
 | `2548d6c` | ACC-05-023 Process Payment Reconciliation (sinkron saat dipicu), ACC-02-013 Bank Transaction Rule (regex ditolak), ACC-08-001 job evaluasi aturan | dikerjakan |
 | `9ee1801`, `7666bb3` | Deferred revenue/expense: ACC-05-022, ACC-04-007, ACC-04-045, ACC-08-008 (tanpa savepoint per posting dan surel; retur belum ada) | dikerjakan |
+| Advance Payment Ledger | ACC-05-002: entri uang muka dari alokasi order di Payment Entry, dilepas saat batal (Journal Entry belum membuat entri uang muka) | dikerjakan |
+| Alat bantu | ACC-03-004 Bisect Accounting Statements, ACC-03-006 Currency Exchange Settings (tanpa cek penyedia lewat HTTP), ACC-03-009 POS Settings | dikerjakan |
 
 Laporan-laporan ini belum punya golden test terhadap Python.
 
@@ -156,3 +158,4 @@ Catatan untuk tugas di atas:
 - Golden test menemukan dua beda yang sudah diperbaiki: baris kelebihan bayar per termin berumur dari tanggal
   posting, dan induk dari akun bernilai tetap tampil walau saldonya nol (baris kosong Trial Balance hanya muncul
   bila `show_zero_values`).
+- Permintaan ke trx-engine (frappe_core): `PgStore::update` memakai `where name = $n::text`, sehingga dokumen bernama bigint (`autoname: autoincrement`, mis. Bisect Nodes) tidak bisa diubah; dan penomoran autoincrement sendiri belum ada. Sementara Bisect menulis ulang baris (delete + insert).
