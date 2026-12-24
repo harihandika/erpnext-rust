@@ -462,7 +462,8 @@ pub fn get_reference_details(ctx: &mut Ctx<'_>, args: &Row) -> Result<Value> {
         text(&doc, "posting_date")
     };
     let date = day(posted).unwrap_or_else(|| ctx.now().date());
-    let (mut total, mut outstanding, mut rate) = (0.0, 0.0, 0.0);
+    let (mut total, mut outstanding) = (0.0, 0.0);
+    let mut rate;
     let (mut account, mut account_type, mut payment_type) = (String::new(), Value::Null, Value::Null);
     match doctype {
         "Dunning" => {
