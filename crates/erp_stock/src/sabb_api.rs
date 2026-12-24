@@ -550,7 +550,7 @@ fn new_bundle(
         item_code: Some(item.to_string()),
         warehouse: Some(warehouse),
         type_of_transaction: Some(if inward { "Inward" } else { "Outward" }.to_string()),
-        posting_datetime: Some(posting_datetime(date, time)),
+        posting_datetime: Some(posting_datetime(date, Some(time))),
         company: Some(field(parent, "company").to_string()),
         ..SerialAndBatchBundle::default()
     })
