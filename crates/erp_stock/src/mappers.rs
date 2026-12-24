@@ -943,7 +943,7 @@ type Mapper = fn(&mut Ctx<'_>, &str) -> Result<Row>;
 
 /// Mendaftarkan mapper sebagai fungsi whitelist (argumen `source_name`).
 pub(crate) fn register(reg: &mut Registry) {
-    let mappers: [(&str, Mapper); 14] = [
+    let mappers: [(&str, Mapper); 16] = [
         (
             "stock.doctype.delivery_note.mapper.make_packing_slip",
             make_packing_slip,
