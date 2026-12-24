@@ -44,7 +44,7 @@ fn company_tree(ctx: &mut Ctx<'_>, company: &str) -> Result<Map<String, Value>> 
     let Some(doc) = doc else {
         return Err(Error::validation(format!("Company {company} does not exist")));
     };
-    permissions::require(ctx, "Company", Perm::Read, Some(&doc))?;
+    permissions::check(ctx, "Company", Perm::Read, Some(&doc))?;
     let mut accounts = ctx.store.find("Account", &[("company", Value::from(company))])?;
     accounts.sort_by_key(|a| a.get("lft").map_or(0, |v| frappe_core::num::cint(v, 0)));
     Ok(subtree(&accounts, None))
