@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51506453012, commit `d51d425`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51509630524, commit `4c38b7b`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -87,6 +87,8 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-04-008, STK-04-010 billing_status DN dan PR | dikerjakan | `billed_amt`/`per_billed` langsung dari invoice diisi modul lain (`order_links::{SI_DN, PI_PR}`); status dan retur di `returns`. Belum: pembagian FIFO tagihan atas SO/PO, tagihan berdasarkan qty, kredit retur |
 | STK-04-047 internal_transfer.py | dikerjakan | Delivery Note (`target_warehouse`) dan Purchase Receipt (`from_warehouse`) memindahkan stok pada nilai keluar, GL, urutan waktu, batas qty terima (`internal_transfer`, tes `internal_transfer_moves_stock_at_its_outgoing_value`). Belum: retur, packed item, sisi invoice |
 | STK-06-001 make_inter_company_transaction | dikerjakan | Delivery Note ke Purchase Receipt (`mappers::make_inter_company_purchase_receipt`). Belum: arah sebaliknya, alamat dan pajak pihak lawan |
+| STK-04-045 future_transactions.py | dikerjakan | Transaksi mundur dan pembatalan ditolak bila nomor seri sudah bergerak sesudahnya (`bundle::check_future_entries`, tes `serial_moved_later_blocks_backdating_and_cancel`). Belum: batch terhadap Stock Reconciliation batch |
+| STK-04-063 return_charges.py | dikerjakan | Retur Purchase Receipt membawa bagian biaya valuasi Actual sesuai stok yang dikembalikan (`returns::set_returned_valuation_charges`, tes `partial_purchase_return_takes_back_its_share_of_valuation_charges`). Belum: qty ditolak |
 
 ## Sambungan ke mesin transaksi
 
