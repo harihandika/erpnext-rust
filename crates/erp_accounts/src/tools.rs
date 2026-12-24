@@ -117,10 +117,12 @@ fn state(ctx: &mut Ctx<'_>) -> Result<Value> {
         "b_s_summary",
         "difference",
     ] {
-        out.insert(
-            field.into(),
-            single::get_value(ctx, BisectAccountingStatements::DOCTYPE, field)?,
-        );
+        let mut value = single::get_value(ctx, BisectAccountingStatements::DOCTYPE, field)?;
+        // Float Single dibaca sebagai teks desimal
+        if matches!(field, "p_l_summary" | "b_s_summary" | "difference") {
+            value = number(crate::common::float(frappe_core::num::flt(&value)));
+        }
+        out.insert(field.into(), value);
     }
     Ok(Value::Object(out))
 }
