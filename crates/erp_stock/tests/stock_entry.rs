@@ -333,6 +333,74 @@ fn backdated_entries_repost_issues() -> Result<()> {
     Ok(())
 }
 
+/// Biaya tambahan masuk ke nilai stok, dikredit ke akun biayanya, dan tetap menempel saat transfer di-repost.
+#[test]
+fn additional_costs_are_capitalised() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Account",
+        row(
+            json!({"name": "Biaya - C", "account_name": "Biaya", "company": "_C", "is_group": 0,
+            "report_type": "Profit and Loss", "account_type": "Expense Account", "account_currency": "IDR",
+            "docstatus": 0, "lft": 0, "rgt": 0}),
+        )?,
+    )?;
+    let with_cost = |purpose: &str, day: u32, item: Value, cost: i64| -> Result<StockEntry> {
+        let mut doc: StockEntry = serde_json::from_value(
+            json!({"purpose": purpose, "stock_entry_type": purpose,
+            "company": "_C", "naming_series": "MAT-STE-.YYYY.-", "items": [item],
+            "additional_costs": [{"expense_account": "Biaya - C", "description": "Ongkos", "amount": cost}]}),
+        )?;
+        doc.set_posting_time = true;
+        doc.posting_date = NaiveDate::from_ymd_opt(2026, 6, day);
+        doc.posting_time = Some(Default::default());
+        Ok(doc)
+    };
+    let post = |ctx: &mut Ctx<'_>, mut doc: StockEntry| -> Result<StockEntry> {
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    let receipt =
+        |rate: i64| json!({"item_code": "A", "qty": 10, "basic_rate": rate, "t_warehouse": "Gudang - C"});
+    let received = post(&mut ctx, with_cost("Material Receipt", 10, receipt(100), 100)?)?;
+    let saved: StockEntry = document::get(&mut ctx, &received.base.name)?;
+    assert_eq!(
+        (
+            saved.total_additional_costs,
+            saved.items[0].valuation_rate,
+            saved.total_incoming_value
+        ),
+        (dec(100), dec(110), dec(1100))
+    );
+    assert_eq!(bin(&mut ctx, "Gudang - C")?, (dec(10), dec(1100)));
+    assert_eq!(balance(&mut ctx, "Persediaan - C")?, dec(1100));
+    assert_eq!(balance(&mut ctx, "Selisih - C")?, dec(-1000));
+    assert_eq!(balance(&mut ctx, "Biaya - C")?, dec(-100));
+
+    let transfer =
+        json!({"item_code": "A", "qty": 5, "s_warehouse": "Gudang - C", "t_warehouse": "Cabang - C"});
+    let mut moved = post(&mut ctx, with_cost("Material Transfer", 20, transfer, 50)?)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(5), dec(600)));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(600));
+    assert_eq!(balance(&mut ctx, "Biaya - C")?, dec(-150));
+
+    // penerimaan lebih awal bertanggal mundur: rate masuk tujuan = rate keluar baru + biaya per unit
+    let early = json!({"item_code": "A", "qty": 10, "basic_rate": 50, "t_warehouse": "Gudang - C"});
+    let mut cheap = entry("Material Receipt", early)?;
+    cheap.set_posting_time = true;
+    cheap.posting_date = NaiveDate::from_ymd_opt(2026, 6, 1);
+    cheap.posting_time = Some(Default::default());
+    post(&mut ctx, cheap)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(5), dec(300)));
+    assert_eq!(balance(&mut ctx, "Persediaan Cabang - C")?, dec(300));
+
+    document::cancel(&mut ctx, &mut moved)?;
+    assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(0), dec(0)));
+    assert_eq!(balance(&mut ctx, "Biaya - C")?, dec(-100));
+    Ok(())
+}
+
 #[test]
 fn quick_stock_balance_and_delivery_settings() -> Result<()> {
     use erp_stock::DeliverySettings;

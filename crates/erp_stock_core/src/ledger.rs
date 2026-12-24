@@ -249,6 +249,21 @@ struct Outward {
     rate: f64,
 }
 
+/// `get_transfer_added_cost_per_unit`: biaya tambahan per unit sebuah baris Stock Entry.
+fn added_cost(ctx: &mut Ctx<'_>, voucher_type: &str, detail: &str) -> Result<f64> {
+    if voucher_type != "Stock Entry" || !ctx.registry.has("Stock Entry Detail") {
+        return Ok(0.0);
+    }
+    let Some(row) = store::get(ctx.store, "Stock Entry Detail", detail)? else {
+        return Ok(0.0);
+    };
+    let quantity = number(&row, "transfer_qty");
+    if quantity == 0.0 {
+        return Ok(0.0);
+    }
+    Ok((number(&row, "additional_cost") + number(&row, "landed_cost_voucher_amount")) / quantity)
+}
+
 /// `update_rate_on_dependant_entry`: rate entri masuk di gudang tujuan mengikuti rate keluar baris yang sama.
 /// Gudang yang rate masuknya berubah ditambahkan ke `pending`.
 fn update_dependants(
@@ -259,6 +274,8 @@ fn update_dependants(
     pending: &mut Pending,
 ) -> Result<()> {
     for out in outwards {
+        // biaya tambahan dan landed cost baris transfer tetap menempel pada rate masuk
+        let rate = out.rate + added_cost(ctx, &out.voucher_type, &out.detail)?;
         let filters = [
             ("voucher_type", Value::from(out.voucher_type.as_str())),
             ("voucher_no", Value::from(out.voucher_no.as_str())),
@@ -269,14 +286,14 @@ fn update_dependants(
             let inward = number(&row, "actual_qty") > 0.0
                 && text(&row, "item_code") == item_code
                 && text(&row, "warehouse") != warehouse;
-            if !inward || (number(&row, "incoming_rate") - out.rate).abs() < 1e-9 {
+            if !inward || (number(&row, "incoming_rate") - rate).abs() < 1e-9 {
                 continue;
             }
             store::set_value(
                 ctx.store,
                 StockLedgerEntry::DOCTYPE,
                 text(&row, "name"),
-                &[("incoming_rate", json(out.rate))],
+                &[("incoming_rate", json(rate))],
             )?;
             touch(
                 pending,

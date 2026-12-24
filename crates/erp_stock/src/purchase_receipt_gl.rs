@@ -11,7 +11,7 @@ use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::{Posting, process_gl_map};
 use erp_transactions::get_item_details::Defaults;
-use erp_transactions::stock_gl::{get_inventory_account, get_inventory_account_map};
+use erp_transactions::stock_gl::{self, get_inventory_account, get_inventory_account_map};
 use erp_transactions::value::{
     date, document, float, precision, record, round, rows, set, setting_flag, text,
 };
@@ -24,28 +24,45 @@ use crate::landed_cost;
 
 const DOCTYPE: &str = "Purchase Receipt";
 
-struct Builder<'a> {
+/// Penyusun baris GL satu voucher.
+pub(crate) struct Builder<'a> {
     doc: &'a Value,
+    voucher_type: &'static str,
     company_currency: String,
     fiscal_year: String,
-    out: Vec<Posting>,
+    pub(crate) out: Vec<Posting>,
 }
 
 /// Satu baris GL: `debit` positif mendebit, negatif mengkredit (dibalik oleh `process_gl_map`).
-struct Line<'a> {
-    account: &'a str,
-    against: &'a str,
-    cost_center: Option<&'a str>,
-    project: Option<&'a str>,
-    debit: f64,
-    credit: f64,
+pub(crate) struct Line<'a> {
+    pub(crate) account: &'a str,
+    pub(crate) against: &'a str,
+    pub(crate) cost_center: Option<&'a str>,
+    pub(crate) project: Option<&'a str>,
+    pub(crate) debit: f64,
+    pub(crate) credit: f64,
     /// `debit_in_account_currency` / `credit_in_account_currency` eksplisit dari Python.
-    in_account: Option<(f64, f64)>,
-    remarks: Option<String>,
+    pub(crate) in_account: Option<(f64, f64)>,
+    pub(crate) remarks: Option<String>,
 }
 
-impl Builder<'_> {
-    fn add(&mut self, ctx: &mut Ctx<'_>, line: &Line<'_>) -> Result<()> {
+impl<'a> Builder<'a> {
+    pub(crate) fn new(ctx: &mut Ctx<'_>, doc: &'a Value, voucher_type: &'static str) -> Result<Builder<'a>> {
+        let company_name = text(doc, "company").to_string();
+        let Some(company) = record(ctx, "Company", &company_name)? else {
+            return Err(Error::not_found("Company", company_name));
+        };
+        let posting_date = date(doc, "posting_date").unwrap_or_else(|| ctx.now().date());
+        Ok(Builder {
+            doc,
+            voucher_type,
+            company_currency: text(&company, "default_currency").to_string(),
+            fiscal_year: get_fiscal_year(ctx, posting_date, Some(&company_name))?.0,
+            out: Vec::new(),
+        })
+    }
+
+    pub(crate) fn add(&mut self, ctx: &mut Ctx<'_>, line: &Line<'_>) -> Result<()> {
         let doc = self.doc;
         let account_currency = record(ctx, "Account", line.account)?
             .map_or_else(String::new, |a| text(&a, "account_currency").to_string());
@@ -77,9 +94,13 @@ impl Builder<'_> {
                 company: owned("company"),
                 posting_date: date(doc, "posting_date"),
                 fiscal_year: Some(self.fiscal_year.clone()),
-                voucher_type: Some(DOCTYPE.into()),
+                voucher_type: Some(self.voucher_type.into()),
                 voucher_no: owned("name"),
-                voucher_subtype: Some(DOCTYPE.into()),
+                voucher_subtype: Some(if self.voucher_type == DOCTYPE {
+                    DOCTYPE.into()
+                } else {
+                    stock_gl::get_voucher_subtype(self.voucher_type, doc)
+                }),
                 account: Some(line.account.into()),
                 against: Some(line.against.into()),
                 cost_center: line.cost_center.map(str::to_string),
@@ -284,13 +305,7 @@ pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
     let Some(company) = record(ctx, "Company", &company_name)? else {
         return Err(Error::not_found("Company", company_name));
     };
-    let posting_date = date(doc, "posting_date").unwrap_or_else(|| ctx.now().date());
-    let mut b = Builder {
-        doc,
-        company_currency: text(&company, "default_currency").to_string(),
-        fiscal_year: get_fiscal_year(ctx, posting_date, Some(&company_name))?.0,
-        out: Vec::new(),
-    };
+    let mut b = Builder::new(ctx, doc, DOCTYPE)?;
     let name = text(doc, "name").to_string();
     let mut accounts = get_inventory_account_map(ctx, doc)?;
     let mut stock = Vec::new();

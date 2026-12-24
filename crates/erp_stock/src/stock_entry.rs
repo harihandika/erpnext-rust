@@ -10,7 +10,9 @@
 
 use std::collections::HashMap;
 
-use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{
+    Posting, PostingOptions, make_gl_entries, process_gl_map, reverse_gl_entries,
+};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{fallback_rate, make_sl_entries, outgoing_rate, posting_datetime};
 use erp_stock_core::putaway::validate_putaway_capacity;
@@ -29,6 +31,7 @@ use frappe_core::{Ctx, Result};
 use crate::common::{Precision, decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::material_request::update_from_stock_entry;
 use crate::pick_list::{self, TransferLine, check_stock_entry};
+use crate::purchase_receipt_gl::{Builder, Line};
 use crate::repost::repost;
 use crate::tracking::attach_bundles;
 use crate::{StockEntry, inspection};
@@ -102,6 +105,147 @@ impl StockEntry {
             }
         }
         Ok(())
+    }
+
+    /// `base_amount` biaya tambahan dalam mata uang company.
+    fn set_base_costs(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let company = row_of(ctx, "Company", s(&self.company))?;
+        let currency = text(&company, "default_currency").to_string();
+        let p = Precision::of(ctx);
+        for (i, cost) in self.additional_costs.iter_mut().enumerate() {
+            let Some(account) = set(&cost.expense_account).map(str::to_string) else {
+                return throw(format!(
+                    "Row #{}: Expense Account is required in Additional Costs",
+                    i + 1
+                ));
+            };
+            let own = text(&row_of(ctx, "Account", &account)?, "account_currency").to_string();
+            cost.account_currency = Some(if own.is_empty() {
+                currency.clone()
+            } else {
+                own.clone()
+            });
+            if own.is_empty() || own == currency {
+                cost.exchange_rate = Decimal::ONE;
+            } else if cost.exchange_rate.is_zero() {
+                return throw(format!(
+                    "Row #{}: Exchange Rate is required in Additional Costs",
+                    i + 1
+                ));
+            }
+            cost.base_amount = decimal(p.money(float(cost.amount) * float(cost.exchange_rate)));
+        }
+        Ok(())
+    }
+
+    /// `get_additional_cost_split`: (indeks baris masuk, akun, nilai akun, nilai dasar). Dibagi menurut
+    /// `basic_amount`, atau qty bila semuanya nol.
+    fn cost_split(&self, p: Precision) -> Vec<(usize, String, f64, f64)> {
+        let produces = self.produces();
+        let incoming: Vec<usize> = (0..self.items.len())
+            .filter(|i| {
+                let row = &self.items[*i];
+                if produces {
+                    row.is_finished_item
+                } else {
+                    set(&row.t_warehouse).is_some()
+                }
+            })
+            .collect();
+        let mut basis: Vec<f64> = incoming
+            .iter()
+            .map(|i| float(self.items[*i].basic_amount))
+            .collect();
+        if basis.iter().sum::<f64>() == 0.0 {
+            basis = incoming
+                .iter()
+                .map(|i| float(self.items[*i].transfer_qty))
+                .collect();
+        }
+        let total: f64 = basis.iter().sum();
+        if total == 0.0 {
+            return Vec::new();
+        }
+        let weights: Vec<f64> = basis.iter().map(|b| b / total).collect();
+        let mut accounts: Vec<(String, f64, f64)> = Vec::new();
+        for cost in &self.additional_costs {
+            let account = s(&cost.expense_account);
+            let (amount, base) = (float(cost.amount), float(cost.base_amount));
+            match accounts.iter_mut().find(|(a, _, _)| a == account) {
+                Some(found) => {
+                    found.1 += amount;
+                    found.2 += base;
+                }
+                None => accounts.push((account.to_string(), amount, base)),
+            }
+        }
+        let mut split = Vec::new();
+        for (account, amount, base) in accounts {
+            let amounts = split_by_weights(p, amount, &weights);
+            let bases = split_by_weights(p, base, &weights);
+            for ((row, amount), base) in incoming.iter().zip(amounts).zip(bases) {
+                split.push((*row, account.clone(), amount, base));
+            }
+        }
+        split
+    }
+
+    /// `distribute_additional_costs` dan `update_valuation_rate`.
+    fn distribute_costs(&mut self, p: Precision) {
+        if !self.items.iter().any(|r| set(&r.t_warehouse).is_some()) {
+            self.additional_costs.clear();
+        }
+        self.total_additional_costs = self.additional_costs.iter().map(|c| c.base_amount).sum();
+        let split = self.cost_split(p);
+        for row in &mut self.items {
+            row.additional_cost = Decimal::ZERO;
+        }
+        for (i, _, _, base) in split {
+            let row = &mut self.items[i];
+            row.additional_cost = decimal(p.money(float(row.additional_cost) + base));
+        }
+        for row in &mut self.items {
+            let extra = float(row.additional_cost) + float(row.landed_cost_voucher_amount);
+            row.amount = decimal(p.money(float(row.basic_amount) + extra));
+            let quantity = float(row.transfer_qty);
+            if quantity != 0.0 {
+                row.valuation_rate = decimal(float(row.basic_rate) + extra / quantity);
+            }
+        }
+    }
+
+    /// `_append_additional_cost_gl_entries`: akun biaya dikredit, akun selisih baris didebit kembali.
+    fn cost_entries(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Posting>> {
+        let p = Precision::of(ctx);
+        let doc = serde_json::to_value(self)?;
+        let mut builder = Builder::new(ctx, &doc, "Stock Entry")?;
+        for (i, account, amount, base) in self.cost_split(p) {
+            if amount == 0.0 && base == 0.0 {
+                continue;
+            }
+            let row = &self.items[i];
+            let against = s(&row.expense_account);
+            let line = Line {
+                account: &account,
+                against,
+                cost_center: set(&row.cost_center),
+                project: set(&row.project),
+                debit: 0.0,
+                credit: base,
+                in_account: Some((0.0, amount)),
+                remarks: None,
+            };
+            builder.add(ctx, &line)?;
+            let line = Line {
+                account: against,
+                against: &account,
+                credit: -base,
+                in_account: None,
+                ..line
+            };
+            builder.add(ctx, &line)?;
+        }
+        Ok(builder.out)
     }
 
     /// `validate_material_request`: item baris harus sama dengan baris Material Request yang dirujuk.
@@ -284,10 +428,12 @@ impl StockEntry {
         }
         let (mut incoming, mut outgoing) = (0.0, 0.0);
         for row in &mut self.items {
-            let amount = p.money(float(row.transfer_qty) * float(row.basic_rate));
-            row.basic_amount = decimal(amount);
-            row.amount = row.basic_amount;
+            row.basic_amount = decimal(p.money(float(row.transfer_qty) * float(row.basic_rate)));
             row.valuation_rate = row.basic_rate;
+        }
+        self.distribute_costs(p);
+        for row in &self.items {
+            let amount = float(row.amount);
             if set(&row.t_warehouse).is_some() {
                 incoming += amount;
             }
@@ -393,6 +539,7 @@ impl StockEntry {
                 &[
                     ("basic_rate", number(row.basic_rate)),
                     ("basic_amount", number(row.basic_amount)),
+                    ("additional_cost", number(row.additional_cost)),
                     ("amount", number(row.amount)),
                     ("valuation_rate", number(row.valuation_rate)),
                 ],
@@ -419,7 +566,21 @@ impl StockEntry {
             book_expenses_added_to_stock: true,
             ..GlOptions::default()
         };
-        stock_gl::make_gl_entries(ctx, "Stock Entry", &serde_json::to_value(self)?, &options)
+        let doc = serde_json::to_value(self)?;
+        if self.additional_costs.is_empty()
+            || self.base.docstatus != DocStatus::Submitted
+            || !flag(
+                &row_of(ctx, "Company", s(&self.company))?,
+                "enable_perpetual_inventory",
+            )
+        {
+            return stock_gl::make_gl_entries(ctx, "Stock Entry", &doc, &options);
+        }
+        let accounts = stock_gl::get_inventory_account_map(ctx, &doc)?;
+        let mut entries = stock_gl::compose(ctx, "Stock Entry", &doc, accounts, &options)?;
+        entries.extend(self.cost_entries(ctx)?);
+        let entries = process_gl_map(ctx, entries, true)?;
+        make_gl_entries(ctx, entries, PostingOptions::default())
     }
 }
 
@@ -463,9 +624,6 @@ impl Controller for StockEntry {
         {
             return throw("Stock Entry linked to Work Order, order, or transit is not supported yet");
         }
-        if !self.additional_costs.is_empty() {
-            return throw("Additional costs are not supported yet");
-        }
         if self.from_bom || set(&self.bom_no).is_some() {
             return throw("Stock Entry from a BOM is not supported yet");
         }
@@ -476,6 +634,7 @@ impl Controller for StockEntry {
         self.set_item_details(ctx)?;
         self.check_material_requests(ctx)?;
         self.check_pick_list(ctx)?;
+        self.set_base_costs(ctx)?;
         self.set_rates(ctx)?;
         for (i, row) in self.items.iter_mut().enumerate() {
             row.base.idx = i64::try_from(i + 1).unwrap_or(i64::MAX);
@@ -503,4 +662,19 @@ impl Controller for StockEntry {
         update_from_stock_entry(ctx, &self.base.name, false)?;
         pick_list::update_from_stock_entry(ctx, &self.base.name, false)
     }
+}
+
+/// `split_by_weights`: total berjalan yang dibulatkan, sehingga bagiannya berjumlah tepat `amount`.
+fn split_by_weights(p: Precision, amount: f64, weights: &[f64]) -> Vec<f64> {
+    let (mut previous, mut cumulative) = (0.0, 0.0);
+    weights
+        .iter()
+        .map(|weight| {
+            cumulative += weight;
+            let total = p.money(amount * cumulative);
+            let share = p.money(total - previous);
+            previous = total;
+            share
+        })
+        .collect()
 }
