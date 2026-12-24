@@ -5,7 +5,7 @@ Crate: `erp_quality` (fase 0).
 Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 **Jumlah tugas:** 22  
-**Selesai:** 11 tugas, 13 dari 26 poin  
+**Selesai:** 12 tugas, 14 dari 26 poin  
 **Total poin relatif:** 26  
 **Sebaran ukuran:** S 20, M 2
 
@@ -48,7 +48,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| QMS-07-001 | - | Laporan (Script Report): Review | S | 0 | `erp_quality` | FRM-08-001, QMS-02-002 | 36 baris Python, 0 baris JS filter; DocType acuan: Quality Action |
+| QMS-07-001 | selesai | Laporan (Script Report): Review | S | 0 | `erp_quality` | FRM-08-001, QMS-02-002 | 24 Des 2026 (sesi crm-projects): Laporan. |
 
 ## QMS-08 Job terjadwal dan event
 
@@ -64,8 +64,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`.
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| QMS-09-001 | dikerjakan | Endpoint API di `quality_management/doctype/quality_feedback/quality_feedback.py` (1) | S | 0 | `erp_quality` | FRM-06-002 | 23 Des 2026 (sesi crm-projects): `set_parameters` di `/api/method/erpnext.quality_management.doctype.quality_feedback.quality_feedback.set_parameters` (POST,... |
-| QMS-09-002 | selesai | Endpoint API di `quality_management/doctype/quality_procedure/quality_procedure.py` (2) | S | 0 | `erp_quality` | FRM-06-002 | 23 Des 2026 (sesi crm-projects): `add_node` dan `get_children` (sudah ada sebelumnya, tes lulus). |
+| QMS-09-001 | dikerjakan | Endpoint API di `quality_management/doctype/quality_feedback/quality_feedback.py` (1) | S | 0 | `erp_quality` | FRM-06-002 | 24 Des 2026 (sesi crm-projects): set_parameters` di `/api/method`; kontrak asli lewat `run_doc_method`. |
+| QMS-09-002 | selesai | Endpoint API di `quality_management/doctype/quality_procedure/quality_procedure.py` (2) | S | 0 | `erp_quality` | FRM-06-002 | 24 Des 2026 (sesi crm-projects): add_node` dan `get_children`. |
 
 ## QMS-10 UI (bergantung keputusan frontend)
 

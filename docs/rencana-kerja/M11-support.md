@@ -5,7 +5,7 @@ Crate: `erp_maintenance` (fase 5), `erp_support` (fase 5).
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core`.
 
 **Jumlah tugas:** 31  
-**Selesai:** 8 tugas, 12 dari 57 poin  
+**Selesai:** 10 tugas, 14 dari 57 poin  
 **Total poin relatif:** 57  
 **Sebaran ukuran:** S 23, M 6, L 2
 
@@ -39,8 +39,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 | SUP-02-001 | dikerjakan | Master: Issue | L | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 23 Des 2026 (sesi crm-projects): Issue. Belum: perilaku dari Communication, `split_issue`. |
 | SUP-02-002 | selesai | Master: Issue Priority | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG). |
 | SUP-02-003 | selesai | Master: Issue Type | S | 5 | `erp_support` | SUP-01-001, FRM-04-002 | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_support/tests/plain.rs (memory+PG). |
-| SUP-02-004 | dikerjakan | Master: Service Level Agreement | L | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 23 Des 2026 (sesi crm-projects): SLA. Kondisi SLA tidak dievaluasi (tanpa `safe_eval`; SLA berkondisi tidak pernah dipilih). |
-| SUP-02-005 | selesai | Master: Warranty Claim | M | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 23 Des 2026 (sesi crm-projects): Warranty Claim (peringatan Serial No hanya `msgprint` di Python). |
+| SUP-02-004 | dikerjakan | Master: Service Level Agreement | L | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 24 Des 2026 (sesi crm-projects): SLA. Kondisi tidak dievaluasi (tanpa `safe_eval`). |
+| SUP-02-005 | selesai | Master: Warranty Claim | M | 5 | `erp_support` | SUP-01-001, FRM-04-002 | 24 Des 2026 (sesi crm-projects): Warranty Claim, termasuk detail pelanggan bawaan. |
 
 ## SUP-03 Settings
 
@@ -64,8 +64,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SUP-06-001 | - | `make_task`: Issue -> Task | S | 5 | `erp_support` | FRM-04-002, SUP-02-001, PRJ-02-006 | Crate ditentukan oleh DocType tujuan |
-| SUP-06-002 | selesai | `make_maintenance_visit`: Warranty Claim -> Maintenance Visit | S | 5 | `erp_maintenance` | FRM-04-002, SUP-02-005, MNT-05-002 | 23 Des 2026 (sesi crm-projects): Ada di `erp_maintenance::visit::make_visit_from_warranty_claim`. |
+| SUP-06-001 | selesai | `make_task`: Issue -> Task | S | 5 | `erp_support` | FRM-04-002, SUP-02-001, PRJ-02-006 | 24 Des 2026 (sesi crm-projects): make_task`. |
+| SUP-06-002 | selesai | `make_maintenance_visit`: Warranty Claim -> Maintenance Visit | S | 5 | `erp_maintenance` | FRM-04-002, SUP-02-005, MNT-05-002 | 24 Des 2026 (sesi crm-projects): Di `erp_maintenance::visit`. |
 
 ## SUP-07 Laporan
 
@@ -73,7 +73,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SUP-07-001 | - | Laporan (Script Report): First Response Time for Issues | S | 5 | `erp_support` | FRM-08-001, SUP-02-001 | 55 baris Python, 50 baris JS filter; DocType acuan: Issue |
+| SUP-07-001 | selesai | Laporan (Script Report): First Response Time for Issues | S | 5 | `erp_support` | FRM-08-001, SUP-02-001 | 24 Des 2026 (sesi crm-projects): Laporan. |
 | SUP-07-002 | - | Laporan (Script Report): Issue Analytics | M | 5 | `erp_support` | FRM-08-001, SUP-02-001 | 239 baris Python, 140 baris JS filter; DocType acuan: Issue |
 | SUP-07-003 | - | Laporan (Script Report): Issue Summary | M | 5 | `erp_support` | FRM-08-001, SUP-02-001 | 384 baris Python, 74 baris JS filter; DocType acuan: Issue |
 | SUP-07-004 | - | Laporan (Script Report): Support Hour Distribution | S | 5 | `erp_support` | FRM-08-001, SUP-02-001 | 112 baris Python, 27 baris JS filter; DocType acuan: Issue |
@@ -84,12 +84,12 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SUP-08-001 | selesai | Job hourly: `erpnext.support.doctype.service_level_agreement.service_level_agreement.fail_overdue_agreements` | S | 5 | `erp_support` | FRM-07-002 | 23 Des 2026 (sesi crm-projects): Tiga job terjadwal. |
+| SUP-08-001 | selesai | Job hourly: `erpnext.support.doctype.service_level_agreement.service_level_agreement.fail_overdue_agreements` | S | 5 | `erp_support` | FRM-07-002 | 24 Des 2026 (sesi crm-projects): Job dan `Contact.on_trash`. |
 | SUP-08-002 | - | Job daily_maintenance: `erpnext.support.doctype.issue.issue.auto_close_tickets` | S | 5 | `erp_support` | FRM-07-002 | - |
 | SUP-08-003 | - | Job daily_maintenance: `erpnext.support.doctype.service_level_agreement.service_level_agreement.check_agreement_status` | S | 5 | `erp_support` | FRM-07-002 | - |
 | SUP-08-004 | dikerjakan | Event `*`.validate -> `erpnext.support.doctype.service_level_agreement.service_level_agreement.apply` | S | 5 | `erp_support` | FRM-04-005 | 23 Des 2026 (sesi crm-projects): `apply` hanya untuk Issue, bukan `*`. |
 | SUP-08-005 | - | Event `Communication`.on_update -> `erpnext.support.doctype.service_level_agreement.service_level_agreement.on_communication_update` | S | 5 | `erp_support` | FRM-04-005 | - |
-| SUP-08-006 | - | Event `Communication`.on_update -> `erpnext.support.doctype.issue.issue.set_first_response_time` | S | 5 | `erp_support` | FRM-04-005 | - |
+| SUP-08-006 | dikerjakan | Event `Communication`.on_update -> `erpnext.support.doctype.issue.issue.set_first_response_time` | S | 5 | `erp_support` | FRM-04-005 | 24 Des 2026 (sesi crm-projects): set_first_response_time`; berjalan setelah DocType Communication ada. |
 | SUP-08-007 | - | Event `Communication`.on_update -> `erpnext.support.doctype.issue.issue.reopen_issue_without_sla` | S | 5 | `erp_support` | FRM-04-005 | - |
 | SUP-08-008 | selesai | Event `Contact`.on_trash -> `erpnext.support.doctype.issue.issue.update_issue` | S | 5 | `erp_support` | FRM-04-005 | 23 Des 2026 (sesi crm-projects): `Contact.on_trash`. |
 
@@ -99,8 +99,8 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_setup`, `erp_stock_core
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SUP-09-001 | dikerjakan | Endpoint API di `support/doctype/issue/issue.py` (4) | S | 5 | `erp_support` | FRM-06-002 | 23 Des 2026 (sesi crm-projects): `set_status`, `set_multiple_status` sebagai fungsi, belum di `/api/method`. |
-| SUP-09-002 | - | Endpoint API di `support/doctype/service_level_agreement/service_level_agreement.py` (4) | S | 5 | `erp_support` | FRM-06-002 | get_service_level_agreement_filters, get_sla_doctypes, get_user_time, reset_service_level_agreement |
+| SUP-09-001 | dikerjakan | Endpoint API di `support/doctype/issue/issue.py` (4) | S | 5 | `erp_support` | FRM-06-002 | 24 Des 2026 (sesi crm-projects): Tanpa `split_issue` dan `make_issue_from_communication`. |
+| SUP-09-002 | dikerjakan | Endpoint API di `support/doctype/service_level_agreement/service_level_agreement.py` (4) | S | 5 | `erp_support` | FRM-06-002 | 24 Des 2026 (sesi crm-projects): Terdaftar; `get_user_time` memakai waktu sistem. |
 
 ## SUP-10 UI (bergantung keputusan frontend)
 

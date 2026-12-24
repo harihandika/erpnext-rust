@@ -1,66 +1,44 @@
 # Serah terima: ERPNext -> Rust, fase 0
 
-**Tanggal:** 23 Des 2026  
-**Lokasi:** `C:\Users\danar\Project\2026\erpnext-rust`, repo GitHub privat [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust) (branch `main`). Di laptop lain: `gh repo clone harihandika/erpnext-rust`.  
+**Tanggal:** 24 Des 2026  
+**Lokasi:** `C:\Users\danar\Project\2026\erpnext-rust`, repo GitHub publik [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust) (branch `main`). Di laptop lain: `gh repo clone harihandika/erpnext-rust`.  
 **Sumber acuan:** `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`). Kode Frappe acuan diambil dari frappe/frappe `develop`.
 
-## Lanjutkan di sini (23 Des 2026 malam): 4 branch sesi belum digabung
+## Lanjutkan di sini (24 Des 2026): keempat branch sesi sudah digabung
 
-`main` = `19c889c` (CI hijau, 389 tes). Pekerjaan sesudahnya ada di empat branch sesi, semuanya sudah di-push dan
-worktree-nya bersih (tidak ada kerja yang hilang bila sesi dihapus). Rincian per tugas ada di `docs/sesi/<nama>.md`
-**di branch masing-masing** (belum ada di `main`).
+`main` memuat hasil keempat sesi (trx-engine, accounts, stock, crm-projects). CI gabungan (run 51522038919, commit
+`22c3224`) lulus: **535 tes, 0 gagal**, di memori dan PostgreSQL.
 
-| Branch | Commit terakhir | Commit hijau terakhir | Masalah terbuka |
+Status 1.517 tugas: **228 selesai, 366 dikerjakan (sebagian), 922 belum**, 1 menunggu keputusan.
+
+| Kelompok | Selesai | Dikerjakan | Belum |
 |---|---|---|---|
-| `claude/trx-engine-881cf6` | `1b5f71d` | `1b5f71d` | tidak ada; usul status 17 selesai, 23 dikerjakan dari 40 TRX |
-| `claude/accounts-f080c3` | `1b6ee3f` | `cc5dc8d` | clippy `type_complexity` di `crates/erp_accounts/src/reports/billing_gap.rs:353` |
-| `claude/stock-d33655` | `e774979` (CI belum selesai saat ditulis) | lihat docs/sesi/stock.md | `03d517f`: import `Decimal` tak terpakai dan `&mut Vec` di `crates/erp_stock/src/reports/ageing.rs` |
-| `claude/crm-projects-ccf7c8` | `7c24bba` | kelima crate-nya lulus; run merah karena tes lain | 4 tes PG `erp-accounts --test banking` gagal "out of shared memory" |
+| Mesin transaksi (TRX) | 17 | 21 | 2 |
+| Accounts | 60 | 152 | 168 |
+| Stock | 23 | 127 | 144 |
+| CRM, Projects, Support, Maintenance, Quality | 59 | 32 | 101 |
+| Modul lain | 69 | 34 | 507 (+1 menunggu) |
 
-Kenapa lambat: Accounts (~280 tugas tersisa) dan Stock (~250) adalah modul terbesar; satu putaran CI ~7 menit;
-CI sempat mati karena billing GitHub (sudah beres: repo kini **publik**, Actions gratis); lalu sesi Accounts dan Stock
-kena batas kuota 5 jam (reset 19:40 WIB).
+Rincian per tugas (yang ada dan yang belum) ada di [docs/sesi/](sesi/) dan [status.json](rencana-kerja/status.json).
 
-Urutan menggabungkan ke `main` (hanya bila pengguna meminta):
-1. Perbaiki dua error clippy di atas di branch Accounts dan Stock, tunggu CI hijau.
-2. Gabung `trx-engine` dulu: berisi perbaikan tes PG `6a14536` (skema tes dibuat/dihapus bertahap) dan tambahan
-   `frappe_core` (`Ctx::rollback_only`, `users::add_roles`, `document::to_row/from_row` publik). Accounts sudah diizinkan
-   cherry-pick `6a14536`; konflik di `pg.rs` mungkin muncul, ambil versi trx-engine.
-3. Lalu `accounts`, `stock`, `crm-projects`. `erp_crm` dan `erp_maintenance` kini bergantung pada `erp_support`
-   (Cargo.lock ikut berubah).
-4. Bila "out of shared memory" masih muncul sesudah digabung, naikkan `max_locks_per_transaction` service
-   PostgreSQL di `.github/workflows/ci.yml`.
-5. Pindahkan status `docs/sesi/*.md` ke `status.json` (skrip seperti di commit `be5866d`), `python -I tools/gen_plan.py`.
+Sisa yang dicatat tiap sesi:
+- **Accounts:** retur dan loyalty di POS Invoice, Accounting Dimension, Promotional Scheme, Financial Report Template,
+  Consolidated Financial Statement, ACC-09-027/048, `item_query` POS. Banyak laporan belum punya golden test.
+- **Stock:** Stock Valuation Comparison, Valuation Rate Breakdown, `expected_valuation`, Inventory Dimension,
+  disassemble/batch split/legacy valuation, subkontrak, uji banding Python, UI.
+- **CRM dkk:** sebagian menunggu fitur inti; mapper menghasilkan dokumen tanpa `set_missing_values`.
+- **Fitur inti yang ditunggu:** Communication/email, `run_doc_method`, `msgprint`, `safe_eval`/Jinja, Kanban Board,
+  penomoran `autoincrement` (dan update dokumen bernama bigint di `PgStore`).
 
-Sambungan yang masih harus dibuat antar modul (dari laporan TRX):
-- Accounts: panggil `budget_controller::validate_gl_map` di posting GL; buat controller Pricing Rule (Promotional
-  Scheme baru menghitung, belum bisa menyimpan).
-- Buying: `budget_controller::validate_document` saat submit.
-- Stock/Subcontracting: panggil controller subkontrak dari hook dokumen; Serial and Batch Bundle belum ada.
-- Modul pemilik posting: daftarkan endpoint pratinjau ledger.
-- Masih ditunggu dari inti: Communication/email, `run_doc_method`, `safe_eval`/Jinja, Kanban Board.
+Belum tersambung:
+- `erpnext_server::registry()` hanya mendaftarkan `erp_quality`, `erp_transactions`, dan method inti. Controller dan
+  endpoint modul lain (termasuk Accounts dan Stock) **belum dilayani server**.
+- Sales Order dan Purchase Order belum memanggil `set_missing_values` dan `accounts_controller::validate`.
+- Buying belum memanggil `budget_controller::validate_document` saat submit.
+- Controller subkontrak belum dipanggil dari hook dokumen Stock/Subcontracting.
 
-Repo sekarang publik: jangan commit kredensial, token, atau data pribadi.
-
-## Sesi paralel 23 Des 2026 (4 sesi lokal, digabung ke `main`)
-
-Empat sesi bekerja di worktree dan branch sendiri, lalu digabung ke `main` tanpa konflik. Catatan rinci per tugas
-(yang ada, yang belum, sha CI) ada di [docs/sesi/](sesi/); statusnya sudah dipindahkan ke
-[status.json](rencana-kerja/status.json) (115 tugas diperbarui; total 191 selesai, 143 dikerjakan, 1182 belum).
-
-| Sesi | Crate | Isi utama | Catatan |
-|---|---|---|---|
-| trx-engine | `erp_transactions` | dasar `accounts_controller`, `stock_controller`, `selling/buying_controller`, `get_item_details`, Pricing Rule, GL persediaan, `set_missing_values`, sebagian endpoint TRX-09 | golden test untuk jadwal pembayaran, valuasi, komisi, Pricing Rule, GL persediaan; [trx-engine.md](sesi/trx-engine.md) |
-| accounts | `erp_accounts`, `erp_accounts_core` | PCV, Budget, Cost Center Allocation, Dunning, Bank Reconciliation, Accounting Period, Exchange Rate Revaluation, Payment Reconciliation (sebagian), laporan GL/TB/BS/P&L/AR/AP + 10 laporan lain | sebagian laporan golden vs Python; [accounts.md](sesi/accounts.md) |
-| stock | `erp_stock`, `erp_stock_core` | Item, Batch, Serial No, repost Material Transfer, Quality Inspection, Material Request, Stock Balance, Pick List | Serial and Batch Bundle belum; [stock.md](sesi/stock.md) |
-| crm-projects | `erp_crm`, `erp_projects`, `erp_support`, `erp_maintenance`, `erp_quality` | Lead, Opportunity, Prospect, Contract, Campaign, Appointment, Project/Task, Issue, SLA, Warranty Claim, Maintenance Schedule/Visit | laporan, email, mapper belum; [crm-projects.md](sesi/crm-projects.md) |
-
-Perlu ditindaklanjuti:
-- Crate modul (Accounts, Stock, Selling, Buying) belum memanggil controller di `erp_transactions`; ini langkah berikutnya yang paling penting.
-- `erp_crm` mengosongkan `autoname` CRM Note dan Prospect Opportunity sebagai workaround: inti memberi baris anak nama hash pada kolom bigint di PostgreSQL. Perbaikan yang benar di `frappe_core`.
-- Permintaan ke `frappe_core` dari sesi: `run_doc_method`, `msgprint`, DocType email (Communication, Email Template), evaluator kondisi dan Jinja.
-- `erp_transactions::register` belum dipanggil di `erpnext_server::registry()` (server baru mendaftarkan Quality).
-- `tools/golden/__pycache__` dikeluarkan dari git dan masuk `.gitignore`.
+Branch dan worktree sesi (`.claude/worktrees/`) sudah tergabung; aman dihapus. Repo sekarang **publik**: jangan commit
+kredensial, token, atau data pribadi.
 
 ## Sesi malam 22-23 Des 2026 (cloud, tanpa pengawasan)
 
@@ -122,7 +100,7 @@ Menulis ulang ERPNext ke Rust modul demi modul. Langkah ini mengikuti [ADR-001](
 
 ## Yang sudah jadi (terverifikasi)
 
-Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `be5866d` (23 Des 2026, gabungan 4 sesi) lulus: **389 tes, 0 gagal** di memori dan di PostgreSQL.
+Verifikasi utama sekarang lewat **CI GitHub Actions** (ubuntu; [ci.yml](../.github/workflows/ci.yml)): fmt, clippy `--all-features -D warnings`, lalu tes di memori dan di PostgreSQL 18 (container sekali pakai). Run terakhir untuk commit `22c3224` (24 Des 2026, gabungan 4 sesi) lulus: **535 tes, 0 gagal** di memori dan di PostgreSQL.
 
 **Bench ERPNext sungguhan** ([bench.yml](../.github/workflows/bench.yml), jalan saat file workflow atau `tools/bench/` berubah, atau manual dengan `gh workflow run bench.yml --repo harihandika/erpnext-rust`, sekitar 25 menit). Workflow ini membuat bench sekali pakai seperti CI ERPNext: `pilot`, Frappe `develop`, ERPNext `d3b730007`, dan site PostgreSQL dari `new-site` dengan password scram. Gunicorn dan worker Python ikut jalan. Lalu `erpnext-server` diuji dengan [smoke.py](../tools/bench/smoke.py) dan [prepare.py](../tools/bench/prepare.py). Run `51081233614` (commit `0759065`, dengan pool koneksi) lulus semua 34 pemeriksaan:
   - Penerusan ke Python berjalan: token API, body POST, error, dan desk.
@@ -264,9 +242,12 @@ Aturan:
 
 ## Langkah berikutnya (urut)
 
-1. Sambungkan controller `erp_transactions` ke dokumen di crate modul: Sales/Purchase Invoice, Sales/Purchase Order, Delivery Note, Purchase Receipt, Stock Entry (validasi, `set_missing_values`, Pricing Rule, GL persediaan), lalu cek anggaran, jadwal pembayaran dari Order, dan `update_stock` di invoice.
-2. Fungsi inti yang diminta sesi modul: `run_doc_method`, `msgprint`, nama baris anak untuk kolom bigint, Communication/Email Template.
-3. Stock: Serial and Batch Bundle (STK-05-011), Putaway Rule, `reserved_qty`/`ordered_qty` di Bin.
-4. Selling dan Buying (Quotation, Supplier Quotation, retur) setelah langkah 1; lalu Manufacturing dan Subcontracting.
-5. Differential test ujung ke ujung (FRM-11-001) di bench ERPNext dan Rust: GL, SLE, outstanding.
-6. Uji `erpnext-server` di salinan database produksi (butuh pemilik), dan keputusan frontend (FRM-01-003).
+Usul: selesaikan dulu satu alur yang benar-benar dipakai (beli, terima barang, jual, bayar) sampai bisa dicoba dari
+ujung ke ujung, sebelum mengejar modul lain.
+
+1. Daftarkan `register` modul Accounts, Stock, Selling, Buying di `erpnext_server::registry()`.
+2. Sambungkan Sales/Purchase Order ke controller `erp_transactions`.
+3. Uji alur itu lewat server di salinan database ERPNext, bandingkan GL, SLE, dan outstanding dengan Python (FRM-11-001).
+4. Fitur inti yang ditunggu: `run_doc_method`, `msgprint`, Communication/Email Template.
+5. Sisa Accounts dan Stock, lalu Selling, Buying, Manufacturing, Subcontracting.
+6. Keputusan frontend (FRM-01-003).
