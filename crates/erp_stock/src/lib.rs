@@ -9,6 +9,7 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod action_api;
 pub mod bin_qty;
 pub mod closing;
 mod common;
@@ -76,6 +77,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     stock_reservation::register(reg);
     quick_stock_balance::register(reg);
     voucher_api::register(reg);
+    action_api::register(reg);
     item_api::register(reg);
     reports::register(reg);
     Ok(reg)
