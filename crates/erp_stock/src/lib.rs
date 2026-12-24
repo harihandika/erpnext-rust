@@ -31,6 +31,7 @@ pub mod reorder;
 pub mod reports;
 mod repost;
 pub mod reposting;
+mod returns;
 pub mod sabb_api;
 pub mod shipment;
 pub mod stock_entry;

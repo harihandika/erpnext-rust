@@ -33,7 +33,7 @@ use crate::common::{decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::repost::repost;
 use crate::tracking::attach_bundles;
 use crate::{
-    DeliveryNote, PurchaseReceipt, inspection, packing_slip, purchase_receipt_gl, stock_reservation,
+    DeliveryNote, PurchaseReceipt, inspection, packing_slip, purchase_receipt_gl, returns, stock_reservation,
 };
 
 /// Entri aktif satu voucher.
@@ -78,8 +78,11 @@ macro_rules! prepare {
         if $doc.items.is_empty() {
             return throw("Items table cannot be empty");
         }
-        if $doc.is_return {
-            return throw(concat!("Return is not supported yet for ", $label));
+        if $doc.is_return && set(&$doc.return_against).is_none() {
+            return throw(concat!(
+                "Return without Return Against is not supported yet for ",
+                $label
+            ));
         }
         let company_currency = text(&company, "default_currency").to_string();
         if set(&$doc.currency).is_none() {
@@ -116,6 +119,7 @@ fn float_of(v: &Value, key: &str) -> f64 {
 /// Lengkapi baris item: satuan, qty stok, gudang, cost center, dan akun beban (penjualan).
 fn complete_rows(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Row) -> Result<()> {
     let selling = doctype == "Delivery Note";
+    let is_return = erp_transactions::value::flag(doc, "is_return");
     let warehouse = text_of(doc, "set_warehouse").to_string();
     let header_center = text_of(doc, "cost_center").to_string();
     let cost_center = if header_center.is_empty() {
@@ -140,7 +144,7 @@ fn complete_rows(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Ro
         let factor = conversion_factor(ctx, &code, text_of(row, "uom"), &stock_uom)?;
         put(row, "conversion_factor", number(factor));
         let qty = float_of(row, "qty");
-        if qty < 0.0 {
+        if qty < 0.0 && !is_return {
             return throw(format!("Row #{idx}: Quantity must be positive"));
         }
         if float_of(row, "rate") < 0.0 {
@@ -238,18 +242,51 @@ fn validate_transaction(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, compa
         }
         buying_controller::update_valuation_rate(ctx, doctype, doc)?;
     }
+    if erp_transactions::value::flag(doc, "is_return") {
+        returns::validate(ctx, doctype, doc)?;
+    }
     inspection::validate(ctx, doctype, doc)
 }
 
-fn status_of(docstatus: DocStatus) -> Option<String> {
+fn status_of(docstatus: DocStatus, is_return: bool) -> Option<String> {
     Some(
         match docstatus {
             DocStatus::Draft => "Draft",
+            DocStatus::Submitted if is_return => "Return",
             DocStatus::Submitted => "To Bill",
             DocStatus::Cancelled => "Cancelled",
         }
         .into(),
     )
+}
+
+/// `attach_bundles` dengan serial/batch baris retur diambil dari baris asal.
+fn attach_returnable(
+    ctx: &mut Ctx<'_>,
+    doctype: &str,
+    against: &str,
+    is_return: bool,
+    entries: &mut [StockLedgerEntry],
+) -> Result<()> {
+    let child = format!("{doctype} Item");
+    let copies = if is_return {
+        returns::tracking(ctx, doctype, against, entries)?
+    } else {
+        HashMap::new()
+    };
+    let bundles = attach_bundles(ctx, &child, entries, &copies)?;
+    // `attach_bundles` tidak menulis bundle salinan ke baris (dipakai untuk kaki masuk transfer)
+    for detail in copies.keys() {
+        if let Some(name) = bundles.get(detail) {
+            store::set_value(
+                ctx.store,
+                &child,
+                detail,
+                &[("serial_and_batch_bundle", Value::from(name.as_str()))],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 impl PurchaseReceipt {
@@ -261,6 +298,14 @@ impl PurchaseReceipt {
             if !is_stock_item(ctx, i + 1, s(&row.item_code))?.0 {
                 continue;
             }
+            // retur keluar pada rate masuk penerimaan asal
+            let (incoming_rate, outgoing_rate) = if self.is_return {
+                let detail = s(&row.purchase_receipt_item);
+                let rate = returns::original_rate(ctx, "Purchase Receipt", s(&self.return_against), detail)?;
+                (Decimal::ZERO, decimal(rate))
+            } else {
+                (row.valuation_rate, Decimal::ZERO)
+            };
             entries.push(StockLedgerEntry {
                 item_code: row.item_code.clone(),
                 warehouse: row.warehouse.clone(),
@@ -271,7 +316,8 @@ impl PurchaseReceipt {
                 voucher_no: Some(self.base.name.clone()),
                 voucher_detail_no: Some(row.base.name.clone()),
                 actual_qty: row.stock_qty,
-                incoming_rate: row.valuation_rate,
+                incoming_rate,
+                outgoing_rate,
                 is_cancelled: cancelled,
                 ..StockLedgerEntry::default()
             });
@@ -316,14 +362,17 @@ impl Controller for PurchaseReceipt {
         }
         let header = (s(&self.company), s(&self.currency), s(&self.supplier));
         validate(ctx, header, &to_rows(&self.items)?, &[PR_PO])?;
-        validate_putaway_capacity(ctx, "Purchase Receipt", &to_rows(&self.items)?)?;
-        self.status = status_of(self.base.docstatus);
+        if !self.is_return {
+            validate_putaway_capacity(ctx, "Purchase Receipt", &to_rows(&self.items)?)?;
+        }
+        self.status = status_of(self.base.docstatus, self.is_return);
         Ok(())
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let mut entries = self.entries(ctx)?;
-        attach_bundles(ctx, "Purchase Receipt Item", &mut entries, &HashMap::new())?;
+        let against = s(&self.return_against).to_string();
+        attach_returnable(ctx, "Purchase Receipt", &against, self.is_return, &mut entries)?;
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         if flag(
@@ -333,7 +382,11 @@ impl Controller for PurchaseReceipt {
             let gl_map = purchase_receipt_gl::compose(ctx, &serde_json::to_value(&*self)?)?;
             make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         }
-        apply(ctx, &self.base.name, true, &to_rows(&self.items)?, &[PR_PO])
+        let rows = to_rows(&self.items)?;
+        if self.is_return {
+            returns::update_original(ctx, "Purchase Receipt", &against, &rows)?;
+        }
+        apply(ctx, &self.base.name, true, &rows, &[PR_PO])
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -352,7 +405,11 @@ impl Controller for PurchaseReceipt {
             &self.base.name,
             PostingOptions::default(),
         )?;
-        apply(ctx, &self.base.name, false, &to_rows(&self.items)?, &[PR_PO])
+        let rows = to_rows(&self.items)?;
+        if self.is_return {
+            returns::update_original(ctx, "Purchase Receipt", s(&self.return_against), &rows)?;
+        }
+        apply(ctx, &self.base.name, false, &rows, &[PR_PO])
     }
 }
 
@@ -364,7 +421,20 @@ impl DeliveryNote {
             if !is_stock_item(ctx, i + 1, s(&row.item_code))?.0 {
                 continue;
             }
+            // retur masuk pada nilai keluar pengiriman asal
+            let incoming_rate = if self.is_return {
+                let detail = s(&row.dn_detail);
+                decimal(returns::original_rate(
+                    ctx,
+                    "Delivery Note",
+                    s(&self.return_against),
+                    detail,
+                )?)
+            } else {
+                Decimal::ZERO
+            };
             entries.push(StockLedgerEntry {
+                incoming_rate,
                 item_code: row.item_code.clone(),
                 warehouse: row.warehouse.clone(),
                 company: self.company.clone(),
@@ -439,21 +509,26 @@ impl Controller for DeliveryNote {
         *self = serde_json::from_value(doc)?;
         let header = (s(&self.company), s(&self.currency), s(&self.customer));
         validate(ctx, header, &to_rows(&self.items)?, &[DN_SO])?;
-        self.status = status_of(self.base.docstatus);
+        self.status = status_of(self.base.docstatus, self.is_return);
         Ok(())
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let mut entries = self.entries(ctx)?;
         packing_slip::validate_packed_qty(ctx, &self.base.name)?;
-        attach_bundles(ctx, "Delivery Note Item", &mut entries, &HashMap::new())?;
+        let against = s(&self.return_against).to_string();
+        attach_returnable(ctx, "Delivery Note", &against, self.is_return, &mut entries)?;
         // reservasi dipotong lebih dulu supaya ledger hanya menjaga stok yang masih tercadang
         stock_reservation::deliver(ctx, &self.base.name)?;
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
         self.apply_outgoing_rates(ctx)?;
         self.post_gl(ctx)?;
-        apply(ctx, &self.base.name, true, &to_rows(&self.items)?, &[DN_SO])
+        let rows = to_rows(&self.items)?;
+        if self.is_return {
+            returns::update_original(ctx, "Delivery Note", &against, &rows)?;
+        }
+        apply(ctx, &self.base.name, true, &rows, &[DN_SO])
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -469,6 +544,10 @@ impl Controller for DeliveryNote {
             &[("status", Value::from("Cancelled"))],
         )?;
         reverse_gl_entries(ctx, "Delivery Note", &self.base.name, PostingOptions::default())?;
-        apply(ctx, &self.base.name, false, &to_rows(&self.items)?, &[DN_SO])
+        let rows = to_rows(&self.items)?;
+        if self.is_return {
+            returns::update_original(ctx, "Delivery Note", s(&self.return_against), &rows)?;
+        }
+        apply(ctx, &self.base.name, false, &rows, &[DN_SO])
     }
 }

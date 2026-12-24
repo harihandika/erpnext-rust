@@ -130,7 +130,7 @@ fn fill_party(ctx: &mut Ctx<'_>, doctype: &str, doc: Row, party_type: &str, fiel
 }
 
 /// Qty retur per baris sumber dari dokumen retur submit, dalam UOM baris sumber.
-fn returned_qty(
+pub(crate) fn returned_qty(
     ctx: &mut Ctx<'_>,
     doctype: &str,
     source_name: &str,
@@ -438,6 +438,82 @@ pub fn make_sales_invoice(ctx: &mut Ctx<'_>, source_name: &str) -> Result<Row> {
     doc = with_table(doc, "sales_team", team);
     let doc = with_table(doc, "items", rows);
     fill_party(ctx, "Sales Invoice", doc, "Customer", "customer")
+}
+
+/// `make_return_doc` untuk Delivery Note dan Purchase Receipt: dokumen retur draf berisi sisa qty yang belum
+/// diretur (negatif), merujuk baris asalnya.
+fn make_return(ctx: &mut Ctx<'_>, doctype: &str, source_name: &str) -> Result<Row> {
+    let original = source(ctx, doctype, source_name, doctype)?;
+    submitted(&original, doctype)?;
+    if flag(&original, "is_return") {
+        return throw(format!("{doctype} {source_name} is already a return"));
+    }
+    let selling = doctype == "Delivery Note";
+    let (child, link, taxes_table) = if selling {
+        ("Delivery Note Item", "dn_detail", "Sales Taxes and Charges")
+    } else {
+        (
+            "Purchase Receipt Item",
+            "purchase_receipt_item",
+            "Purchase Taxes and Charges",
+        )
+    };
+    let returned = returned_qty(ctx, doctype, source_name, link)?;
+    let mut doc = mapped(ctx, &original, doctype, &[("name", "return_against")])?;
+    put(&mut doc, "is_return", 1);
+    // waktu posting retur diisi saat disimpan, bukan disalin dari dokumen asal
+    for key in [
+        "posting_date",
+        "posting_time",
+        "set_posting_time",
+        "status",
+        "per_returned",
+        "per_billed",
+    ] {
+        doc.remove(key);
+    }
+    let mut rows = Vec::new();
+    for item in children(ctx, child, source_name, "items")? {
+        let name = text(&item, "name");
+        let left = num(&item, "qty") - returned.get(name).copied().unwrap_or(0.0);
+        if left <= 0.0 {
+            continue;
+        }
+        let mut row = mapped(ctx, &item, child, &[("name", link)])?;
+        put(&mut row, "qty", value(-left));
+        put(&mut row, "stock_qty", value(-left * factor_of(&item)));
+        if !selling {
+            put(&mut row, "received_qty", value(-left));
+        }
+        for key in ["serial_and_batch_bundle", "batch_no", "serial_no", "returned_qty"] {
+            row.remove(key);
+        }
+        rows.push(row);
+    }
+    require_items(&rows, "All these items have already been returned")?;
+    let mut taxes = copied_table(ctx, taxes_table, source_name, "taxes")?;
+    for tax in &mut taxes {
+        if text(tax, "charge_type") == "Actual" {
+            let amount = -num(tax, "tax_amount");
+            put(tax, "tax_amount", value(amount));
+        }
+    }
+    doc = with_table(doc, "taxes", taxes);
+    if selling {
+        let team = copied_table(ctx, "Sales Team", source_name, "sales_team")?;
+        doc = with_table(doc, "sales_team", team);
+    }
+    Ok(with_table(doc, "items", rows))
+}
+
+/// `make_sales_return`: Delivery Note submit → Delivery Note retur.
+pub fn make_sales_return(ctx: &mut Ctx<'_>, source_name: &str) -> Result<Row> {
+    make_return(ctx, "Delivery Note", source_name)
+}
+
+/// `make_purchase_return`: Purchase Receipt submit → Purchase Receipt retur.
+pub fn make_purchase_return(ctx: &mut Ctx<'_>, source_name: &str) -> Result<Row> {
+    make_return(ctx, "Purchase Receipt", source_name)
 }
 
 /// `make_purchase_invoice`: Purchase Receipt submit → Purchase Invoice.
@@ -916,6 +992,14 @@ pub(crate) fn register(reg: &mut Registry) {
         (
             "stock.doctype.quality_inspection.quality_inspection.make_quality_inspection",
             make_quality_inspection,
+        ),
+        (
+            "stock.doctype.delivery_note.mapper.make_sales_return",
+            make_sales_return,
+        ),
+        (
+            "stock.doctype.purchase_receipt.mapper.make_purchase_return",
+            make_purchase_return,
         ),
         (
             "stock.doctype.material_request.mapper.make_purchase_order",

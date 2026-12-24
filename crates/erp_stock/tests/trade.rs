@@ -4,9 +4,10 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use erp_stock::{DeliveryNote, LandedCostVoucher, PurchaseReceipt};
+use erp_stock::{DeliveryNote, LandedCostVoucher, PurchaseReceipt, mappers};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::serde;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
     CORE_DOCTYPE_JSON, Ctx, Registry, Result, Row, builtin, document, report, store, test_store,
@@ -279,6 +280,152 @@ fn landed_cost_revalues_receipt_and_later_delivery() -> Result<()> {
         [("Persediaan", 6000), ("Belum Ditagih", -10_000), ("HPP", 4000)]
     );
     Ok(())
+}
+
+fn receive(ctx: &mut Ctx<'_>, rate: i64) -> Result<PurchaseReceipt> {
+    let mut pr = receipt("A", json!([]))?;
+    pr.items[0].rate = Decimal::from(rate);
+    document::insert(ctx, &mut pr)?;
+    document::submit(ctx, &mut pr)?;
+    Ok(pr)
+}
+
+fn field(ctx: &mut Ctx<'_>, doctype: &str, name: &str, key: &str) -> Result<String> {
+    let row = store::get(ctx.store, doctype, name)?.unwrap_or_default();
+    Ok(match row.get(key) {
+        Some(Value::String(v)) => v.clone(),
+        _ => number(&row, key).to_string(),
+    })
+}
+
+/// Draf retur dari mapper, dengan qty baris pertama diganti.
+fn draft_return<T: serde::de::DeserializeOwned>(mut draft: Row, qty: i64) -> Result<T> {
+    let items = draft
+        .get_mut("items")
+        .and_then(Value::as_array_mut)
+        .expect("items");
+    items[0]["qty"] = json!(qty);
+    Ok(serde_json::from_value(Value::Object(draft))?)
+}
+
+#[test]
+fn purchase_and_sales_return_reverse_stock_at_original_rate() -> Result<()> {
+    setup!(ctx);
+    let first = receive(&mut ctx, 1000)?;
+    let second = receive(&mut ctx, 2000)?;
+
+    // retur 5 unit penerimaan pertama keluar pada 1000, bukan rata-rata 1500
+    let draft = mappers::make_purchase_return(&mut ctx, &first.base.name)?;
+    let mut back: PurchaseReceipt = draft_return(draft.clone(), -5)?;
+    document::insert(&mut ctx, &mut back)?;
+    document::submit(&mut ctx, &mut back)?;
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 25_000), ("Belum Ditagih", -25_000)]
+    );
+    assert_eq!(
+        field(&mut ctx, "Purchase Receipt", &back.base.name, "status")?,
+        "Return"
+    );
+    assert_eq!(
+        field(&mut ctx, "Purchase Receipt", &first.base.name, "per_returned")?,
+        "50"
+    );
+    assert_eq!(
+        field(
+            &mut ctx,
+            "Purchase Receipt Item",
+            &first.items[0].base.name,
+            "returned_qty"
+        )?,
+        "5"
+    );
+    let mut too_many: PurchaseReceipt = draft_return(draft.clone(), -6)?;
+    let error = document::insert(&mut ctx, &mut too_many).expect_err("melebihi sisa");
+    assert!(error.to_string().contains("Cannot return more than 5"), "{error}");
+    let mut positive: PurchaseReceipt = draft_return(draft, 1)?;
+    let error = document::insert(&mut ctx, &mut positive).expect_err("qty positif");
+    assert!(error.to_string().contains("must be negative"), "{error}");
+
+    // pengiriman 3 unit dari 15 (nilai 25.000) lalu diretur penuh
+    let mut dn: DeliveryNote = serde_json::from_value(json!({"company": "_C", "customer": "Budi",
+        "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C",
+        "items": [{"item_code": "A", "qty": 3, "rate": 3000}]}))?;
+    document::insert(&mut ctx, &mut dn)?;
+    document::submit(&mut ctx, &mut dn)?;
+    let draft = mappers::make_sales_return(&mut ctx, &dn.base.name)?;
+    let mut taken_back: DeliveryNote = draft_return(draft, -3)?;
+    document::insert(&mut ctx, &mut taken_back)?;
+    document::submit(&mut ctx, &mut taken_back)?;
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 25_000), ("Belum Ditagih", -25_000)]
+    );
+    assert_eq!(
+        field(&mut ctx, "Delivery Note", &dn.base.name, "status")?,
+        "Return Issued"
+    );
+    let error = mappers::make_sales_return(&mut ctx, &dn.base.name).expect_err("sudah diretur");
+    assert!(error.to_string().contains("already been returned"), "{error}");
+
+    document::cancel(&mut ctx, &mut taken_back)?;
+    assert_eq!(
+        field(&mut ctx, "Delivery Note", &dn.base.name, "status")?,
+        "To Bill"
+    );
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 20_000), ("Belum Ditagih", -25_000), ("HPP", 5000)]
+    );
+    let mut dn: DeliveryNote = document::get(&mut ctx, &dn.base.name)?;
+    document::cancel(&mut ctx, &mut dn)?;
+    document::cancel(&mut ctx, &mut back)?;
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 30_000), ("Belum Ditagih", -30_000)]
+    );
+    let mut second = second;
+    document::cancel(&mut ctx, &mut second)?;
+    Ok(())
+}
+
+#[test]
+fn return_of_batch_item_takes_batch_from_original_row() -> Result<()> {
+    setup!(ctx);
+    insert(
+        &mut ctx,
+        "Item",
+        json!({"name": "C", "item_code": "C", "item_name": "C", "is_stock_item": 1, "stock_uom": "Nos",
+            "valuation_method": "FIFO", "has_batch_no": 1, "create_new_batch": 1,
+            "batch_number_series": "BT-.####"}),
+    )?;
+    // sebagian: hanya batch baris asal yang diambil; penuh: isi bundle disalin
+    for qty in [-4, -10] {
+        let mut pr = receipt("C", json!([]))?;
+        document::insert(&mut ctx, &mut pr)?;
+        document::submit(&mut ctx, &mut pr)?;
+        let original = bundle_entries(&mut ctx, &pr.items[0].base.name)?;
+        let draft = mappers::make_purchase_return(&mut ctx, &pr.base.name)?;
+        let mut back: PurchaseReceipt = draft_return(draft, qty)?;
+        document::insert(&mut ctx, &mut back)?;
+        document::submit(&mut ctx, &mut back)?;
+        let taken = bundle_entries(&mut ctx, &back.items[0].base.name)?;
+        assert_eq!(taken.len(), 1);
+        assert_eq!(taken[0]["batch_no"], original[0]["batch_no"]);
+        assert_eq!(number(&taken[0], "qty"), Decimal::from(qty));
+    }
+    assert_eq!(
+        balances(&mut ctx)?,
+        [("Persediaan", 6000), ("Belum Ditagih", -6000)]
+    );
+    Ok(())
+}
+
+/// Entri bundle yang tercatat di satu baris Purchase Receipt.
+fn bundle_entries(ctx: &mut Ctx<'_>, detail: &str) -> Result<Vec<Row>> {
+    let bundle = field(ctx, "Purchase Receipt Item", detail, "serial_and_batch_bundle")?;
+    ctx.store
+        .find("Serial and Batch Entry", &[("parent", Value::from(bundle))])
 }
 
 #[test]
