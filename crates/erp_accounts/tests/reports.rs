@@ -823,3 +823,14 @@ fn tax_withholding_reports_group_entries() -> Result<()> {
     assert!(summary.result.len() <= 2, "satu baris data ditambah baris total");
     Ok(())
 }
+
+#[test]
+fn consolidated_trial_balance_of_one_company_matches() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    let f = filters(json!({"company": ["_C"], "fiscal_year": "2026", "show_group_accounts": 1}))?;
+    let out = report::run(&mut ctx, "Consolidated Trial Balance", &f)?;
+    assert_eq!(values(&out, "Kas - C", &TB), vec![300, 0, 1000, 400, 1300, 400]);
+    assert_eq!(values(&out, "'Total'", &TB), vec![300, 0, 1400, 1400, 1700, 1400]);
+    Ok(())
+}

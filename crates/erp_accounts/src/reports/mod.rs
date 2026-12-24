@@ -17,6 +17,7 @@ pub mod bank_reconciliation_statement;
 pub mod billing_gap;
 pub mod budget_variance;
 pub mod consolidated;
+pub mod consolidated_trial_balance;
 pub mod deferred;
 pub mod equity;
 pub mod financial_statements;
@@ -53,6 +54,13 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts User", "Accounts Manager", "Auditor"],
             add_total_row: false,
             execute: trial_balance::execute,
+        },
+        Report {
+            name: "Consolidated Trial Balance",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated_trial_balance::execute,
         },
         Report {
             name: "Balance Sheet",
