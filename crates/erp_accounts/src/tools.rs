@@ -283,19 +283,17 @@ impl Controller for CurrencyExchangeSettings {
         self.api_endpoint = api_endpoint(&provider, self.use_http);
         self.result_key = keys
             .iter()
-            .map(|key| {
-                let mut row = CurrencyExchangeSettingsResult::default();
-                row.key = Some((*key).to_string());
-                row
+            .map(|key| CurrencyExchangeSettingsResult {
+                key: Some((*key).to_string()),
+                ..CurrencyExchangeSettingsResult::default()
             })
             .collect();
         self.req_params = params
             .iter()
-            .map(|(key, value)| {
-                let mut row = CurrencyExchangeSettingsDetails::default();
-                row.key = Some((*key).to_string());
-                row.value = Some((*value).to_string());
-                row
+            .map(|(key, value)| CurrencyExchangeSettingsDetails {
+                key: Some((*key).to_string()),
+                value: Some((*value).to_string()),
+                ..CurrencyExchangeSettingsDetails::default()
             })
             .collect();
         Ok(())
