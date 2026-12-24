@@ -352,10 +352,8 @@ fn trends(
         values
     };
 
-    let group_column = match group_by {
-        Some(group_by) => Some(column(&scrub(group_by), group_by, "Link", Some(group_by), 120)),
-        None => None,
-    };
+    let group_column =
+        group_by.map(|group_by| column(&scrub(group_by), group_by, "Link", Some(group_by), 120));
     let at = based.columns.len();
     let mut columns = based.columns;
     columns.extend(group_column.clone());
