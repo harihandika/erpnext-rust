@@ -79,6 +79,11 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-04-033 stock_balance.py | dikerjakan | `bin_qty` (reserved dan ordered), `material_request::indented_qty`, hitung ulang Bin. Belum: planned dan subcontracting, `set_stock_balance_as_per_serial_no` |
 | STK-04-037 base_stock_gl_composer.py | dikerjakan | Diport modul lain di `erp_transactions::stock_gl`, dipakai semua dokumen stok di sini |
 | STK-04-064 material_receipt_issue.py | dikerjakan | Gudang default dan wajib per purpose di `stock_entry`. Belum: ambil item dari BOM/Work Order |
+| STK-04-011 serial_batch.py Stock Entry | dikerjakan | Endpoint batch kedaluwarsa dan pemetaan FG (`picking_api`, STK-09-037). Belum: bundle otomatis dari BOM/Work Order |
+| STK-04-013 serial_batch_bundle_service.py, STK-04-026 validation service, STK-04-039 voucher_link.py | dikerjakan | `tracking::attach_bundles` dan `bundle::{attach,link}`: bundle per baris (dari field lama atau pilih otomatis), salin untuk transfer dan retur, validasi item/gudang/qty. Belum: packed item, baris rejected, cek batch terpakai voucher lain, hapus batch otomatis saat batal |
+| STK-04-022 availability/reservations.py | dikerjakan | Cadangan serial/batch di `stock_reservation`. Belum: POS, konflik lintas gudang saat memilih batch |
+| STK-04-060 stock_entry_base.py | dikerjakan | Gudang default dan validasi per purpose di `stock_entry`. Belum: metode berbasis BOM/Work Order |
+| STK-04-065 utilitas kecil | dikerjakan | Belum diport: `entry_update`, data dashboard form (metadata UI), patch index SLE (index dibuat skema) |
 
 ## Sambungan ke mesin transaksi
 
