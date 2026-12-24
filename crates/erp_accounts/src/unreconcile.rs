@@ -453,6 +453,40 @@ pub(crate) fn unlink_on_cancel(ctx: &mut Ctx<'_>, company: &str, doctype: &str, 
         cancel_exchange_journals(ctx, (&payment.0, &payment.1), (doctype, name))?;
         unlink(ctx, (&payment.0, &payment.1), (doctype, name))?;
     }
+    remove_ledger_references(ctx, doctype, name)
+}
+
+/// `update_accounting_ledgers_after_reference_removal` tanpa nama pembayaran: semua GL Entry yang menunjuk
+/// voucher ini (termasuk milik voucher itu sendiri) dilepas, jadi entri pembalik juga tanpa `against_voucher`.
+fn remove_ledger_references(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<()> {
+    let filters = [
+        ("against_voucher_type", Value::from(doctype)),
+        ("against_voucher", Value::from(name)),
+    ];
+    for row in ctx.store.find("GL Entry", &filters)? {
+        let values = [
+            ("against_voucher_type", Value::Null),
+            ("against_voucher", Value::Null),
+        ];
+        store::set_value(ctx.store, "GL Entry", text(&row, "name"), &values)?;
+    }
+    let filters = [
+        ("against_voucher_type", Value::from(doctype)),
+        ("against_voucher_no", Value::from(name)),
+        ("delinked", Value::from(0)),
+    ];
+    for row in ctx.store.find(PaymentLedgerEntry::DOCTYPE, &filters)? {
+        let values = [
+            ("against_voucher_type", Value::from(text(&row, "voucher_type"))),
+            ("against_voucher_no", Value::from(text(&row, "voucher_no"))),
+        ];
+        store::set_value(
+            ctx.store,
+            PaymentLedgerEntry::DOCTYPE,
+            text(&row, "name"),
+            &values,
+        )?;
+    }
     Ok(())
 }
 
