@@ -1088,6 +1088,16 @@ fn set_party_defaults(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, selling
     Ok(())
 }
 
+/// `price_list_rate` nol pada dokumen dari struct DocType berarti belum diisi (di Python masih `None`), jadi
+/// dikosongkan supaya [`set_missing_values`] mengisinya dari Item Price.
+pub fn clear_unset_prices(doc: &mut Value) {
+    for item in crate::value::rows_mut(doc, "items").into_iter().flatten() {
+        if item.get("price_list_rate").is_some() && float(item, "price_list_rate") == 0.0 {
+            put(item, "price_list_rate", Value::Null);
+        }
+    }
+}
+
 /// `set_missing_values(for_validate)` Quotation, Sales Order, Delivery Note, Sales Invoice, Purchase Order,
 /// Purchase Receipt, Purchase Invoice, dan Supplier Quotation. Mengembalikan pesan untuk pengguna.
 pub fn set_missing_values(

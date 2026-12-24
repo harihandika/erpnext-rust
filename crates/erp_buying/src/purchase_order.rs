@@ -1,12 +1,20 @@
 //! Purchase Order (BUY, sebagian): order pembelian yang diterima Purchase Receipt dan ditagih Purchase Invoice.
 //! Port bagian inti `buying/doctype/purchase_order/purchase_order.py`.
 //!
+//! Validasi memakai mesin transaksi bersama (`erp_transactions`): `set_missing_values` (nilai bawaan Supplier,
+//! kurs price list, harga dan nilai baris dari `get_item_details`), pajak dan total, `AccountsController.validate`
+//! (price list, supplier ditahan, tahun buku, jadwal pembayaran, pihak, Pricing Rule transaksi), dan item
+//! pembelian. Saat submit, anggaran diperiksa (`BudgetValidation`).
+//!
 //! Belum: Supplier Quotation / Material Request, `ordered_qty` di Bin, subkontrak, drop ship, blanket order,
-//! payment schedule, tutup/tahan order, dan pengisian harga otomatis.
+//! tutup/tahan order, dan pengendali anggaran lama (`use_legacy_budget_controller`, ditolak bila ada anggaran).
 
 use erp_transactions::apply::calculate_value;
 use erp_transactions::order_links::refresh;
+use erp_transactions::set_missing::{clear_unset_prices, set_missing_values};
 use erp_transactions::uom::conversion_factor;
+use erp_transactions::value::{record, setting_flag, through_json};
+use erp_transactions::{accounts_controller, budget_controller, selling_controller};
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::serde_json::{self, Value};
@@ -15,12 +23,33 @@ use frappe_core::{single, store};
 
 use crate::PurchaseOrder;
 
+const DOCTYPE: &str = "Purchase Order";
+
 fn set(value: &Option<String>) -> Option<&str> {
     value.as_deref().filter(|v| !v.is_empty())
 }
 
 fn throw<T>(message: impl Into<String>) -> Result<T> {
     Err(Error::validation(message))
+}
+
+/// `validate_budget`: anggaran yang berlaku untuk Purchase Order (`BudgetValidation`). Pengendali anggaran lama
+/// belum diport, jadi bila Accounts Settings memilihnya dan company punya anggaran, submit ditolak.
+fn validate_budget(ctx: &mut Ctx<'_>, order: &PurchaseOrder) -> Result<()> {
+    if setting_flag(ctx, "Accounts Settings", "use_legacy_budget_controller")? {
+        if !ctx.registry.has("Budget") {
+            return Ok(());
+        }
+        let filters = [
+            ("company", Value::from(set(&order.company).unwrap_or(""))),
+            ("docstatus", Value::from(1)),
+        ];
+        if ctx.store.find("Budget", &filters)?.is_empty() {
+            return Ok(());
+        }
+        return throw("Use Legacy Budget Controller (Accounts Settings) is not supported yet");
+    }
+    budget_controller::validate_document(ctx, DOCTYPE, &serde_json::to_value(order)?)
 }
 
 impl Controller for PurchaseOrder {
@@ -39,19 +68,29 @@ impl Controller for PurchaseOrder {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        if set(&self.supplier).is_none() {
+        let Some(supplier) = set(&self.supplier).map(str::to_string) else {
             return throw("Supplier is required");
-        }
+        };
         if self.items.is_empty() {
             return throw("Items table cannot be empty");
         }
         if self.transaction_date.is_none() {
             self.transaction_date = Some(ctx.now().date());
         }
+        // `set_missing_values`: kurs price list, alamat, kontak, price list, termin, dan pajak dari Supplier, lalu
+        // harga dan nilai baris dari `get_item_details`
+        if record(ctx, "Supplier", &supplier)?.is_some() {
+            let messages = through_json(self, |doc| {
+                clear_unset_prices(doc);
+                set_missing_values(ctx, DOCTYPE, doc, true)
+            })?;
+            for message in messages {
+                ctx.msgprint(message);
+            }
+        }
         if set(&self.currency).is_none() {
             self.currency = Some(company_currency.clone());
         }
-        // price list bawaan; harga dari price list belum diisi otomatis
         if set(&self.buying_price_list).is_none() && ctx.registry.has("Buying Settings") {
             let list = single::get_value(ctx, "Buying Settings", "buying_price_list")?;
             self.buying_price_list = list.as_str().filter(|v| !v.is_empty()).map(str::to_string);
@@ -106,9 +145,12 @@ impl Controller for PurchaseOrder {
                 ));
             }
         }
-        let mut doc = serde_json::to_value(&*self)?;
-        calculate_value(ctx, "Purchase Order", &company_currency, &mut doc)?;
-        *self = serde_json::from_value(doc)?;
+        // `calculate_taxes_and_totals`, sisa `AccountsController.validate`, lalu `BuyingController.validate_items`
+        through_json(self, |doc| {
+            calculate_value(ctx, DOCTYPE, &company_currency, doc)?;
+            accounts_controller::validate(ctx, DOCTYPE, doc, &company_currency)?;
+            selling_controller::validate_item_type(ctx, doc, "is_purchase_item", "purchase")
+        })?;
         let shown = if self.rounded_total.is_zero() {
             self.grand_total
         } else {
@@ -122,7 +164,8 @@ impl Controller for PurchaseOrder {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        refresh(ctx, "Purchase Order", &self.base.name)
+        refresh(ctx, DOCTYPE, &self.base.name)?;
+        validate_budget(ctx, self)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -131,7 +174,7 @@ impl Controller for PurchaseOrder {
         }
         store::set_value(
             ctx.store,
-            "Purchase Order",
+            DOCTYPE,
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )
