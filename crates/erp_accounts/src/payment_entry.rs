@@ -26,7 +26,8 @@ use frappe_core::{Ctx, Result};
 use crate::bank::remove_from_bank_transaction;
 use crate::budget::validate_posted_expenses;
 use crate::common::{
-    Money, Side, Voucher, decimal, float, json, row_of, s, set, set_advance_paid, text, through_json, throw,
+    Money, Side, Voucher, decimal, exchange_rate, float, json, row_of, s, set, set_advance_paid, text,
+    through_json, throw,
 };
 use crate::default_accounts::get_default_account;
 use crate::dunning::{outstanding_snapshot, refresh_changed, update_dunnings_linked_to_payment};
