@@ -14,6 +14,7 @@ mod chart_api;
 pub mod controllers;
 pub mod general_ledger;
 pub mod masters;
+mod selling_masters;
 pub mod settings;
 
 pub use doctypes::*;
@@ -46,6 +47,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PartyLink>()
         .controller::<PaymentTerm>()
         .controller::<PaymentTermsTemplate>()
+        .controller::<PosProfile>()
+        .controller::<PricingRule>()
         .controller::<ShareType>()
         .controller::<TaxCategory>()
         .controller::<BankAccount>()
