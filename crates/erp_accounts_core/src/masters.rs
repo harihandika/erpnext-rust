@@ -941,3 +941,199 @@ impl Controller for AccountingDimensionFilter {
         Ok(())
     }
 }
+
+/// `validate_amount_formula`: angka, `transaction_amount`, `+ - * / % ^`, dan kurung.
+fn formula_value(formula: &str) -> Option<f64> {
+    struct Parser<'a>(&'a str);
+    impl Parser<'_> {
+        fn eat(&mut self, c: char) -> bool {
+            self.0 = self.0.trim_start();
+            match self.0.strip_prefix(c) {
+                Some(rest) => {
+                    self.0 = rest;
+                    true
+                }
+                None => false,
+            }
+        }
+        fn sum(&mut self, depth: u8) -> Option<f64> {
+            let mut value = self.product(depth)?;
+            loop {
+                if self.eat('+') {
+                    value += self.product(depth)?;
+                } else if self.eat('-') {
+                    value -= self.product(depth)?;
+                } else {
+                    return Some(value);
+                }
+            }
+        }
+        fn product(&mut self, depth: u8) -> Option<f64> {
+            let mut value = self.signed(depth)?;
+            loop {
+                let op = ['*', '/', '%'].into_iter().find(|c| self.eat(*c));
+                let Some(op) = op else {
+                    return Some(value);
+                };
+                let other = self.signed(depth)?;
+                if op != '*' && other == 0.0 {
+                    return None;
+                }
+                value = match op {
+                    '*' => value * other,
+                    '/' => value / other,
+                    _ => value % other,
+                };
+            }
+        }
+        fn signed(&mut self, depth: u8) -> Option<f64> {
+            let depth = depth.checked_sub(1)?;
+            if self.eat('-') {
+                return Some(-self.signed(depth)?);
+            }
+            if self.eat('+') {
+                return self.signed(depth);
+            }
+            let base = self.atom(depth)?;
+            if self.eat('^') {
+                return Some(base.powf(self.signed(depth)?));
+            }
+            Some(base)
+        }
+        fn atom(&mut self, depth: u8) -> Option<f64> {
+            if self.eat('(') {
+                let value = self.sum(depth)?;
+                return self.eat(')').then_some(value);
+            }
+            if let Some(rest) = self.0.strip_prefix("transaction_amount") {
+                self.0 = rest;
+                return Some(1.0);
+            }
+            let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+            let mut end = digits(self.0);
+            if end == 0 {
+                return None;
+            }
+            if let Some(fraction) = self.0.get(end..).and_then(|r| r.strip_prefix('.')) {
+                match digits(fraction) {
+                    0 => return None,
+                    n => end += n + 1,
+                }
+            }
+            let (number, rest) = self.0.split_at(end);
+            self.0 = rest;
+            number.parse().ok()
+        }
+    }
+    let mut parser = Parser(formula.trim());
+    let value = parser.sum(64)?;
+    parser.0.trim().is_empty().then_some(value)
+}
+
+fn validate_amount_formula(formula: &str) -> Result<()> {
+    if formula.is_empty() || formula_value(formula).is_some_and(f64::is_finite) {
+        return Ok(());
+    }
+    throw(format!("Invalid debit/credit formula: {formula}"))
+}
+
+impl Controller for BankTransactionRule {
+    fn before_insert(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.priority == 0 {
+            let filters = [("company", Value::from(s(&self.company)))];
+            let highest = ctx
+                .store
+                .find(Self::DOCTYPE, &filters)?
+                .iter()
+                .map(|r| r.get("priority").map_or(0, |v| cint(v, 0)))
+                .max()
+                .unwrap_or(0);
+            self.priority = highest + 1;
+        }
+        Ok(())
+    }
+
+    fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if !self.min_amount.is_zero() && !self.max_amount.is_zero() && self.min_amount > self.max_amount {
+            return throw("Min amount cannot be greater than max amount.");
+        }
+        let entry_type = set(&self.bank_entry_type).unwrap_or("Single Account");
+        match s(&self.classify_as) {
+            "Payment Entry" => {
+                if set(&self.party_type).is_none() {
+                    return throw("Party type is required to create a payment entry.");
+                }
+                if set(&self.party).is_none() {
+                    return throw("Party is required to create a payment entry.");
+                }
+                if set(&self.account).is_none() {
+                    return throw("Party account is required to create a payment entry.");
+                }
+            }
+            "Bank Entry" if entry_type == "Single Account" => {
+                if set(&self.account).is_none() {
+                    return throw("Please add an account for the Bank Entry rule.");
+                }
+            }
+            "Bank Entry" => {
+                if self.accounts.is_empty() {
+                    return throw("Please configure accounts for the Bank Entry rule.");
+                }
+                let last = self.accounts.len() - 1;
+                for (i, row) in self.accounts.iter().enumerate() {
+                    if i < last {
+                        validate_amount_formula(s(&row.debit))?;
+                        validate_amount_formula(s(&row.credit))?;
+                    } else if set(&row.debit).is_some() || set(&row.credit).is_some() {
+                        return throw("The last account row must not have any debit or credit amounts set.");
+                    }
+                }
+            }
+            _ => {}
+        }
+        // Beda dari Python: pencocokan regex belum ada, jadi aturannya ditolak daripada diam-diam diabaikan.
+        if self.description_rules.iter().any(|r| s(&r.check) == "Regex") {
+            return throw("Regex description rules are not supported yet");
+        }
+        let accounts: Vec<String> = match s(&self.bank_entry_type) {
+            "Single Account" => set(&self.account).map(str::to_string).into_iter().collect(),
+            "Multiple Accounts" => self
+                .accounts
+                .iter()
+                .filter_map(|r| set(&r.account).map(str::to_string))
+                .collect(),
+            _ => Vec::new(),
+        };
+        for account in accounts {
+            let row = store::get(ctx.store, Account::DOCTYPE, &account)?.unwrap_or_default();
+            if text(&row, "company") != s(&self.company) {
+                return throw("Account company does not match with the rule company.");
+            }
+        }
+        Ok(())
+    }
+
+    fn on_trash(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if !ctx.registry.has("Bank Transaction") {
+            return Ok(());
+        }
+        let filters = [("matched_transaction_rule", Value::from(self.base.name.as_str()))];
+        for row in ctx.store.find("Bank Transaction", &filters)? {
+            let values = [("matched_transaction_rule", Value::Null)];
+            store::set_value(ctx.store, "Bank Transaction", text(&row, "name"), &values)?;
+        }
+        Ok(())
+    }
+
+    fn after_delete(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let filters = [("company", Value::from(s(&self.company)))];
+        let mut rules = ctx.store.find(Self::DOCTYPE, &filters)?;
+        rules.retain(|r| text(r, "name") != self.base.name);
+        rules.sort_by_key(|r| r.get("priority").map_or(0, |v| cint(v, 0)));
+        for (i, rule) in rules.iter().enumerate() {
+            let values = [("priority", Value::from(i + 1))];
+            store::set_value(ctx.store, Self::DOCTYPE, text(rule, "name"), &values)?;
+        }
+        Ok(())
+    }
+}

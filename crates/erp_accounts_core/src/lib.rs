@@ -61,6 +61,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<TaxRule>()
         .controller::<AccountingDimensionFilter>()
         .controller::<Bank>()
+        .controller::<BankTransactionRule>()
         .controller::<BisectNodes>()
         .controller::<LedgerHealth>()
         .controller::<LoyaltyPointEntry>()

@@ -5,8 +5,9 @@ use erp_accounts::bank_reconciliation::{MatchFilter, get_linked_payments, reconc
 use erp_accounts::dunning::create_dunning;
 use erp_accounts::{
     BankClearance, BankTransaction, Dunning, InvoiceDiscounting, JournalEntry, PaymentEntry,
-    RepostAccountingLedger, RepostPaymentLedger, SalesInvoice,
+    ProcessPaymentReconciliation, RepostAccountingLedger, RepostPaymentLedger, SalesInvoice,
 };
+use erp_accounts_core::BankTransactionRule;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -1268,5 +1269,102 @@ fn opening_invoices_are_submitted_with_their_numbers() -> Result<()> {
             "invoices": [{"party": "Tidak Ada", "outstanding_amount": 1}]}}),
     ));
     assert!(missing.contains("does not exist"), "{missing}");
+    Ok(())
+}
+
+#[test]
+fn process_payment_reconciliation_allocates_and_logs() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let paid = movement(&mut ctx, "BA - C", "deposit", "MUKA", 100_000)?;
+    tool(
+        &mut ctx,
+        "create_bulk_payment_entry_and_reconcile",
+        json!({"bank_transaction_names": [paid], "party_type": "Customer", "party": "Budi",
+            "account": "Piutang - C"}),
+    )?;
+
+    let mut process: ProcessPaymentReconciliation = serde_json::from_value(json!({
+        "company": "_C", "party_type": "Customer", "party": "Budi",
+        "receivable_payable_account": "Piutang - C"}))?;
+    document::insert(&mut ctx, &mut process)?;
+    document::submit(&mut ctx, &mut process)?;
+    let path = "erpnext.accounts.doctype.process_payment_reconciliation.process_payment_reconciliation";
+    let trigger = |ctx: &mut Ctx<'_>| {
+        call(
+            ctx,
+            &format!("{path}.trigger_job_for_doc"),
+            "POST",
+            json!({"docname": process.base.name}),
+        )
+    };
+    assert!(message(trigger(&mut ctx)).contains("has been disabled"));
+    frappe_core::single::set_value(
+        &mut ctx,
+        "Accounts Settings",
+        &[("auto_reconcile_payments", Value::from(1))],
+    )?;
+    trigger(&mut ctx)?;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 0);
+    let done: ProcessPaymentReconciliation = document::get(&mut ctx, &process.base.name)?;
+    assert_eq!(done.status.as_deref(), Some("Completed"));
+    let count = call(
+        &mut ctx,
+        &format!("{path}.get_reconciled_count"),
+        "GET",
+        json!({"docname": process.base.name}),
+    )?;
+    assert_eq!(count, json!({"processed": 1, "total": 1}));
+    Ok(())
+}
+
+#[test]
+fn bank_transaction_rules_classify_by_priority() -> Result<()> {
+    setup!(ctx);
+    let rule = |name: &str, extra: Value| -> Result<BankTransactionRule> {
+        let mut doc = json!({"rule_name": name, "company": "_C", "transaction_type": "Deposit",
+            "classify_as": "Bank Entry", "bank_entry_type": "Single Account", "account": "Penjualan - C",
+            "description_rules": [{"check": "Contains", "value": "bunga"}]});
+        for (key, value) in row(extra)? {
+            doc[key] = value;
+        }
+        Ok(serde_json::from_value(doc)?)
+    };
+    let mut bad = rule(
+        "Salah",
+        json!({"bank_entry_type": "Multiple Accounts", "accounts": [
+            {"account": "Penjualan - C", "debit": "2 ** 3"}, {"account": "Kas - C"}]}),
+    )?;
+    assert!(message(document::insert(&mut ctx, &mut bad)).contains("Invalid debit/credit formula"));
+    let mut large = rule("Besar", json!({"min_amount": 1_000_000}))?;
+    document::insert(&mut ctx, &mut large)?;
+    let mut any = rule(
+        "Semua",
+        json!({"bank_entry_type": "Multiple Accounts", "accounts": [
+            {"account": "Penjualan - C", "debit": "transaction_amount * (1 - 0.1)"}, {"account": "Kas - C"}]}),
+    )?;
+    document::insert(&mut ctx, &mut any)?;
+    assert_eq!((large.priority, any.priority), (1, 2));
+
+    let matched = deposit(&mut ctx, "A1", 5_000)?;
+    let values = [("description", Value::from("Terima BUNGA giro"))];
+    frappe_core::store::set_value(ctx.store, "Bank Transaction", &matched, &values)?;
+    let other = deposit(&mut ctx, "A2", 5_000)?;
+    call(
+        &mut ctx,
+        "erpnext.accounts.doctype.bank_transaction_rule.bank_transaction_rule.run_rule_evaluation",
+        "POST",
+        json!({}),
+    )?;
+    let found = |ctx: &mut Ctx<'_>, name: &str| -> Result<(Option<String>, bool)> {
+        let bt: BankTransaction = document::get(ctx, name)?;
+        Ok((bt.matched_transaction_rule, bt.is_rule_evaluated))
+    };
+    assert_eq!(found(&mut ctx, &matched)?, (Some("Semua".to_string()), true));
+    assert_eq!(found(&mut ctx, &other)?, (None, true));
     Ok(())
 }

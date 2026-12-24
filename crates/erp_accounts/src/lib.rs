@@ -13,6 +13,7 @@ pub mod doctypes {
 mod common;
 pub mod bank;
 pub mod bank_reconciliation;
+pub mod bank_rules;
 pub mod budget;
 pub mod dunning;
 pub mod exchange_rate_revaluation;
@@ -32,6 +33,7 @@ pub mod payment_request;
 pub mod period_closing;
 pub mod pos;
 pub mod pos_session;
+pub mod process_reconciliation;
 pub mod purchase_invoice;
 pub mod reports;
 pub mod repost;
@@ -54,6 +56,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<BankGuarantee>()
         .controller::<InvoiceDiscounting>()
+        .controller::<ProcessPaymentReconciliation>()
         .controller::<CashierClosing>()
         .controller::<ShareTransfer>()
         .controller::<RepostAccountingLedger>()
@@ -91,6 +94,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     invoice_discounting::register(reg);
     opening_invoices::register(reg);
     mappers::register(reg);
+    bank_rules::register(reg);
+    process_reconciliation::register(reg);
     master_api::register(reg);
     tools_api::register(reg);
     repost::register(reg);
