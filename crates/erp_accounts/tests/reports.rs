@@ -781,3 +781,45 @@ fn bisect_walks_the_date_tree() -> Result<()> {
     assert_eq!(at(&up), ("2".to_string(), 1000));
     Ok(())
 }
+
+#[test]
+fn tax_withholding_reports_group_entries() -> Result<()> {
+    setup!(ctx);
+    for (name, date, amount, status) in [
+        ("TWE-1", "2026-03-01", 1000, "Settled"),
+        ("TWE-2", "2026-04-01", 500, "Settled"),
+        ("TWE-3", "2026-04-02", 700, "Duplicate"),
+    ] {
+        ctx.store.insert(
+            "Tax Withholding Entry",
+            row(
+                json!({"name": name, "company": "_C", "party_type": "Supplier", "party": "PT Sumber",
+                "tax_withholding_category": "PPh 23", "tax_id": "01", "taxable_amount": amount, "tax_rate": 2,
+                "withholding_amount": amount / 50, "withholding_doctype": "Journal Entry",
+                "withholding_name": name, "withholding_date": date, "status": status, "docstatus": 1}),
+            )?,
+        )?;
+    }
+    ctx.store.insert(
+        "Supplier",
+        row(
+            json!({"name": "PT Sumber", "supplier_name": "PT Sumber", "supplier_type": "Company",
+            "docstatus": 0}),
+        )?,
+    )?;
+    let f = filters(json!({"company": "_C", "from_date": "2026-01-01", "to_date": "2026-12-31"}))?;
+    let detail = report::run(&mut ctx, "Tax Withholding Details", &f)?;
+    let names: Vec<String> = detail
+        .result
+        .iter()
+        .take(2)
+        .map(|r| text(r, "withholding_name"))
+        .collect();
+    assert_eq!(names, ["TWE-1", "TWE-2"]);
+    assert_eq!(text(&detail.result[0], "party_entity_type"), "Company");
+    let summary = report::run(&mut ctx, "TDS Computation Summary", &f)?;
+    let first = &summary.result[0];
+    assert_eq!((amt(first, "total_amount"), amt(first, "tax_amount")), (1500, 30));
+    assert!(summary.result.len() <= 2, "satu baris data ditambah baris total");
+    Ok(())
+}

@@ -31,6 +31,7 @@ pub mod profitability;
 pub mod receivable;
 pub mod registers;
 pub mod summary;
+pub mod tax;
 pub mod trends;
 pub mod trial_balance;
 
@@ -73,6 +74,20 @@ pub fn register(reg: &mut Registry) {
             roles: &["Accounts User", "Accounts Manager", "Auditor"],
             add_total_row: false,
             execute: deferred::execute,
+        },
+        Report {
+            name: "Tax Withholding Details",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Purchase User", "Accounts Manager", "Accounts User", "Auditor"],
+            add_total_row: true,
+            execute: tax::tax_withholding_details,
+        },
+        Report {
+            name: "TDS Computation Summary",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Purchase User", "Accounts Manager", "Accounts User", "Auditor"],
+            add_total_row: true,
+            execute: tax::tds_computation_summary,
         },
         Report {
             name: "Bank Reconciliation Statement",
