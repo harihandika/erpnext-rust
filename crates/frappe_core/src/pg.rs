@@ -115,6 +115,14 @@ fn from_text(v: Option<String>, udt: &str) -> Value {
     }
 }
 
+/// Nilai kolom `column`. Nama `autoincrement` (bigint) tetap teks, seperti nama dokumen lain di `frappe_core`.
+fn column_value(column: &str, v: Option<String>, udt: &str) -> Value {
+    match v {
+        Some(name) if column == "name" => Value::String(name),
+        v => from_text(v, udt),
+    }
+}
+
 /// Klausa `where` dari filter kesamaan. Kolom yang tidak ada dianggap NULL, seperti di `MemoryStore`.
 fn where_clause(cols: &[(String, String)], filters: Filters<'_>, params: &mut Vec<Option<String>>) -> String {
     let parts: Vec<String> = filters
@@ -259,7 +267,11 @@ impl PgStore {
         for dt in registry.doctypes().filter(|d| !d.issingle) {
             ddl.extend(create_table(dt, Dialect::Postgres));
         }
-        s.execute(&ddl.join(";\n"))?;
+        // Satu batch adalah satu transaksi yang memegang kunci semua objek yang dibuatnya. Semua tabel sekaligus
+        // menghabiskan tabel kunci server ("out of shared memory") begitu registrinya besar, jadi dipecah.
+        for chunk in ddl.chunks(DDL_CHUNK) {
+            s.execute(&chunk.join(";\n"))?;
+        }
         Ok(s)
     }
 
@@ -392,7 +404,7 @@ impl PgStore {
             .map(|r| {
                 cols.iter()
                     .enumerate()
-                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
+                    .map(|(i, (c, udt))| (c.clone(), column_value(c, r.get(i), udt)))
                     .collect()
             })
             .collect())
@@ -671,6 +683,9 @@ impl Store for PooledStore {
     fn next_series(&mut self, key: &str) -> Result<u64> {
         self.conn()?.next_series(key)
     }
+    fn next_sequence(&mut self, doctype: &str) -> Result<u64> {
+        self.conn()?.next_sequence(doctype)
+    }
     fn singles(&mut self, doctype: &str) -> Result<Row> {
         self.conn()?.singles(doctype)
     }
@@ -692,14 +707,35 @@ impl Store for PooledStore {
     }
 }
 
+/// Jumlah pernyataan DDL (atau tabel yang dihapus) per transaksi pada skema sementara.
+const DDL_CHUNK: usize = 25;
+
 impl Drop for PgStore {
     fn drop(&mut self) {
         if let Some(schema) = self.temp_schema.take() {
             // `rollback` agar transaksi yang gagal di tengah tes tidak menghalangi `drop schema`.
-            let _ = self.client.batch_execute(&format!(
-                "rollback; drop schema if exists {} cascade",
-                quote(&schema)
-            ));
+            let _ = self.client.batch_execute("rollback");
+            // Tabel dihapus bertahap dengan alasan yang sama seperti saat dibuat.
+            let tables: Vec<String> = self
+                .client
+                .query(
+                    "select tablename::text from pg_tables where schemaname = $1::text",
+                    &[&schema],
+                )
+                .map(|rows| rows.iter().map(|r| r.get(0)).collect())
+                .unwrap_or_default();
+            for chunk in tables.chunks(DDL_CHUNK) {
+                let names: Vec<String> = chunk
+                    .iter()
+                    .map(|t| format!("{}.{}", quote(&schema), quote(t)))
+                    .collect();
+                let _ = self
+                    .client
+                    .batch_execute(&format!("drop table if exists {} cascade", names.join(", ")));
+            }
+            let _ = self
+                .client
+                .batch_execute(&format!("drop schema if exists {} cascade", quote(&schema)));
         }
     }
 }
@@ -896,7 +932,7 @@ impl Store for PgStore {
             .map(|r| {
                 cols.iter()
                     .enumerate()
-                    .map(|(i, (c, udt))| (c.clone(), from_text(r.get(i), udt)))
+                    .map(|(i, (c, udt))| (c.clone(), column_value(c, r.get(i), udt)))
                     .collect()
             })
             .collect())
@@ -944,11 +980,16 @@ impl Store for PgStore {
             set.push("name = name".into()); // tetap memeriksa bahwa baris ada
         }
         params.push(Some(name.clone()));
+        // Kolom `name` bisa bigint (`autoincrement`), jadi parameternya di-cast ke tipe kolom.
+        let name_type = cols
+            .iter()
+            .find(|(c, _)| c == "name")
+            .map_or("varchar", |(_, udt)| udt.as_str());
         let sql = format!(
-            "update {} set {} where name = ${}::text",
+            "update {} set {} where name = {}",
             table(doctype),
             set.join(", "),
-            params.len()
+            param(params.len(), name_type)
         );
         match self.run(&sql, &params).map_err(db)? {
             0 => Err(Error::not_found(doctype, name)),
@@ -974,6 +1015,18 @@ impl Store for PgStore {
                  do update set current = coalesce(\"tabSeries\".current, 0) + 1 returning current::int8",
                 &[&key],
             )
+            .map_err(db)?;
+        u64::try_from(row.get::<_, i64>(0)).map_err(|e| Error::Database(e.to_string()))
+    }
+
+    fn next_sequence(&mut self, doctype: &str) -> Result<u64> {
+        let sequence = format!(
+            "\"{}\"",
+            crate::store::sequence_name(doctype).replace('"', "\"\"")
+        );
+        let row = self
+            .client
+            .query_one("select nextval($1::text::regclass)::int8", &[&sequence])
             .map_err(db)?;
         u64::try_from(row.get::<_, i64>(0)).map_err(|e| Error::Database(e.to_string()))
     }

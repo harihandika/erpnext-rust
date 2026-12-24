@@ -41,7 +41,7 @@ fn email_address(addr: &str) -> bool {
 }
 
 /// Alamat pertama yang tidak sah (`validate_email_address`), mis. `Nama <a@b.com>` sah.
-pub(crate) fn invalid_email(text: &str) -> Option<String> {
+pub fn invalid_email(text: &str) -> Option<String> {
     split_emails(text).into_iter().find_map(|piece| {
         let addr = match (piece.rfind('<'), piece.rfind('>')) {
             (Some(a), Some(b)) if a < b => piece[a + 1..b].trim().to_string(),

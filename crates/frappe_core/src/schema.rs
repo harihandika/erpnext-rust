@@ -157,6 +157,8 @@ pub fn columns(dt: &DocType) -> impl Iterator<Item = &DocField> {
         !f.is_virtual()
             && !DEFAULT_COLUMNS.contains(&f.fieldname.as_str())
             && (!dt.istable || !CHILD_TABLE_COLUMNS.contains(&f.fieldname.as_str()))
+            // Field yang namanya kolom opsional (`_user_tags` di Communication) hanya dibuat sekali.
+            && (dt.istable || !OPTIONAL_COLUMNS.contains(&f.fieldname.as_str()))
             && seen.insert(f.fieldname.as_str())
     })
 }
@@ -233,6 +235,12 @@ pub fn create_table(dt: &DocType, dialect: Dialect) -> Vec<String> {
         sql[0].push_str(
             "\nENGINE=InnoDB\nROW_FORMAT=DYNAMIC\nCHARACTER SET=utf8mb4\nCOLLATE=utf8mb4_unicode_ci",
         );
+    }
+    if pg && !dt.issingle && dt.autoname.as_deref() == Some("autoincrement") {
+        sql.push(format!(
+            "CREATE SEQUENCE IF NOT EXISTS \"{}\"",
+            crate::store::sequence_name(&dt.name).replace('"', "\"\"")
+        ));
     }
     sql
 }

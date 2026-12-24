@@ -22,6 +22,7 @@ pub mod context;
 pub mod custom;
 pub mod data_exchange;
 mod data_option;
+pub use data_option::invalid_email;
 pub mod dates;
 pub mod defaults;
 /// Struct DocType bawaan Frappe hasil codegen (Currency, Address, Contact, ...).
@@ -35,6 +36,7 @@ pub mod float;
 pub mod format;
 pub mod links;
 pub mod logging;
+pub mod mapper;
 pub mod method;
 pub mod naming;
 pub mod nestedset;
@@ -48,6 +50,7 @@ pub mod queue;
 pub mod rename;
 pub mod report;
 pub mod resource;
+pub mod safe_eval;
 mod sanitize;
 pub mod scheduler;
 pub mod schema;
@@ -56,11 +59,12 @@ pub mod session;
 pub mod single;
 pub mod site;
 pub mod store;
+pub mod template;
 pub mod users;
 pub mod validate;
 pub mod version;
 
-pub use context::{Ctx, Flags, Registry, TRANSACTION_RETRIES};
+pub use context::{Ctx, Flags, Message, Registry, TRANSACTION_RETRIES};
 pub use document::{Action, Controller};
 pub use error::{Error, Result};
 /// Metadata DocType (parser, tipe field, codegen).

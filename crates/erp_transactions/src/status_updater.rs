@@ -338,6 +338,16 @@ fn percentage(ctx: &mut Ctx<'_>, rule: &UpdateRule<'_>, parent: &str) -> Result<
         rule.target_parent_field,
         "per_ordered" | "per_received" | "per_delivered" | "per_billed"
     );
+    Ok(row_percentage(
+        &rows,
+        rule.target_ref_field,
+        rule.target_field,
+        settles,
+    ))
+}
+
+/// Persentase `field` terhadap `ref_field` di baris anak; `settles`: baris `closed` dianggap tuntas.
+pub(crate) fn row_percentage(rows: &[Row], ref_field: &str, field: &str, settles: bool) -> f64 {
     let open: Vec<&Row> = rows
         .iter()
         .filter(|r| !(settles && truthy(r, "closed")))
@@ -347,24 +357,24 @@ fn percentage(ctx: &mut Ctx<'_>, rule: &UpdateRule<'_>, parent: &str) -> Result<
     } else {
         open
     };
-    let total: f64 = frappe_core::float::py_sum(basis.iter().map(|r| num(r, rule.target_ref_field).abs()));
+    let total: f64 = frappe_core::float::py_sum(basis.iter().map(|r| num(r, ref_field).abs()));
     if total <= 0.0 {
-        return Ok(0.0);
+        return 0.0;
     }
-    let done = frappe_core::float::py_sum(basis.iter().map(|r| {
-        num(r, rule.target_field)
-            .abs()
-            .min(num(r, rule.target_ref_field).abs())
-    }));
+    let done = frappe_core::float::py_sum(
+        basis
+            .iter()
+            .map(|r| num(r, field).abs().min(num(r, ref_field).abs())),
+    );
     let value = frappe_core::float::py_round(done / total * 100.0, 6);
-    Ok(if value >= COMPLETE_PERCENTAGE {
+    if value >= COMPLETE_PERCENTAGE {
         100.0
     } else {
         value
-    })
+    }
 }
 
-fn determine_status(percentage: f64, keyword: &str) -> String {
+pub(crate) fn determine_status(percentage: f64, keyword: &str) -> String {
     if percentage < 0.001 {
         format!("Not {keyword}")
     } else if percentage >= COMPLETE_PERCENTAGE {

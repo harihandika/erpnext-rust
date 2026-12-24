@@ -148,7 +148,8 @@ pub enum Action {
     UpdateAfterSubmit,
 }
 
-pub(crate) fn to_row<T: Serialize>(doc: &T) -> Result<Row> {
+/// Struct dokumen ke baris (dipakai crate modul untuk dokumen berbentuk JSON).
+pub fn to_row<T: Serialize>(doc: &T) -> Result<Row> {
     match serde_json::to_value(doc)? {
         Value::Object(row) => Ok(row),
         _ => Err(Error::validation("document must serialize to an object")),
@@ -158,7 +159,7 @@ pub(crate) fn to_row<T: Serialize>(doc: &T) -> Result<Row> {
 /// Baris ke struct. Nilai NULL dibuang (juga di baris anak): bagi dokumen Frappe, field NULL sama dengan field
 /// yang tidak ada. Dengan begitu kolom kosong dari database, mis. `_user_tags`, tidak muncul di `extra`, dan
 /// dokumen sama persis di semua `Store`.
-pub(crate) fn from_row<T: DeserializeOwned>(mut row: Row) -> Result<T> {
+pub fn from_row<T: DeserializeOwned>(mut row: Row) -> Result<T> {
     row.retain(|_, v| !v.is_null());
     for v in row.values_mut() {
         if let Value::Array(children) = v {
@@ -247,7 +248,7 @@ pub(crate) fn apply_defaults(ctx: &Ctx<'_>, meta: &DocType, row: &mut Row) -> Re
 }
 
 /// `set_user_and_timestamp` + `set_docstatus` + `set_parent_in_children` + nama dan `idx` baris anak.
-fn stamp(ctx: &Ctx<'_>, meta: &DocType, row: &mut Row, is_new: bool) {
+fn stamp(ctx: &mut Ctx<'_>, meta: &DocType, row: &mut Row, is_new: bool) -> Result<()> {
     let now = Value::String(ctx.now().format("%Y-%m-%d %H:%M:%S%.6f").to_string());
     let user = Value::String(ctx.user.clone());
     row.insert("modified".into(), now.clone());
@@ -260,7 +261,12 @@ fn stamp(ctx: &Ctx<'_>, meta: &DocType, row: &mut Row, is_new: bool) {
         .iter()
         .map(|k| ((*k).to_string(), row.get(*k).cloned().unwrap_or(Value::Null)))
         .collect();
-    for (field, _) in meta.table_fields() {
+    for (field, child) in meta.table_fields() {
+        let numbered = ctx.registry.get(child).is_ok_and(|c| {
+            c.autoname
+                .as_deref()
+                .is_some_and(|a| a.eq_ignore_ascii_case("autoincrement"))
+        });
         let Some(Value::Array(items)) = row.get_mut(&field.fieldname) else {
             continue;
         };
@@ -278,11 +284,22 @@ fn stamp(ctx: &Ctx<'_>, meta: &DocType, row: &mut Row, is_new: bool) {
             item.insert("parenttype".into(), Value::String(meta.name.clone()));
             item.insert("parentfield".into(), Value::String(field.fieldname.clone()));
             item.insert("idx".into(), Value::from(i + 1));
+            // Nama bigint yang dikirim sebagai angka tetap dikenali sebagai baris yang sama.
+            if let Some(Value::Number(n)) = item.get("name") {
+                let text = n.to_string();
+                item.insert("name".into(), Value::String(text));
+            }
             if is_blank(item.get("name")) {
-                item.insert("name".into(), Value::String(naming::hash_name(ctx.now())));
+                let name = if numbered {
+                    ctx.store.next_sequence(child)?.to_string()
+                } else {
+                    naming::hash_name(ctx.now())
+                };
+                item.insert("name".into(), Value::String(name));
             }
         }
     }
+    Ok(())
 }
 
 /// Membaca dokumen beserta baris anaknya sebagai [`Row`]. Single DocType selalu ada (nama = DocType).
@@ -495,7 +512,7 @@ fn insert_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T) -> Result<()> {
     let meta = ctx.doctype(T::DOCTYPE)?;
     let mut row = to_row(doc)?;
     apply_defaults(ctx, meta, &mut row)?;
-    stamp(ctx, meta, &mut row, true);
+    stamp(ctx, meta, &mut row, true)?;
     permissions::check_row(ctx, meta, &row, Perm::Create)?;
     let action = transition(meta, None, docstatus(&row))?;
     if action == Action::Submit {
@@ -517,12 +534,12 @@ fn insert_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T) -> Result<()> {
         row = to_row(doc)?;
     }
     naming::finish(ctx, meta, &mut row)?;
-    stamp(ctx, meta, &mut row, true);
+    stamp(ctx, meta, &mut row, true)?;
     reset_high_permlevel(ctx, meta, &mut row, None)?;
     *doc = from_row(row)?;
     run_before(ctx, doc, action)?;
     let mut row = to_row(doc)?;
-    stamp(ctx, meta, &mut row, true); // baris anak yang ditambahkan hook (setara `doc.append`)
+    stamp(ctx, meta, &mut row, true)?; // baris anak yang ditambahkan hook (setara `doc.append`)
     check(ctx, meta, &row)?;
     let amended_from = text(&row, "amended_from").to_string();
     if !amended_from.is_empty() {
@@ -618,7 +635,7 @@ fn save_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, key: &(String, Stri
         permissions::check_row(ctx, meta, &row, ptype)?;
         permissions::check(ctx, &meta.name, ptype, Some(&prev))?;
     }
-    stamp(ctx, meta, &mut row, false);
+    stamp(ctx, meta, &mut row, false)?;
     reset_high_permlevel(ctx, meta, &mut row, Some(&prev))?;
     let mut prepared: T = from_row(row)?;
     prepared.before_link_validation();
@@ -629,7 +646,7 @@ fn save_inner<T: Controller>(ctx: &mut Ctx<'_>, doc: &mut T, key: &(String, Stri
     *doc = from_row(row)?;
     run_before(ctx, doc, action)?;
     let mut row = to_row(doc)?;
-    stamp(ctx, meta, &mut row, false);
+    stamp(ctx, meta, &mut row, false)?;
     if action != Action::Cancel {
         check(ctx, meta, &row)?;
     }

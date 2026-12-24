@@ -55,6 +55,43 @@ pub fn add_user(ctx: &mut Ctx<'_>, email: &str, first_name: &str, roles: &[&str]
     Ok(())
 }
 
+/// `user.add_roles(*roles)`: role yang belum dimiliki ditambahkan; `user_type` menjadi System User bila salah
+/// satunya punya `desk_access`. Izin menulis User diperiksa pemanggil.
+pub fn add_roles(ctx: &mut Ctx<'_>, user: &str, roles: &[&str]) -> Result<()> {
+    if store::get(ctx.store, "User", user)?.is_none() {
+        return Err(Error::not_found("User", user));
+    }
+    let existing = ctx.store.find(
+        "Has Role",
+        &[("parent", Value::from(user)), ("parenttype", Value::from("User"))],
+    )?;
+    let mut index = existing.len();
+    let mut desk = false;
+    for role in roles {
+        if existing
+            .iter()
+            .any(|r| r.get("role").and_then(Value::as_str) == Some(*role))
+        {
+            continue;
+        }
+        index += 1;
+        let row = frappe_meta::serde_json::json!({"parent": user, "parenttype": "User", "parentfield": "roles",
+            "idx": index, "role": role});
+        insert_raw(ctx, "Has Role", object(row))?;
+        desk |= store::get(ctx.store, "Role", role)?
+            .is_some_and(|r| crate::num::cint(r.get("desk_access").unwrap_or(&Value::Null), 0) != 0);
+    }
+    if desk {
+        store::set_value(
+            ctx.store,
+            "User",
+            user,
+            &[("user_type", Value::from("System User"))],
+        )?;
+    }
+    Ok(())
+}
+
 /// Role baru (`Role.insert`), mis. untuk data setup dan tes.
 pub fn add_role(ctx: &mut Ctx<'_>, role: &str, desk_access: bool) -> Result<()> {
     let row = frappe_meta::serde_json::json!({"name": role, "role_name": role, "desk_access": i64::from(desk_access)});
