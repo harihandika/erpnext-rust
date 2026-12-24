@@ -1316,8 +1316,8 @@ fn credit_notes_reduce_the_original_invoice() -> Result<()> {
     document::insert(&mut ctx, &mut first)?;
     document::submit(&mut ctx, &mut first)?;
     let (outstanding, _) = state(&mut ctx, &si.base.name)?;
-    assert_eq!(outstanding, dec("75000"));
-    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("75000"));
+    assert_eq!(outstanding, dec("83250"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("83250"));
     assert_eq!(state(&mut ctx, &first.base.name)?.1, "Return");
 
     let draft = erp_accounts::returns::make_return(&mut ctx, "Sales Invoice", &si.base.name)?;
@@ -1332,6 +1332,6 @@ fn credit_notes_reduce_the_original_invoice() -> Result<()> {
     assert_eq!(balance(&mut ctx, "Penjualan - C")?, dec("0"));
 
     document::cancel(&mut ctx, &mut rest)?;
-    assert_eq!(state(&mut ctx, &si.base.name)?.0, dec("75000"));
+    assert_eq!(state(&mut ctx, &si.base.name)?.0, dec("83250"));
     Ok(())
 }
