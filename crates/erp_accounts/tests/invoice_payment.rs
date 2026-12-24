@@ -1455,8 +1455,10 @@ fn advances_are_applied_on_submit_and_released_on_cancel() -> Result<()> {
     }))?;
     document::insert(&mut ctx, &mut advance)?;
     document::submit(&mut ctx, &mut advance)?;
-    let mut si = invoice(json!([{"item_name": "Jasa A", "qty": 1, "rate": 100000,
-        "income_account": "Penjualan - C"}]))?;
+    let mut si = invoice(
+        json!([{"item_name": "Jasa A", "uom": "Nos", "qty": 1, "rate": 100000,
+        "income_account": "Penjualan - C"}]),
+    )?;
     si.allocate_advances_automatically = true;
     document::insert(&mut ctx, &mut si)?;
     assert_eq!(si.total_advance, dec("40000"));
