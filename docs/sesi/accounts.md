@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51501385097 (Payment Entry multi mata uang).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51508807575 (validasi POS Profile dan Pricing Rule).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -56,6 +56,10 @@ ambil versi barunya.
 | Endpoint kecil | Account Balance Timeline (ACC-04-040, ACC-09-003), `get_billing_heatmap`, `calculate_difference_on_allocation_change` dan `get_queries_for_dimension_filters` (ACC-09-040 lengkap), `fetch_customers` dan `get_customer_emails` (bagian ACC-09-050) | selesai |
 | Uang muka invoice | Tabel `advances` Sales/Purchase Invoice: `allocate_advances_automatically`, alokasi dari Payment Entry (sisa dan alokasi order) dan Journal Entry saat submit; pembayaran dilepas saat invoice dibatalkan bila diaktifkan di Accounts Settings. Belum: akun uang muka terpisah, akun pihak valuta asing; bagian ACC-04-011 | dikerjakan |
 | Payment Entry multi mata uang | Kurs sumber/tujuan, `received_amount`, deductions selisih kurs/biaya bank otomatis, GL, jurnal "Exchange Gain Or Loss" per rujukan, `get_payment_entry` untuk akun bank beda mata uang; bagian ACC-05-017. Belum: pajak, diskon termin, Payment Reconciliation dan uang muka pada akun valuta asing (ditolak) | dikerjakan |
+| Mode POS Invoice | ACC-05-014 POS Invoice, ACC-05-015 Merge Log, POS Closing Entry mode POS Invoice (Sales Invoice gabungan). Belum: retur POS Invoice, penukaran loyalty, stok/bundle, gabung per Customer Group | dikerjakan |
+| Endpoint POS dan form | `update_payments`, `set_missing_values`, `make_merge_log` (bagian ACC-09-044), Sales Invoice `set_missing_values` (bagian 09-056), `address_query` (bagian 09-002) | dikerjakan |
+| Bagan akun dan dimensi | `get_chart`, `get_charts_for_country`, `build_tree_from_json`, `validate_bank_account` (ACC-09-006, hanya bagan standar), `utils.get_coa` (bagian 09-067), `disable_dimension` (ACC-09-007 lengkap) | 007 selesai; 006/067 dikerjakan |
+| Master | ACC-02-030 POS Profile (tanpa default user `is_pos`), ACC-02-034 validasi Pricing Rule | dikerjakan |
 
 Laporan-laporan ini belum punya golden test terhadap Python.
 
@@ -170,3 +174,8 @@ Catatan untuk tugas di atas:
   posting, dan induk dari akun bernilai tetap tampil walau saldonya nol (baris kosong Trial Balance hanya muncul
   bila `show_zero_values`).
 - Permintaan ke trx-engine (frappe_core): `PgStore::update` memakai `where name = $n::text`, sehingga dokumen bernama bigint (`autoname: autoincrement`, mis. Bisect Nodes) tidak bisa diubah; dan penomoran autoincrement sendiri belum ada. Sementara Bisect menulis ulang baris (delete + insert).
+
+Sisa yang masih bisa dikerjakan saat sesi berhenti (batas pemakaian): ACC-02-003 Accounting Dimension (buat Custom
+Field), ACC-02-037 Promotional Scheme, ACC-02-020 Financial Report Template, ACC-07-020 Consolidated Financial
+Statement, ACC-09-027/048, `item_query` POS. Process Period Closing Voucher (ACC-05-024, 09-049) hanya jalur antre;
+PCV di sini memposting sinkron, perlu diputuskan apakah diperlukan.
