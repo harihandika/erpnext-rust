@@ -1430,3 +1430,18 @@ fn form_helpers_report_balances() -> Result<()> {
     assert!(error.contains("Invalid field"), "{error}");
     Ok(())
 }
+
+/// Endpoint Pricing Rule menolak dokumen di luar daftar transaksi.
+#[test]
+fn pricing_rule_endpoint_checks_context() -> Result<()> {
+    setup!(ctx);
+    let path = "erpnext.accounts.doctype.pricing_rule.pricing_rule.apply_pricing_rule";
+    let args = row(json!({"args": {"doctype": "User", "items": []}}))?;
+    let error = message(frappe_core::method::execute(&mut ctx, path, "GET", args));
+    assert!(error.contains("Invalid doctype"), "{error}");
+    let args = row(json!({"args": {"doctype": "Sales Invoice", "company": "_C",
+        "transaction_type": "selling", "items": []}}))?;
+    let out = frappe_core::method::execute(&mut ctx, path, "GET", args)?;
+    assert_eq!(out, json!([]));
+    Ok(())
+}

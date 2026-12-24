@@ -38,6 +38,7 @@ pub mod payment_request;
 pub mod period_closing;
 pub mod pos;
 pub mod pos_session;
+pub mod pricing_api;
 pub mod process_reconciliation;
 pub mod purchase_invoice;
 pub mod record_payment;
@@ -113,6 +114,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     payment_api::register(reg);
     record_payment::register(reg);
     form_api::register(reg);
+    pricing_api::register(reg);
     bank_rules::register(reg);
     process_reconciliation::register(reg);
     master_api::register(reg);
