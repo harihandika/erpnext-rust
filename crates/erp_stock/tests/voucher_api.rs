@@ -250,7 +250,8 @@ fn transaction_endpoints() -> Result<()> {
     let details = call(
         &mut ctx,
         &format!("{api}.get_item_details"),
-        json!({"ctx": {"item_code": "A", "company": "_C", "doctype": "Delivery Note", "qty": 2}}),
+        json!({"ctx": {"item_code": "A", "company": "_C", "doctype": "Delivery Note", "qty": 2, "currency": "IDR",
+            "conversion_rate": 1}}),
     )?;
     assert_eq!(
         (details["item_name"].as_str(), details["stock_qty"].as_f64()),
