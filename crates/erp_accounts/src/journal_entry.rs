@@ -271,6 +271,21 @@ impl JournalEntry {
             }
             let kind = s(&row.reference_type).to_string();
             let name = s(&row.reference_name).to_string();
+            // booking tangguhan: akunnya mengikuti baris invoice, tanpa pihak dan tanpa total rujukan
+            if crate::deferred::is_deferred_voucher(s(&self.voucher_type))
+                && matches!(kind.as_str(), "Sales Invoice" | "Purchase Invoice")
+            {
+                if let Some(detail) = set(&row.reference_detail_no) {
+                    let debit = row.debit > Decimal::ZERO;
+                    let expected = crate::deferred::booking_account(ctx, &kind, detail, debit)?;
+                    if expected != s(&row.account) || set(&row.party).is_some() {
+                        return throw(format!(
+                            "Row {idx}: Account does not match the deferred booking of {kind} {name}"
+                        ));
+                    }
+                    continue;
+                }
+            }
             let (party_field, account_field) = match kind.as_str() {
                 "Sales Invoice" => ("customer", Some("debit_to")),
                 "Purchase Invoice" => ("supplier", Some("credit_to")),

@@ -15,6 +15,7 @@ pub mod bank;
 pub mod bank_reconciliation;
 pub mod bank_rules;
 pub mod budget;
+pub mod deferred;
 pub mod dunning;
 pub mod exchange_rate_revaluation;
 pub mod invoice_discounting;
@@ -56,6 +57,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<BankGuarantee>()
         .controller::<InvoiceDiscounting>()
+        .controller::<ProcessDeferredAccounting>()
         .controller::<ProcessPaymentReconciliation>()
         .controller::<CashierClosing>()
         .controller::<ShareTransfer>()
@@ -94,6 +96,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     invoice_discounting::register(reg);
     opening_invoices::register(reg);
     mappers::register(reg);
+    deferred::register(reg);
     bank_rules::register(reg);
     process_reconciliation::register(reg);
     master_api::register(reg);

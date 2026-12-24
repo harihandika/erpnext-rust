@@ -83,10 +83,6 @@ impl SalesInvoice {
                     .any(|i| set(&i.item_tax_template).is_some() && set(&i.item_tax_rate).is_none()),
                 "Item Tax Template without item_tax_rate",
             ),
-            (
-                self.items.iter().any(|i| i.enable_deferred_revenue),
-                "Deferred Revenue",
-            ),
         ] {
             if used {
                 return throw(format!("{what} is not supported yet for Sales Invoice"));
@@ -460,7 +456,11 @@ impl SalesInvoice {
                 continue;
             }
             let amount = money.flt(float(item.net_amount));
-            let account = s(&item.income_account);
+            let account = if item.enable_deferred_revenue {
+                s(&item.deferred_revenue_account)
+            } else {
+                s(&item.income_account)
+            };
             let own = account_currency(ctx, account)?;
             let mut entry = voucher.entry(
                 ctx,
@@ -475,6 +475,9 @@ impl SalesInvoice {
                 transaction,
             )?;
             entry.cost_center.clone_from(&item.cost_center);
+            if item.enable_deferred_revenue {
+                entry.voucher_detail_no = Some(item.base.name.clone());
+            }
             gl_map.push(entry.into());
         }
         // make_loyalty_point_redemption_gle
@@ -647,6 +650,19 @@ impl Controller for SalesInvoice {
         pos::set_payment_accounts(ctx, self)?;
         self.calculate(ctx, &company_currency)?;
         check_redemption_total(self)?;
+        for (i, item) in self.items.iter_mut().enumerate() {
+            let row = crate::deferred::ServiceRow {
+                idx: i + 1,
+                item: (Self::DOCTYPE, &item.base.name),
+                enabled: item.enable_deferred_revenue,
+                start: item.service_start_date,
+                end: item.service_end_date,
+                stop: item.service_stop_date,
+            };
+            let on = (s(&self.company), Self::DOCTYPE);
+            let account = &mut item.deferred_revenue_account;
+            crate::deferred::validate_row(ctx, &row, self.posting_date, on, account)?;
+        }
         pos::check(ctx, self)?;
         pos::check_session(ctx, self, self.base.docstatus == DocStatus::Submitted)?;
         through_json(self, |doc| {

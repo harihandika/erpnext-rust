@@ -1208,3 +1208,39 @@ fn invoice_mappers_build_drafts() -> Result<()> {
     assert!(message(missing).contains("No Supplier found"));
     Ok(())
 }
+
+/// Pendapatan ditangguhkan: invoice diposting ke akun tangguhan, lalu dibukukan per bulan.
+#[test]
+fn deferred_revenue_is_booked_per_month() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Account",
+        row(
+            json!({"name": "Diterima Dimuka - C", "account_name": "Diterima Dimuka", "company": "_C",
+            "is_group": 0, "report_type": "Balance Sheet", "account_type": "", "account_currency": "IDR",
+            "docstatus": 0, "lft": 0, "rgt": 0}),
+        )?,
+    )?;
+    let item = json!([{"item_name": "Langganan", "uom": "Nos", "qty": 1, "rate": 92_000,
+        "enable_deferred_revenue": 1, "deferred_revenue_account": "Diterima Dimuka - C",
+        "service_start_date": "2026-10-01", "service_end_date": "2026-12-31"}]);
+    let mut si = invoice(item)?;
+    si.set_posting_time = true;
+    si.posting_date = Some("2026-10-01".parse().expect("tanggal"));
+    document::insert(&mut ctx, &mut si)?;
+    document::submit(&mut ctx, &mut si)?;
+    assert_eq!(balance(&mut ctx, "Diterima Dimuka - C")?, dec("-92000"));
+
+    let mut process: erp_accounts::ProcessDeferredAccounting =
+        serde_json::from_value(json!({"company": "_C",
+        "type": "Income", "posting_date": "2026-12-01", "start_date": "2026-10-01",
+        "end_date": "2026-11-30"}))?;
+    document::insert(&mut ctx, &mut process)?;
+    document::submit(&mut ctx, &mut process)?;
+    // 61 dari 92 hari: 31.000 (Oktober) + 30.000 (November)
+    assert_eq!(balance(&mut ctx, "Diterima Dimuka - C")?, dec("-31000"));
+
+    document::cancel(&mut ctx, &mut process)?;
+    assert_eq!(balance(&mut ctx, "Diterima Dimuka - C")?, dec("-92000"));
+    Ok(())
+}

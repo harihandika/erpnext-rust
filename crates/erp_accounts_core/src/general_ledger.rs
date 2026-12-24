@@ -859,13 +859,38 @@ pub fn reverse_gl_entries(
     voucher_no: &str,
     options: PostingOptions,
 ) -> Result<()> {
+    let filters = [
+        ("voucher_type", Value::from(voucher_type)),
+        ("voucher_no", Value::from(voucher_no)),
+        ("is_cancelled", Value::from(0)),
+    ];
+    reverse_matching(ctx, &filters, voucher_no, options)
+}
+
+/// Balik hanya entri yang menunjuk `against_voucher` ini (mis. booking Process Deferred Accounting yang
+/// tercatat atas voucher invoice).
+pub fn reverse_gl_entries_against(
+    ctx: &mut Ctx<'_>,
+    against_type: &str,
+    against_no: &str,
+    options: PostingOptions,
+) -> Result<()> {
+    let filters = [
+        ("against_voucher_type", Value::from(against_type)),
+        ("against_voucher", Value::from(against_no)),
+        ("is_cancelled", Value::from(0)),
+    ];
+    reverse_matching(ctx, &filters, against_no, options)
+}
+
+fn reverse_matching(
+    ctx: &mut Ctx<'_>,
+    filters: &[(&str, Value)],
+    label: &str,
+    options: PostingOptions,
+) -> Result<()> {
     ctx.transaction(|ctx| {
-        let filters = [
-            ("voucher_type", Value::from(voucher_type)),
-            ("voucher_no", Value::from(voucher_no)),
-            ("is_cancelled", Value::from(0)),
-        ];
-        let rows = ctx.store.find_for_update(GlEntry::DOCTYPE, &filters)?;
+        let rows = ctx.store.find_for_update(GlEntry::DOCTYPE, filters)?;
         if rows.is_empty() {
             return Ok(());
         }
@@ -900,7 +925,7 @@ pub fn reverse_gl_entries(
                 &mut reverse.debit_in_transaction_currency,
                 &mut reverse.credit_in_transaction_currency,
             );
-            reverse.remarks = Some(format!("On cancellation of {voucher_no}"));
+            reverse.remarks = Some(format!("On cancellation of {label}"));
             reverse.is_cancelled = true;
             let nothing = entry.debit.is_zero()
                 && entry.credit.is_zero()
