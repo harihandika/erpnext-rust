@@ -9,6 +9,8 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod mappers;
+
 pub mod sales_order;
 
 mod plain;
@@ -20,6 +22,7 @@ pub use doctypes::*;
 use frappe_core::{Registry, Result};
 
 /// Mendaftarkan DocType modul ini dan controllernya. DocType Setup, akuntansi, dan stok didaftarkan terpisah.
+/// Mapper Sales Order hanya didaftarkan bila Delivery Note / Sales Invoice sudah didaftarkan lebih dulu.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<PartySpecificItem>()
@@ -28,6 +31,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<IndustryType>()
         .controller::<SalesPartnerType>()
         .controller::<SalesOrder>();
+    mappers::register(reg);
     Ok(reg)
 }
 
