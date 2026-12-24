@@ -45,6 +45,65 @@ impl StockEntry {
         Ok(posting_datetime(date, self.posting_time))
     }
 
+    /// Repack dan Manufacture: baris bahan hanya keluar, baris barang jadi hanya masuk.
+    fn produces(&self) -> bool {
+        matches!(self.purpose(), "Repack" | "Manufacture")
+    }
+
+    /// `validate_finished_goods` dan `validate_repack_entry`.
+    fn check_finished_goods(&self) -> Result<()> {
+        let finished: Vec<_> = self.items.iter().filter(|r| r.is_finished_item).collect();
+        if finished.is_empty() {
+            return throw("There must be atleast 1 Finished Good in this Stock Entry");
+        }
+        let mut codes: Vec<&str> = finished.iter().map(|r| s(&r.item_code)).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        if codes.len() < 2 {
+            return Ok(());
+        }
+        if self.purpose() == "Manufacture" {
+            return throw("Multiple items cannot be marked as finished item");
+        }
+        if !finished.iter().all(|r| r.set_basic_rate_manually) {
+            return throw(format!(
+                "When there are multiple finished goods ({}) in a Repack stock entry, the basic rate for all \
+                 finished goods must be set manually. To set rate manually, enable the checkbox 'Set Basic Rate \
+                 Manually' in the respective finished good row.",
+                codes.join(", ")
+            ));
+        }
+        Ok(())
+    }
+
+    /// `get_basic_rate_for_repacked_items`: nilai bahan yang tidak dipakai baris ber-rate manual dibagi rata
+    /// ke qty barang jadi lainnya.
+    fn set_finished_rates(&mut self, p: Precision) -> Result<()> {
+        let (mut cost, mut quantity) = (0.0, 0.0);
+        for row in &self.items {
+            let amount = p.money(float(row.transfer_qty) * float(row.basic_rate));
+            if !row.is_finished_item {
+                cost += amount;
+            } else if row.set_basic_rate_manually {
+                cost -= amount;
+            } else if !row.allow_zero_valuation_rate {
+                quantity += float(row.transfer_qty);
+            }
+        }
+        if quantity == 0.0 {
+            return Ok(());
+        }
+        if p.money(cost) < 0.0 {
+            return throw("Rate of the finished goods cannot be negative");
+        }
+        for row in &mut self.items {
+            if row.is_finished_item && !row.set_basic_rate_manually && !row.allow_zero_valuation_rate {
+                row.basic_rate = decimal(cost.max(0.0) / quantity);
+            }
+        }
+        Ok(())
+    }
+
     /// `validate_material_request`: item baris harus sama dengan baris Material Request yang dirujuk.
     fn check_material_requests(&self, ctx: &mut Ctx<'_>) -> Result<()> {
         for (i, row) in self.items.iter().enumerate() {
@@ -85,7 +144,7 @@ impl StockEntry {
         let (issue, receipt) = match self.purpose() {
             "Material Receipt" => (false, true),
             "Material Issue" => (true, false),
-            "Material Transfer" => (true, true),
+            "Material Transfer" | "Repack" | "Manufacture" => (true, true),
             other => return throw(format!("Stock Entry purpose {other} is not supported yet")),
         };
         if !issue {
@@ -95,8 +154,24 @@ impl StockEntry {
             self.to_warehouse = None;
         }
         let (from, to) = (self.from_warehouse.clone(), self.to_warehouse.clone());
+        let produces = self.produces();
         for (i, row) in self.items.iter_mut().enumerate() {
             let item = s(&row.item_code).to_string();
+            if produces
+                && !row.is_finished_item
+                && set(&row.s_warehouse).is_none()
+                && set(&row.t_warehouse).is_some()
+            {
+                return throw(format!(
+                    "Row #{}: secondary items are not supported yet, mark {item} as Finished Item",
+                    i + 1
+                ));
+            }
+            let (issue, receipt) = if produces {
+                (!row.is_finished_item, row.is_finished_item)
+            } else {
+                (issue, receipt)
+            };
             if !issue {
                 row.s_warehouse = None;
             } else if set(&row.s_warehouse).is_none() {
@@ -179,6 +254,7 @@ impl StockEntry {
         let p = Precision::of(ctx);
         let company = s(&self.company).to_string();
         let voucher = self.base.name.clone();
+        let produces = self.produces();
         for row in &mut self.items {
             let item = s(&row.item_code).to_string();
             if let Some(source) = set(&row.s_warehouse) {
@@ -186,7 +262,7 @@ impl StockEntry {
                 if rate >= 0.0 {
                     row.basic_rate = decimal(rate);
                 }
-            } else if row.basic_rate.is_zero() && !row.allow_zero_valuation_rate {
+            } else if row.basic_rate.is_zero() && !row.allow_zero_valuation_rate && !produces {
                 let target = s(&row.t_warehouse);
                 let rate = fallback_rate(
                     ctx,
@@ -199,11 +275,13 @@ impl StockEntry {
                 row.basic_rate = decimal(rate);
             }
         }
-        self.set_amounts(p);
-        Ok(())
+        self.set_amounts(p)
     }
 
-    fn set_amounts(&mut self, p: Precision) {
+    fn set_amounts(&mut self, p: Precision) -> Result<()> {
+        if self.produces() {
+            self.set_finished_rates(p)?;
+        }
         let (mut incoming, mut outgoing) = (0.0, 0.0);
         for row in &mut self.items {
             let amount = p.money(float(row.transfer_qty) * float(row.basic_rate));
@@ -220,7 +298,12 @@ impl StockEntry {
         self.total_incoming_value = decimal(incoming);
         self.total_outgoing_value = decimal(outgoing);
         self.value_difference = decimal(incoming - outgoing);
-        self.total_amount = self.items.iter().map(|r| r.amount).sum();
+        self.total_amount = if self.produces() {
+            Decimal::ZERO
+        } else {
+            self.items.iter().map(|r| r.amount).sum()
+        };
+        Ok(())
     }
 
     fn sle(&self, detail: &str, item: &str, warehouse: &str, qty: Decimal) -> StockLedgerEntry {
@@ -301,7 +384,7 @@ impl StockEntry {
                 row.basic_rate = decimal((number("stock_value_difference") / number("actual_qty")).abs());
             }
         }
-        self.set_amounts(p);
+        self.set_amounts(p)?;
         for row in &self.items {
             store::set_value(
                 ctx.store,
@@ -383,7 +466,13 @@ impl Controller for StockEntry {
         if !self.additional_costs.is_empty() {
             return throw("Additional costs are not supported yet");
         }
+        if self.from_bom || set(&self.bom_no).is_some() {
+            return throw("Stock Entry from a BOM is not supported yet");
+        }
         self.set_warehouses()?;
+        if self.produces() {
+            self.check_finished_goods()?;
+        }
         self.set_item_details(ctx)?;
         self.check_material_requests(ctx)?;
         self.check_pick_list(ctx)?;

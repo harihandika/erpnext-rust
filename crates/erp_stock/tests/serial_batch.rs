@@ -584,3 +584,57 @@ fn traceability_report_follows_repack_both_ways() -> Result<()> {
     assert!(error.to_string().contains("at least one filter"), "{error}");
     Ok(())
 }
+
+#[test]
+fn repack_moves_consumed_value_into_finished_goods() -> Result<()> {
+    setup!(ctx);
+    for code in ["R", "F"] {
+        ctx.store.insert(
+            "Item",
+            row(
+                json!({"name": code, "item_code": code, "item_name": code, "is_stock_item": 1,
+                "stock_uom": "Nos", "valuation_method": "FIFO", "docstatus": 0}),
+            )?,
+        )?;
+    }
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "R", "t_warehouse": "Gudang - C", "qty": 10, "basic_rate": 600}),
+    )?;
+    let repack = |finished: bool| -> Result<StockEntry> {
+        Ok(serde_json::from_value(
+            json!({"purpose": "Repack", "stock_entry_type": "Repack", "company": "_C",
+            "naming_series": "MAT-STE-.YYYY.-", "from_warehouse": "Gudang - C", "to_warehouse": "Cabang - C",
+            "items": [{"item_code": "R", "qty": 10}, {"item_code": "F", "qty": 4,
+                "is_finished_item": i32::from(finished), "t_warehouse": "Cabang - C"}]}),
+        )?)
+    };
+    let error = document::insert(&mut ctx, &mut repack(false)?).expect_err("tanpa barang jadi");
+    assert!(error.to_string().contains("Finished Item"), "{error}");
+
+    let mut doc = repack(true)?;
+    document::insert(&mut ctx, &mut doc)?;
+    document::submit(&mut ctx, &mut doc)?;
+    let doc: StockEntry = document::get(&mut ctx, &doc.base.name)?;
+    assert_eq!(
+        (
+            doc.items[1].basic_rate,
+            doc.total_incoming_value,
+            doc.value_difference
+        ),
+        (Decimal::from(1500), Decimal::from(6000), Decimal::ZERO)
+    );
+    let entries = ctx
+        .store
+        .find("Stock Ledger Entry", &[("item_code", Value::from("F"))])?;
+    assert_eq!(number(&entries[0], "stock_value"), Decimal::from(6000));
+    let mut doc = doc;
+    document::cancel(&mut ctx, &mut doc)?;
+    let left = ctx.store.find(
+        "Stock Ledger Entry",
+        &[("item_code", Value::from("F")), ("is_cancelled", Value::from(0))],
+    )?;
+    assert!(left.is_empty());
+    Ok(())
+}

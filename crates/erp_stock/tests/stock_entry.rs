@@ -247,9 +247,9 @@ fn validation() -> Result<()> {
             "Row #1: Quantity for Item A cannot be zero",
         ),
         (
-            "Manufacture",
+            "Disassemble",
             json!({"item_code": "A", "qty": 1}),
-            "Stock Entry purpose Manufacture is not supported yet",
+            "Stock Entry purpose Disassemble is not supported yet",
         ),
     ] {
         let mut doc = entry(purpose, item)?;
