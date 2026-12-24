@@ -241,8 +241,76 @@ pub fn entries_of(ctx: &mut Ctx<'_>, bundle: &str) -> Result<Vec<Row>> {
     ctx.store.find(ENTRY, &[("parent", Value::from(bundle))])
 }
 
+/// `check_future_entries_exists`: nomor seri yang sudah bergerak sesudah bundle ini membuat transaksi mundur
+/// atau pembatalannya ditolak. Item batch saja hanya tertahan Stock Reconciliation batch, yang belum didukung.
+fn check_future_entries(ctx: &mut Ctx<'_>, bundle: &str, cancelled: bool) -> Result<()> {
+    let own = entries_of(ctx, bundle)?;
+    let Some(first) = own.first() else {
+        return Ok(());
+    };
+    let serials: HashSet<&str> = own
+        .iter()
+        .map(|e| text(e, "serial_no"))
+        .filter(|v| !v.is_empty())
+        .collect();
+    if serials.is_empty() {
+        return Ok(());
+    }
+    let at = text(first, "posting_datetime");
+    let filters = [
+        ("item_code", Value::from(text(first, "item_code"))),
+        ("is_cancelled", Value::from(0)),
+        ("docstatus", Value::from(1)),
+    ];
+    let mut later = Vec::new();
+    for entry in ctx.store.find(ENTRY, &filters)? {
+        if text(&entry, "parent") != bundle
+            && !text(&entry, "type_of_transaction").is_empty()
+            && text(&entry, "posting_datetime") > at
+            && serials.contains(text(&entry, "serial_no"))
+        {
+            later.push(entry);
+        }
+    }
+    if later.is_empty() {
+        return Ok(());
+    }
+    let mut used = Vec::new();
+    for entry in &later {
+        let number = text(
+            &record(ctx, SerialNo::DOCTYPE, text(entry, "serial_no"))?,
+            "serial_no",
+        )
+        .to_string();
+        used.push(format!(
+            "{number} in {} {}",
+            text(entry, "voucher_type"),
+            text(entry, "voucher_no")
+        ));
+    }
+    used.sort();
+    used.dedup();
+    let reason = if cancelled {
+        "You cannot cancel this transaction because the Serial Nos below are used in later transactions. Cancel \
+         those transactions first."
+    } else {
+        "You cannot post this backdated transaction because the Serial Nos below are used in later transactions. \
+         Cancel those transactions first, or post this transaction after them."
+    };
+    Err(Error::validation_kind(
+        "SerialNoExistsInFutureTransactionError",
+        format!("{reason} {}", used.join(", ")),
+    ))
+}
+
 /// Bundle untuk satu baris voucher (dibuat atau dikaitkan, lalu di-submit). Mengembalikan namanya.
 pub fn attach(ctx: &mut Ctx<'_>, req: &Request) -> Result<String> {
+    let name = attach_unchecked(ctx, req)?;
+    check_future_entries(ctx, &name, false)?;
+    Ok(name)
+}
+
+fn attach_unchecked(ctx: &mut Ctx<'_>, req: &Request) -> Result<String> {
     if !req.bundle.is_empty() {
         let row = record(ctx, SerialAndBatchBundle::DOCTYPE, &req.bundle)?;
         // bundle voucher yang dibatalkan (misalnya tersalin saat amend) diabaikan
@@ -873,6 +941,7 @@ fn transfer_rates(ctx: &mut Ctx<'_>, posting: &Posting<'_>) -> Result<HashMap<(S
 
 /// Batalkan bundle (dan entrinya) milik Stock Ledger Entry yang dibatalkan.
 pub(crate) fn cancel(ctx: &mut Ctx<'_>, bundle: &str) -> Result<()> {
+    check_future_entries(ctx, bundle, true)?;
     store::set_value(
         ctx.store,
         SerialAndBatchBundle::DOCTYPE,

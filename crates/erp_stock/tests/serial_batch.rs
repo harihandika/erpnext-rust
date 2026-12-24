@@ -243,6 +243,50 @@ fn serial_numbers_carry_their_own_rate_and_status() -> Result<()> {
 }
 
 #[test]
+fn serial_moved_later_blocks_backdating_and_cancel() -> Result<()> {
+    setup!(ctx);
+    let dated = |ctx: &mut Ctx<'_>, purpose: &str, day: u32, item: Value| -> Result<StockEntry> {
+        let mut doc = entry(purpose, item)?;
+        doc.set_posting_time = true;
+        doc.posting_date = NaiveDate::from_ymd_opt(2026, 12, day);
+        document::insert(ctx, &mut doc)?;
+        document::submit(ctx, &mut doc)?;
+        Ok(doc)
+    };
+    let received = dated(
+        &mut ctx,
+        "Material Receipt",
+        1,
+        json!({"item_code": "S", "qty": 1, "basic_rate": 500, "t_warehouse": "Gudang - C"}),
+    )?;
+    let moved = |from: &str, to: &str| json!({"item_code": "S", "qty": 1, "s_warehouse": from, "t_warehouse": to, "serial_no": "SN-0001"});
+    dated(
+        &mut ctx,
+        "Material Transfer",
+        10,
+        moved("Gudang - C", "Cabang - C"),
+    )?;
+    dated(
+        &mut ctx,
+        "Material Transfer",
+        12,
+        moved("Cabang - C", "Gudang - C"),
+    )?;
+
+    let issue = json!({"item_code": "S", "qty": 1, "s_warehouse": "Gudang - C", "serial_no": "SN-0001"});
+    let error = dated(&mut ctx, "Material Issue", 5, issue).expect_err("sudah bergerak sesudahnya");
+    assert!(
+        error.to_string().contains("post this backdated transaction"),
+        "{error}"
+    );
+
+    let mut received: StockEntry = document::get(&mut ctx, &received.base.name)?;
+    let error = document::cancel(&mut ctx, &mut received).expect_err("dipakai transaksi sesudahnya");
+    assert!(error.to_string().contains("SN-0001 in Stock Entry"), "{error}");
+    Ok(())
+}
+
+#[test]
 fn pick_list_splits_locations_by_batch_and_serial() -> Result<()> {
     setup!(ctx);
     let receipt = |item: &str, qty: i64| json!({"item_code": item, "qty": qty, "basic_rate": 10, "t_warehouse": "Gudang - C"});
