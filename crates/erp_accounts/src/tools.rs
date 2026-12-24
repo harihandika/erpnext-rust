@@ -206,11 +206,16 @@ pub fn step(ctx: &mut Ctx<'_>, field: &str) -> Result<Value> {
             (read("profit_loss_summary"), read("balance_sheet_summary"))
         } else {
             let (profit, sheet) = summary(ctx, &from, &to)?;
-            let update = json!({"name": next, "profit_loss_summary": profit, "balance_sheet_summary": sheet,
-                "difference": (profit - sheet).abs(), "generated": 1});
-            if let Value::Object(update) = update {
-                ctx.store.update("Bisect Nodes", update.into_iter().collect())?;
-            }
+            // nama node bigint (autoincrement) dan `PgStore::update` membandingkannya sebagai teks, jadi baris
+            // ditulis ulang
+            let mut update = node.clone();
+            update.insert("profit_loss_summary".into(), number(profit));
+            update.insert("balance_sheet_summary".into(), number(sheet));
+            update.insert("difference".into(), number((profit - sheet).abs()));
+            update.insert("generated".into(), Value::from(1));
+            ctx.store
+                .delete("Bisect Nodes", &[("name", Value::from(next.as_str()))])?;
+            ctx.store.insert("Bisect Nodes", update)?;
             (profit, sheet)
         };
         single::set_value(
