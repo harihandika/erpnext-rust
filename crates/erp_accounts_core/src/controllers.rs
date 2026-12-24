@@ -508,6 +508,36 @@ pub fn register_methods(reg: &mut Registry) {
                 .collect::<Vec<_>>())
         }),
     );
+    reg.whitelist(
+        "erpnext.accounts.doctype.accounting_dimension.accounting_dimension.disable_dimension",
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            permissions::check(ctx, "Accounting Dimension", Perm::Write, None)?;
+            disable_dimension(ctx, args.get("doc").unwrap_or(&Value::Null))?;
+            Ok(Value::Null)
+        }),
+    );
+}
+
+/// `toggle_disabling` (sinkron): field dimensi pada dokumen dibuat baca-saja saat dimensinya nonaktif.
+fn disable_dimension(ctx: &mut Ctx<'_>, doc: &Value) -> Result<()> {
+    let doc = match doc {
+        Value::String(text) => frappe_core::meta::serde_json::from_str(text)?,
+        other => other.clone(),
+    };
+    let get = |key: &str| doc.get(key).and_then(Value::as_str).unwrap_or("");
+    let (fieldname, target) = (get("fieldname"), get("document_type"));
+    if fieldname.is_empty() || target.is_empty() || !ctx.registry.has("Custom Field") {
+        return Ok(());
+    }
+    let read_only = doc.get("disabled").map_or(0, |v| cint(v, 0)).min(1);
+    let filters = [("fieldname", Value::from(fieldname))];
+    for row in ctx.store.find("Custom Field", &filters)? {
+        if text(&row, "options") == target {
+            let values = [("read_only", Value::from(read_only))];
+            store::set_value(ctx.store, "Custom Field", text(&row, "name"), &values)?;
+        }
+    }
+    Ok(())
 }
 
 impl Controller for AccountingPeriod {

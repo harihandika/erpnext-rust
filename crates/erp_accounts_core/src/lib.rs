@@ -10,6 +10,7 @@ pub mod doctypes {
 }
 
 pub mod chart;
+mod chart_api;
 pub mod controllers;
 pub mod general_ledger;
 pub mod masters;
@@ -70,6 +71,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<TaxWithholdingCategory>()
         .controller::<TaxWithholdingGroup>();
     controllers::register_methods(reg);
+    chart_api::register(reg);
     Ok(reg)
 }
 

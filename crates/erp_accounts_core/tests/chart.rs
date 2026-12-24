@@ -85,3 +85,31 @@ fn standard_charts_match_python() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn disabling_a_dimension_locks_its_custom_fields() -> Result<()> {
+    let mut reg = registry()?;
+    reg.load_json(frappe_core::custom::DOCTYPE_JSON)?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    for (name, options) in [
+        ("Sales Invoice-cabang", "Branch"),
+        ("Employee-cabang", "Department"),
+    ] {
+        let field: Row = serde_json::from_value(json!({"name": name, "dt": name.split('-').next(),
+            "fieldname": "cabang", "options": options, "read_only": 0, "docstatus": 0}))?;
+        ctx.store.insert("Custom Field", field)?;
+    }
+    let path = "erpnext.accounts.doctype.accounting_dimension.accounting_dimension.disable_dimension";
+    let doc = json!({"doc": {"fieldname": "cabang", "document_type": "Branch", "disabled": 1}});
+    frappe_core::method::execute(&mut ctx, path, "POST", serde_json::from_value(doc)?)?;
+    let locked: Vec<i64> = ["Sales Invoice-cabang", "Employee-cabang"]
+        .iter()
+        .map(|name| {
+            let rows = ctx.store.find("Custom Field", &[("name", Value::from(*name))])?;
+            Ok(cint(&rows[0]["read_only"], 0))
+        })
+        .collect::<Result<_>>()?;
+    assert_eq!(locked, [1, 0]);
+    Ok(())
+}
