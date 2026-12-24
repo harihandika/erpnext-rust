@@ -1445,3 +1445,42 @@ fn pricing_rule_endpoint_checks_context() -> Result<()> {
     assert_eq!(out, json!([]));
     Ok(())
 }
+
+#[test]
+fn advances_are_applied_on_submit_and_released_on_cancel() -> Result<()> {
+    setup!(ctx);
+    let mut advance: PaymentEntry = serde_json::from_value(json!({
+        "payment_type": "Receive", "company": "_C", "party_type": "Customer", "party": "Budi",
+        "paid_from": "Piutang - C", "paid_to": "Kas - C", "paid_amount": 40000,
+    }))?;
+    document::insert(&mut ctx, &mut advance)?;
+    document::submit(&mut ctx, &mut advance)?;
+    let mut si = invoice(json!([{"item_name": "Jasa A", "qty": 1, "rate": 100000,
+        "income_account": "Penjualan - C"}]))?;
+    si.allocate_advances_automatically = true;
+    document::insert(&mut ctx, &mut si)?;
+    assert_eq!(si.total_advance, dec("40000"));
+    assert_eq!(si.outstanding_amount, dec("71000"));
+    document::submit(&mut ctx, &mut si)?;
+    assert_eq!(
+        state(&mut ctx, &si.base.name)?,
+        ("71000".into(), "Partly Paid".into())
+    );
+    let entry: PaymentEntry = document::get(&mut ctx, &advance.base.name)?;
+    assert_eq!(entry.unallocated_amount, dec("0"));
+    assert_eq!(entry.references.len(), 1);
+    // GL tidak berubah: piutang = faktur dikurangi uang muka
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("71000"));
+
+    single::set_value(
+        &mut ctx,
+        "Accounts Settings",
+        &[("unlink_payment_on_cancellation_of_invoice", json!(1))],
+    )?;
+    document::cancel(&mut ctx, &mut si)?;
+    let entry: PaymentEntry = document::get(&mut ctx, &advance.base.name)?;
+    assert_eq!(entry.unallocated_amount, dec("40000"));
+    assert!(entry.references.is_empty());
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, dec("-40000"));
+    Ok(())
+}

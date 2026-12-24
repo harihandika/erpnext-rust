@@ -44,6 +44,54 @@ impl PurchaseInvoice {
         }
     }
 
+    /// Pihak, akun, dan order yang uang mukanya boleh dipakai invoice ini.
+    fn advance_target(&self) -> crate::advances::Target {
+        let mut orders: Vec<String> = self
+            .items
+            .iter()
+            .filter_map(|i| set(&i.purchase_order).map(str::to_string))
+            .collect();
+        orders.sort();
+        orders.dedup();
+        crate::advances::Target {
+            company: s(&self.company).to_string(),
+            party_type: "Supplier",
+            party: s(&self.supplier).to_string(),
+            account: s(&self.credit_to).to_string(),
+            orders,
+        }
+    }
+
+    /// `set_advances`: isi tabel `advances` dari uang muka terbuka. Totalnya harus sudah dihitung.
+    pub fn set_advances(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.advances.clear();
+        if self.is_return {
+            return Ok(());
+        }
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let total = if self.base_rounded_total.is_zero() {
+            self.base_grand_total
+        } else {
+            self.base_rounded_total
+        };
+        let limit = float(total) - float(self.base_write_off_amount);
+        let open = !self.only_include_allocated_payments;
+        let rows = crate::advances::allocate(ctx, &target, open, limit)?;
+        self.advances = serde_json::from_value(Value::Array(rows))?;
+        Ok(())
+    }
+
+    fn apply_advances(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.is_return || self.advances.is_empty() {
+            return Ok(());
+        }
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let rows = to_rows(&self.advances)?;
+        crate::advances::apply(ctx, &target, "Purchase Invoice", &self.base.name, &rows)
+    }
+
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
@@ -52,7 +100,6 @@ impl PurchaseInvoice {
                 "Return of a deferred item",
             ),
             (self.apply_tds, "Tax Withholding"),
-            (!self.advances.is_empty(), "Advances"),
             (self.items.iter().any(|i| i.is_fixed_asset), "Fixed Asset"),
             (
                 self.items
@@ -309,6 +356,7 @@ impl PurchaseInvoice {
             "paid_amount": float(self.paid_amount),
             "base_paid_amount": float(self.base_paid_amount),
             "write_off_amount": float(self.write_off_amount),
+            "advances": self.advances.iter().map(|a| float(a.allocated_amount)).collect::<Vec<f64>>(),
         }))?;
         calculate(&mut document, &settings)?;
         for (item, out) in self.items.iter_mut().zip(&document.items) {
@@ -337,6 +385,7 @@ impl PurchaseInvoice {
             ($($field:ident),*) => {$( self.$field = decimal(document.$field); )*};
         }
         total_fields!(write_totals);
+        self.total_advance = decimal(document.total_advance);
         self.base_write_off_amount = decimal(document.base_write_off_amount);
         write_totals!(
             taxes_and_charges_added,
@@ -714,6 +763,11 @@ impl Controller for PurchaseInvoice {
         }
         self.base_paid_amount =
             decimal(Money::of(ctx).flt(float(self.paid_amount) * float(self.conversion_rate)));
+        if self.allocate_advances_automatically {
+            self.advances.clear();
+            self.calculate(ctx, &company_currency)?;
+            self.set_advances(ctx)?;
+        }
         self.calculate(ctx, &company_currency)?;
         self.validate_payment_and_write_off(ctx)?;
         for (i, item) in self.items.iter_mut().enumerate() {
@@ -781,6 +835,7 @@ impl Controller for PurchaseInvoice {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         validate_posted_expenses(ctx, "Purchase Invoice", &self.base.name)?;
+        self.apply_advances(ctx)?;
         refresh_status(ctx, "Purchase Invoice", &self.base.name)?;
         if self.is_return {
             if let Some(against) = set(&self.return_against) {
@@ -793,6 +848,8 @@ impl Controller for PurchaseInvoice {
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         remove_from_bank_transaction(ctx, "Purchase Invoice", &self.base.name)?;
+        let company = s(&self.company);
+        crate::unreconcile::unlink_on_cancel(ctx, company, "Purchase Invoice", &self.base.name)?;
         reverse_gl_entries(
             ctx,
             "Purchase Invoice",

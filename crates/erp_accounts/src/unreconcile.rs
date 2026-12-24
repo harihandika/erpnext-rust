@@ -433,6 +433,25 @@ impl Controller for UnreconcilePayment {
     }
 }
 
+/// `unlink_ref_doc_from_payment_entries` saat invoice dibatalkan, bila diizinkan Accounts Settings.
+pub(crate) fn unlink_on_cancel(ctx: &mut Ctx<'_>, company: &str, doctype: &str, name: &str) -> Result<()> {
+    if !ctx.registry.has("Accounts Settings") {
+        return Ok(());
+    }
+    let setting = "unlink_payment_on_cancellation_of_invoice";
+    let value = frappe_core::single::get_value(ctx, "Accounts Settings", setting)?;
+    if frappe_core::num::cint(&value, 0) == 0 {
+        return Ok(());
+    }
+    for linked in linked_allocations(ctx, company, doctype, name)? {
+        let field = |key: &str| linked.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+        let payment = (field("reference_doctype"), field("reference_name"));
+        cancel_exchange_journals(ctx, (&payment.0, &payment.1), (doctype, name))?;
+        unlink(ctx, (&payment.0, &payment.1), (doctype, name))?;
+    }
+    Ok(())
+}
+
 /// `doc_has_references`: jumlah alokasi yang bisa dilepas.
 fn has_references(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<usize> {
     let key = if is_invoice(doctype) {

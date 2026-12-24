@@ -11,6 +11,7 @@ pub mod doctypes {
 
 #[macro_use]
 mod common;
+mod advances;
 pub mod bank;
 pub mod bank_reconciliation;
 pub mod bank_rules;

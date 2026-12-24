@@ -69,6 +69,54 @@ impl SalesInvoice {
         }
     }
 
+    /// Pihak, akun, dan order yang uang mukanya boleh dipakai invoice ini.
+    fn advance_target(&self) -> crate::advances::Target {
+        let mut orders: Vec<String> = self
+            .items
+            .iter()
+            .filter_map(|i| set(&i.sales_order).map(str::to_string))
+            .collect();
+        orders.sort();
+        orders.dedup();
+        crate::advances::Target {
+            company: s(&self.company).to_string(),
+            party_type: "Customer",
+            party: s(&self.customer).to_string(),
+            account: s(&self.debit_to).to_string(),
+            orders,
+        }
+    }
+
+    /// `set_advances`: isi tabel `advances` dari uang muka terbuka. Totalnya harus sudah dihitung.
+    pub fn set_advances(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.advances.clear();
+        if self.is_return {
+            return Ok(());
+        }
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let total = if self.base_rounded_total.is_zero() {
+            self.base_grand_total
+        } else {
+            self.base_rounded_total
+        };
+        let limit = float(total) - float(self.base_write_off_amount);
+        let open = !self.only_include_allocated_payments;
+        let rows = crate::advances::allocate(ctx, &target, open, limit)?;
+        self.advances = serde_json::from_value(Value::Array(rows))?;
+        Ok(())
+    }
+
+    fn apply_advances(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.is_return || self.advances.is_empty() {
+            return Ok(());
+        }
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let rows = to_rows(&self.advances)?;
+        crate::advances::apply(ctx, &target, "Sales Invoice", &self.base.name, &rows)
+    }
+
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
@@ -77,7 +125,6 @@ impl SalesInvoice {
                 self.is_return && self.items.iter().any(|i| i.enable_deferred_revenue),
                 "Return of a deferred item",
             ),
-            (!self.advances.is_empty(), "Advances"),
             (!self.is_pos && !self.write_off_amount.is_zero(), "Write Off"),
             (self.is_cash_or_non_trade_discount, "Cash Discount"),
             (
@@ -306,6 +353,7 @@ impl SalesInvoice {
             "is_pos": self.is_pos,
             "payments": payments,
             "write_off_amount": float(self.write_off_amount),
+            "advances": self.advances.iter().map(|a| float(a.allocated_amount)).collect::<Vec<f64>>(),
             "base_write_off_amount": float(self.base_write_off_amount),
             "write_off_outstanding_amount_automatically": self.write_off_outstanding_amount_automatically,
             "change_adjustment": float(self.change_adjustment),
@@ -335,6 +383,7 @@ impl SalesInvoice {
             ($($field:ident),*) => {$( self.$field = decimal(document.$field); )*};
         }
         total_fields!(write_totals);
+        self.total_advance = decimal(document.total_advance);
         self.paid_amount = decimal(document.paid_amount);
         self.base_paid_amount = decimal(document.base_paid_amount);
         if self.is_pos {
@@ -708,6 +757,11 @@ impl Controller for SalesInvoice {
         // `set_loyalty_amount`: total menghitung nilai penukaran sebagai terbayar
         set_redemption(ctx, self)?;
         pos::set_payment_accounts(ctx, self)?;
+        if self.allocate_advances_automatically {
+            self.advances.clear();
+            self.calculate(ctx, &company_currency)?;
+            self.set_advances(ctx)?;
+        }
         self.calculate(ctx, &company_currency)?;
         check_redemption_total(self)?;
         if self.is_return {
@@ -760,6 +814,7 @@ impl Controller for SalesInvoice {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         validate_posted_expenses(ctx, "Sales Invoice", &self.base.name)?;
+        self.apply_advances(ctx)?;
         if !self.is_return {
             on_invoice_submit(ctx, self)?;
         }
@@ -787,6 +842,8 @@ impl Controller for SalesInvoice {
         }
         on_invoice_cancel(ctx, self)?;
         remove_from_bank_transaction(ctx, "Sales Invoice", &self.base.name)?;
+        let company = s(&self.company);
+        crate::unreconcile::unlink_on_cancel(ctx, company, "Sales Invoice", &self.base.name)?;
         reverse_gl_entries(ctx, "Sales Invoice", &self.base.name, PostingOptions::default())?;
         store::set_value(
             ctx.store,

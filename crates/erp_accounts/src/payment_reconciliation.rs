@@ -32,11 +32,11 @@ const JOURNAL: &str = "Journal Entry";
 const LINES: &str = "Journal Entry Account";
 
 /// Filter wajib.
-struct Scope {
-    company: String,
-    party_type: String,
-    party: String,
-    account: String,
+pub(crate) struct Scope {
+    pub company: String,
+    pub party_type: String,
+    pub party: String,
+    pub account: String,
 }
 
 impl Scope {
@@ -387,7 +387,7 @@ fn validate_allocation(doc: &PaymentReconciliation) -> Result<()> {
 }
 
 /// Tambahkan referensi ke Payment Entry tersubmit, lalu posting ulang Payment Ledger-nya.
-fn add_references(
+pub(crate) fn add_references(
     ctx: &mut Ctx<'_>,
     scope: &Scope,
     payment: &str,
@@ -475,7 +475,7 @@ fn add_references(
 }
 
 /// `update_reference_in_journal_entry`: baris jurnal dipecah, bagian yang dialokasikan menunjuk invoice.
-fn add_journal_reference(
+pub(crate) fn add_journal_reference(
     ctx: &mut Ctx<'_>,
     scope: &Scope,
     journal: &str,
@@ -568,6 +568,81 @@ fn add_journal_reference(
     refresh_changed(ctx, &before)?;
     crate::unreconcile::sync_payment_schedule(ctx, invoice_type, s(&allocation.invoice_number))?;
     refresh_status(ctx, invoice_type, s(&allocation.invoice_number))
+}
+
+/// `update_reference_in_payment_entry` untuk baris Order: alokasinya dipindah (seluruhnya atau sebagian) ke
+/// invoice. `amounts` = (invoice, nilai baris saat ditarik, nilai yang dipakai).
+pub(crate) fn move_order_reference(
+    ctx: &mut Ctx<'_>,
+    scope: &Scope,
+    payment: &str,
+    line: &str,
+    (invoice, pulled, allocated): (&str, f64, f64),
+) -> Result<()> {
+    let (_, _, invoice_type) = scope.side()?;
+    let money = Money::of(ctx);
+    let line = row_of(ctx, "Payment Entry Reference", line)?;
+    let header = row_of(ctx, PAYMENT, payment)?;
+    let available = money.flt(num(&line, "allocated_amount"));
+    let order = (
+        text(&line, "reference_doctype").to_string(),
+        text(&line, "reference_name").to_string(),
+    );
+    if num(&header, "docstatus") != 1.0
+        || text(&header, "party") != scope.party
+        || text(&line, "parent") != payment
+        || !matches!(order.0.as_str(), "Sales Order" | "Purchase Order")
+        || available != money.flt(pulled)
+        || money.flt(allocated) > available
+    {
+        return throw("Payment Entry has been modified after you pulled it. Please pull it again.");
+    }
+    let document = row_of(ctx, invoice_type, invoice)?;
+    let outstanding = money.flt(num(&document, "outstanding_amount"));
+    if money.flt(allocated) > outstanding {
+        return throw(format!(
+            "Allocated Amount cannot be greater than outstanding amount of {invoice}"
+        ));
+    }
+    let values = [
+        ("reference_doctype", Value::from(invoice_type)),
+        ("reference_name", Value::from(invoice)),
+        ("total_amount", number(num(&document, "grand_total"))),
+        ("outstanding_amount", number(money.flt(outstanding - allocated))),
+        ("account", Value::from(scope.account.as_str())),
+    ];
+    let name = text(&line, "name").to_string();
+    let remaining = money.flt(available - allocated);
+    if remaining == 0.0 {
+        store::set_value(ctx.store, "Payment Entry Reference", &name, &values)?;
+    } else {
+        let rest = [("allocated_amount", number(remaining))];
+        store::set_value(ctx.store, "Payment Entry Reference", &name, &rest)?;
+        let filters = [("parent", Value::from(payment))];
+        let siblings = ctx.store.find("Payment Entry Reference", &filters)?;
+        let idx = siblings.iter().map(|r| num(r, "idx") as i64).max().unwrap_or(0) + 1;
+        let mut split = line.clone();
+        for (key, value) in values {
+            split.insert(key.into(), value);
+        }
+        split.insert("name".into(), Value::from(format!("{payment}-rec-{idx}")));
+        split.insert("idx".into(), Value::from(idx));
+        split.insert("allocated_amount".into(), number(allocated));
+        ctx.store.insert("Payment Entry Reference", split)?;
+    }
+    set_advance_paid(ctx, &order.0, &order.1)?;
+    let sales = if invoice_type == "Sales Invoice" {
+        vec![invoice.to_string()]
+    } else {
+        Vec::new()
+    };
+    let before = outstanding_snapshot(ctx, &sales)?;
+    let entry: PaymentEntry = document::get(ctx, payment)?;
+    let gl_map = entry.gl_map(ctx)?;
+    repost_payment_ledger(ctx, PAYMENT, payment, gl_map)?;
+    refresh_changed(ctx, &before)?;
+    crate::unreconcile::sync_payment_schedule(ctx, invoice_type, invoice)?;
+    refresh_status(ctx, invoice_type, invoice)
 }
 
 /// `reconcile`: terapkan tabel `allocation`, lalu muat ulang tabel yang belum direkonsiliasi.
