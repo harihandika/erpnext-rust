@@ -650,17 +650,20 @@ impl Controller for DeliveryNote {
     }
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        let mut entries = self.entries(ctx)?;
+        let entries = self.entries(ctx)?;
         packing_slip::validate_packed_qty(ctx, &self.base.name)?;
         let against = s(&self.return_against).to_string();
+        let internal = self.items.iter().any(|r| set(&r.target_warehouse).is_some());
+        let (mut outward, inward): (Vec<_>, Vec<_>) = entries
+            .into_iter()
+            .partition(|e| !internal || e.actual_qty.is_sign_negative());
+        attach_returnable(ctx, "Delivery Note", &against, self.is_return, &mut outward)?;
         // reservasi dipotong lebih dulu supaya ledger hanya menjaga stok yang masih tercadang
         stock_reservation::deliver(ctx, &self.base.name)?;
-        let revalued = if self.items.iter().any(|r| set(&r.target_warehouse).is_some()) {
-            let (outward, inward) = entries.into_iter().partition(|e| e.actual_qty.is_sign_negative());
+        let revalued = if internal {
             internal_transfer::post(ctx, "Delivery Note", &self.base.name, outward, inward)?
         } else {
-            attach_returnable(ctx, "Delivery Note", &against, self.is_return, &mut entries)?;
-            make_sl_entries(ctx, entries, false)?
+            make_sl_entries(ctx, outward, false)?
         };
         repost(ctx, &revalued)?;
         self.apply_outgoing_rates(ctx)?;
