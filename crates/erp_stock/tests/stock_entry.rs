@@ -548,6 +548,12 @@ fn transit_transfer_is_received_against_the_outward_entry() -> Result<()> {
         doc.items[0].t_warehouse = Some("Cabang - C".into());
         Ok(doc)
     };
+    // stok lain di transit, agar penerimaan berlebih ditolak karena qty kirim, bukan karena stok kurang
+    submit(
+        &mut ctx,
+        "Material Receipt",
+        json!({"item_code": "A", "qty": 10, "basic_rate": 100, "t_warehouse": "Transit - C"}),
+    )?;
     let mut excess = receive(&mut ctx, 6)?;
     document::insert(&mut ctx, &mut excess)?;
     let error = document::submit(&mut ctx, &mut excess).expect_err("melebihi yang dikirim");
@@ -556,7 +562,7 @@ fn transit_transfer_is_received_against_the_outward_entry() -> Result<()> {
     let mut arrived = receive(&mut ctx, 3)?;
     document::insert(&mut ctx, &mut arrived)?;
     document::submit(&mut ctx, &mut arrived)?;
-    assert_eq!(bin(&mut ctx, "Transit - C")?, (dec(2), dec(200)));
+    assert_eq!(bin(&mut ctx, "Transit - C")?, (dec(12), dec(1200)));
     assert_eq!(bin(&mut ctx, "Cabang - C")?, (dec(3), dec(300)));
     let outward: StockEntry = document::get(&mut ctx, &sent.base.name)?;
     assert_eq!(
