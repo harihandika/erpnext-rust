@@ -240,6 +240,44 @@ fn purchase_expense(ctx: &mut Ctx<'_>, b: &mut Builder<'_>, company: &Value, sto
     Ok(())
 }
 
+/// `ProvisionalAccountingService.add_provisional_gl_entry`: beban didebit lawan akun sementara sampai ditagih.
+fn provisional_entry(ctx: &mut Ctx<'_>, b: &mut Builder<'_>, row: &Value) -> Result<()> {
+    let Some(account) = set(row, "provisional_expense_account") else {
+        return Ok(());
+    };
+    if erp_transactions::value::flag(row, "is_fixed_asset") {
+        return Ok(());
+    }
+    let Some(expense) = set(row, "expense_account") else {
+        return throw(format!(
+            "Row #{}: Expense Account is required for Item {}",
+            text_or_number(row, "idx"),
+            text(row, "item_code")
+        ));
+    };
+    let amount = float(row, "base_amount");
+    let remarks = set(b.doc, "remarks").unwrap_or("Accounting Entry for Service");
+    let line = Line {
+        account,
+        against: expense,
+        cost_center: set(row, "cost_center"),
+        project: set(row, "project"),
+        debit: 0.0,
+        credit: amount,
+        in_account: None,
+        remarks: Some(remarks.to_string()),
+    };
+    b.add(ctx, &line)?;
+    let line = Line {
+        account: expense,
+        against: account,
+        debit: amount,
+        credit: 0.0,
+        ..line
+    };
+    b.add(ctx, &line)
+}
+
 /// `PurchaseReceiptGLComposer.compose`. `doc` adalah Purchase Receipt tersubmit dalam bentuk JSON.
 pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
     let company_name = text(doc, "company").to_string();
@@ -263,8 +301,17 @@ pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
         );
     }
     let landed = landed_cost::account_wise_charges(ctx, &name)?;
+    let perpetual = erp_transactions::value::flag(&company, "enable_perpetual_inventory");
+    let provisional =
+        erp_transactions::value::flag(&company, "enable_provisional_accounting_for_non_stock_items");
     for (row, is_stock) in rows(doc, "items").iter().zip(&stock) {
         let detail = text(row, "name");
+        if provisional && !*is_stock && float(row, "qty") != 0.0 {
+            provisional_entry(ctx, &mut b, row)?;
+        }
+        if !perpetual {
+            continue;
+        }
         let difference = if *is_stock {
             differences(ctx, &name, detail, text(row, "warehouse"))?
         } else {
@@ -380,6 +427,9 @@ pub(crate) fn compose(ctx: &mut Ctx<'_>, doc: &Value) -> Result<Vec<Posting>> {
                 text(tax, "category")
             ));
         }
+    }
+    if !perpetual {
+        stock.iter_mut().for_each(|is_stock| *is_stock = false);
     }
     let capitalized = capitalized_tax(ctx, doc, &stock)?;
     if negative_expense != 0.0 && !capitalized.is_empty() {

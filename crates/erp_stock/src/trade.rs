@@ -160,7 +160,7 @@ fn complete_rows(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, company: &Ro
         if text_of(row, "cost_center").is_empty() && !cost_center.is_empty() {
             put(row, "cost_center", cost_center.clone());
         }
-        if selling && text_of(row, "expense_account").is_empty() && !expense.is_empty() {
+        if (selling || !stock) && text_of(row, "expense_account").is_empty() && !expense.is_empty() {
             put(row, "expense_account", expense.clone());
         }
         let other = if selling {
@@ -241,11 +241,32 @@ fn validate_transaction(ctx: &mut Ctx<'_>, doctype: &str, doc: &mut Value, compa
             return throw("Valuation charges allocated per item are not supported yet");
         }
         buying_controller::update_valuation_rate(ctx, doctype, doc)?;
+        set_provisional_accounts(doc, company)?;
     }
     if erp_transactions::value::flag(doc, "is_return") {
         returns::validate(ctx, doctype, doc)?;
     }
     inspection::validate(ctx, doctype, doc)
+}
+
+/// `validate_provisional_expense_account`: akun sementara untuk penerimaan item non-stok.
+fn set_provisional_accounts(doc: &mut Value, company: &Row) -> Result<()> {
+    if !flag(company, "enable_provisional_accounting_for_non_stock_items") {
+        return Ok(());
+    }
+    let account = text(company, "default_provisional_account");
+    if account.is_empty() {
+        return throw(format!(
+            "Please set Default Provisional Account in Company {}",
+            text(company, "name")
+        ));
+    }
+    for row in rows_mut(doc, "items").into_iter().flatten() {
+        if text_of(row, "provisional_expense_account").is_empty() {
+            put(row, "provisional_expense_account", account);
+        }
+    }
+    Ok(())
 }
 
 fn status_of(docstatus: DocStatus, is_return: bool) -> Option<String> {
@@ -375,10 +396,10 @@ impl Controller for PurchaseReceipt {
         attach_returnable(ctx, "Purchase Receipt", &against, self.is_return, &mut entries)?;
         let revalued = make_sl_entries(ctx, entries, false)?;
         repost(ctx, &revalued)?;
-        if flag(
-            &row_of(ctx, "Company", s(&self.company))?,
-            "enable_perpetual_inventory",
-        ) {
+        let company = row_of(ctx, "Company", s(&self.company))?;
+        if flag(&company, "enable_perpetual_inventory")
+            || flag(&company, "enable_provisional_accounting_for_non_stock_items")
+        {
             let gl_map = purchase_receipt_gl::compose(ctx, &serde_json::to_value(&*self)?)?;
             make_gl_entries(ctx, gl_map, PostingOptions::default())?;
         }

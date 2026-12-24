@@ -479,3 +479,66 @@ fn trend_reports_sum_receipts_and_deliveries_per_period() -> Result<()> {
     assert_eq!(chart["data"]["labels"], json!(["A"]));
     Ok(())
 }
+
+#[test]
+fn provisional_accounting_books_non_stock_items() -> Result<()> {
+    setup!(ctx);
+    insert(
+        &mut ctx,
+        "Account",
+        json!({"name": "Sementara - C", "account_name": "Sementara", "company": "_C", "is_group": 0,
+            "report_type": "Balance Sheet", "root_type": "Liability", "account_currency": "IDR",
+            "lft": 0, "rgt": 0}),
+    )?;
+    store::set_value(
+        ctx.store,
+        "Company",
+        "_C",
+        &[(
+            "enable_provisional_accounting_for_non_stock_items",
+            Value::from(1),
+        )],
+    )?;
+    insert(
+        &mut ctx,
+        "Item",
+        json!({"name": "JASA", "item_code": "JASA", "item_name": "JASA", "is_stock_item": 0,
+            "stock_uom": "Nos"}),
+    )?;
+    let mut missing = receipt("JASA", json!([]))?;
+    let error = document::insert(&mut ctx, &mut missing).expect_err("akun sementara wajib");
+    assert!(
+        error.to_string().contains("Default Provisional Account"),
+        "{error}"
+    );
+
+    store::set_value(
+        ctx.store,
+        "Company",
+        "_C",
+        &[("default_provisional_account", Value::from("Sementara - C"))],
+    )?;
+    let mut pr = receipt("JASA", json!([]))?;
+    document::insert(&mut ctx, &mut pr)?;
+    document::submit(&mut ctx, &mut pr)?;
+    let entries = ctx
+        .store
+        .find("GL Entry", &[("voucher_no", Value::from(pr.base.name.as_str()))])?;
+    let mut booked: Vec<(String, Decimal)> = entries
+        .iter()
+        .map(|e| {
+            let account = e.get("account").and_then(Value::as_str).unwrap_or("").to_string();
+            (account, number(e, "debit") - number(e, "credit"))
+        })
+        .collect();
+    booked.sort();
+    assert_eq!(
+        booked,
+        [
+            ("HPP - C".to_string(), Decimal::from(10_000)),
+            ("Sementara - C".to_string(), Decimal::from(-10_000))
+        ]
+    );
+    document::cancel(&mut ctx, &mut pr)?;
+    Ok(())
+}
