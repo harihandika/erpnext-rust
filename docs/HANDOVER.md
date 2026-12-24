@@ -38,7 +38,7 @@ Belum tersambung:
 - Material Request (`erp_stock`) belum memanggil `budget_controller::validate_document` saat submit.
 - Controller subkontrak belum dipanggil dari hook dokumen Stock/Subcontracting.
 
-**Branch lokal 25 Des 2026 (semua belum di-push, belum dikompilasi, belum lulus CI).** Cabang dari
+**Branch 25 Des 2026 (sudah di-push ke origin, CI berjalan: run 51608200863 po-mappers, 51608200646 order-controller, 51608200606 so-mappers, 51608200505 bench-flow; belum pernah dikompilasi sebelumnya, jadi periksa hasil CI dulu).** Cabang dari
 `order-controller`; worktree di `.claude/worktrees/`. Tinjau dan gabung berurutan setelah CI hijau:
 
 | Branch | Isi | Catatan sesi |
@@ -54,13 +54,13 @@ sudah dikirim/diterima (FIFO belum ada). `flow.py` belum pernah jalan; run bench
 nyata. Respons REST Rust mengirim angka Float/Currency sebagai string, Python sebagai angka (belum diuji klien).
 Jalankan: push `bench-flow`, lalu `gh workflow run bench.yml --repo harihandika/erpnext-rust --ref bench-flow`.
 
-**Branch `order-controller` (commit `8d88f49`, belum di-push dan belum lulus CI):** Sales Order dan Purchase Order
+**Branch `order-controller` (commit `8d88f49`, sudah di-push, hasil CI belum dicek):** Sales Order dan Purchase Order
 kini memanggil `set_missing_values` (harga dari Item Price, nilai bawaan pihak), `accounts_controller::validate`
 (price list, supplier ditahan, tahun buku, jadwal pembayaran, pihak, Pricing Rule transaksi), serta komisi, tim
 sales, dan `selling_controller::validate` (SO) atau validasi item pembelian (PO). Purchase Order memeriksa anggaran
 saat submit; bila Accounts Settings memakai pengendali anggaran lama dan company punya anggaran, submit ditolak. Tes
 baru: `orders_use_shared_transaction_controller` di `crates/erp_accounts/tests/buy_sell_cycle.rs`. Langkah
-berikutnya: push branch, tunggu CI hijau, lalu gabung ke `main`.
+berikutnya: cek CI keempat branch (`gh run list`), perbaiki error kompilasi, lalu gabung ke `main`.
 
 Branch dan worktree sesi (`.claude/worktrees/`) sudah tergabung; aman dihapus. Repo sekarang **publik**: jangan commit
 kredensial, token, atau data pribadi.
