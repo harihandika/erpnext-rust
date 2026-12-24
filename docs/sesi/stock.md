@@ -48,7 +48,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-04-018 | dikerjakan | Retur DN/PR di `returns.rs` (validasi terhadap dokumen asal, rate dari ledger asal, serial/batch dari baris asal, `returned_qty`/`per_returned`/status). Belum: retur tanpa Return Against, baris tanpa rujukan baris asal, rejected qty, packed item, revaluasi saat dokumen asal di-repost |
 | STK-09-009 | dikerjakan | `make_sales_return` ada; `make_inter_company_purchase_receipt` belum |
 | STK-09-023 | dikerjakan | `make_purchase_return` ada; retur dari gudang rejected dan mapper inter company belum |
-| STK-07-037 | dikerjakan | Laporan di `reports/traceability.rs`, tes dengan entri Repack yang ditulis langsung (Repack sendiri belum diport). Belum: golden test terhadap Python, kolom Python `prepare_serial_batch_report` untuk serial multi-baris tidak diperlukan |
+| STK-07-037 | dikerjakan | Laporan di `reports/traceability.rs`, tes dengan entri Repack yang ditulis langsung (Repack sendiri belum diport). Belum: golden test terhadap Python |
 
 ## Sambungan ke mesin transaksi
 
