@@ -1077,7 +1077,7 @@
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-24",
-  "status_catatan": "24 Des 2026 (sesi trx-engine): budget_controller`; belum dipanggil Buying dan posting GL."
+  "status_catatan": "24 Des 2026 (sesi trx-engine): budget_controller`. 24 Des 2026 (`8d88f49`, belum lulus CI): dipanggil saat submit Purchase Order. Belum dipanggil Material Request dan posting GL."
  },
  {
   "id": "TRX-04-015",
@@ -15675,7 +15675,7 @@
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "erp_selling::sales_order: validasi, total/pajak, status; delivered_qty/per_delivered dari Delivery Note dan billed_amt/per_billed dari Sales Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). Belum: Quotation, reservasi, Bin reserved_qty, batas kredit, payment schedule, tutup/tahan, differential test."
+  "status_catatan": "erp_selling::sales_order: validasi, total/pajak, status; delivered_qty/per_delivered dari Delivery Note dan billed_amt/per_billed dari Sales Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). 24 Des 2026 (`8d88f49`, belum lulus CI): validasi memanggil set_missing_values (harga Item Price, nilai bawaan Customer), accounts_controller::validate (jadwal pembayaran, Pricing Rule transaksi), komisi/tim sales, dan selling_controller::validate. Belum: Quotation, reservasi, Bin reserved_qty, batas kredit, tutup/tahan, differential test."
  },
  {
   "id": "SEL-06-001",
@@ -17187,7 +17187,7 @@
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
   "status": "dikerjakan",
   "status_tanggal": "2026-12-22",
-  "status_catatan": "erp_buying::purchase_order: validasi, total/pajak, status; received_qty/per_received dari Purchase Receipt dan per_billed dari Purchase Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). Belum: Material Request/Supplier Quotation, Bin ordered_qty, subkontrak, payment schedule, tutup/tahan, differential test."
+  "status_catatan": "erp_buying::purchase_order: validasi, total/pajak, status; received_qty/per_received dari Purchase Receipt dan per_billed dari Purchase Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). 24 Des 2026 (`8d88f49`, belum lulus CI): validasi memanggil set_missing_values (harga Item Price, nilai bawaan Supplier) dan accounts_controller::validate (supplier ditahan, jadwal pembayaran, Pricing Rule transaksi); anggaran (budget_controller) diperiksa saat submit, pengendali anggaran lama ditolak. Belum: Material Request/Supplier Quotation, Bin ordered_qty, subkontrak, tutup/tahan, differential test."
  },
  {
   "id": "BUY-05-002",

@@ -35,9 +35,16 @@ Belum tersambung:
   CRUD DocType yang punya controller dilayani Rust, bukan Python; port-nya masih sebagian, jadi **jalankan hanya di
   salinan database**. Setup, CRM, Projects, Support, Maintenance belum didaftarkan. Server belum pernah dijalankan
   terhadap database ERPNext dengan modul-modul ini.
-- Sales Order dan Purchase Order belum memanggil `set_missing_values` dan `accounts_controller::validate`.
-- Buying belum memanggil `budget_controller::validate_document` saat submit.
+- Material Request (`erp_stock`) belum memanggil `budget_controller::validate_document` saat submit.
 - Controller subkontrak belum dipanggil dari hook dokumen Stock/Subcontracting.
+
+**Branch `order-controller` (commit `8d88f49`, belum di-push dan belum lulus CI):** Sales Order dan Purchase Order
+kini memanggil `set_missing_values` (harga dari Item Price, nilai bawaan pihak), `accounts_controller::validate`
+(price list, supplier ditahan, tahun buku, jadwal pembayaran, pihak, Pricing Rule transaksi), serta komisi, tim
+sales, dan `selling_controller::validate` (SO) atau validasi item pembelian (PO). Purchase Order memeriksa anggaran
+saat submit; bila Accounts Settings memakai pengendali anggaran lama dan company punya anggaran, submit ditolak. Tes
+baru: `orders_use_shared_transaction_controller` di `crates/erp_accounts/tests/buy_sell_cycle.rs`. Langkah
+berikutnya: push branch, tunggu CI hijau, lalu gabung ke `main`.
 
 Branch dan worktree sesi (`.claude/worktrees/`) sudah tergabung; aman dihapus. Repo sekarang **publik**: jangan commit
 kredensial, token, atau data pribadi.
@@ -247,7 +254,8 @@ Aturan:
 Usul: selesaikan dulu satu alur yang benar-benar dipakai (beli, terima barang, jual, bayar) sampai bisa dicoba dari
 ujung ke ujung, sebelum mengejar modul lain.
 
-1. Sambungkan Sales/Purchase Order ke controller `erp_transactions`.
+1. Sambungkan Sales/Purchase Order ke controller `erp_transactions`. Dikerjakan di branch `order-controller`
+   (lihat "Lanjutkan di sini"); tinggal verifikasi CI dan gabung.
 2. Uji alur itu lewat server di salinan database ERPNext, bandingkan GL, SLE, dan outstanding dengan Python (FRM-11-001).
 3. Fitur inti yang ditunggu: `run_doc_method`, `msgprint`, Communication/Email Template.
 4. Sisa Accounts dan Stock, lalu Selling, Buying, Manufacturing, Subcontracting.
