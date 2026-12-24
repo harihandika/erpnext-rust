@@ -233,5 +233,32 @@ fn transaction_endpoints() -> Result<()> {
         json!({"item_code": "A", "company": "_C", "qty": 1, "valuation_rate": 100}),
     );
     assert!(opening.is_err_and(|e| e.to_string().contains("already exist")));
+
+    let api = "get_item_details";
+    let factor = call(
+        &mut ctx,
+        &format!("{api}.get_conversion_factor"),
+        json!({"item_code": "A", "uom": "Nos"}),
+    )?;
+    assert_eq!(factor["conversion_factor"].as_f64(), Some(1.0));
+    let bins = call(
+        &mut ctx,
+        &format!("{api}.get_bin_details"),
+        json!({"item_code": "A", "warehouse": "Gudang - C", "company": "_C"}),
+    )?;
+    assert_eq!(bins["actual_qty"].as_f64(), Some(7.0));
+    let details = call(
+        &mut ctx,
+        &format!("{api}.get_item_details"),
+        json!({"ctx": {"item_code": "A", "company": "_C", "doctype": "Delivery Note", "qty": 2}}),
+    )?;
+    assert_eq!(
+        (details["item_name"].as_str(), details["stock_qty"].as_f64()),
+        (Some("Barang A"), Some(2.0))
+    );
+    assert_eq!(
+        call(&mut ctx, &format!("{api}.get_serial_no"), json!({}))?,
+        json!([])
+    );
     Ok(())
 }

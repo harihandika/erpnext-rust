@@ -16,6 +16,7 @@ pub mod company_restriction;
 pub mod delivery_trip;
 pub mod endpoints;
 mod inspection;
+pub mod item_api;
 pub mod landed_cost;
 pub mod mappers;
 pub mod material_request;
@@ -75,6 +76,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     stock_reservation::register(reg);
     quick_stock_balance::register(reg);
     voucher_api::register(reg);
+    item_api::register(reg);
     reports::register(reg);
     Ok(reg)
 }
