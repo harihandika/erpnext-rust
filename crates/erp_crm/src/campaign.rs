@@ -2,14 +2,13 @@
 //! `crm_settings/crm_settings.py`.
 //!
 //! Campaign dicerminkan ke UTM Campaign bernama sama. Field `crm_campaign` (custom field ERPNext di UTM Campaign)
-//! dipakai bila ada di meta; tanpa field itu cermin dicari menurut nama. Custom field sinkron Frappe CRM
-//! (`custom_fields_for_frappe_crm_data_sync`) belum dibuat; Frappe CRM dianggap tidak terpasang.
+//! dipakai bila ada di meta; tanpa field itu cermin dicari menurut nama. Frappe CRM dianggap tidak terpasang.
 
 use frappe_core::doctypes::UtmCampaign;
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
-use frappe_core::meta::serde_json::Value;
-use frappe_core::{Ctx, Result, defaults, store};
+use frappe_core::meta::serde_json::{self, Value};
+use frappe_core::{Ctx, Result, defaults, resource, store};
 
 use crate::util::{find, get_row, s, single_flag, text, throw};
 use crate::{Campaign, CrmSettings};
@@ -160,4 +159,39 @@ impl Controller for CrmSettings {
         }
         Ok(())
     }
+
+    fn on_update(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.enable_frappe_crm_data_synchronization {
+            create_crm_deal_fields(ctx)?;
+        }
+        Ok(())
+    }
+}
+
+/// `custom_fields_for_frappe_crm_data_sync`: Custom Field `crm_deal` pada Quotation dan Customer. DocType yang
+/// belum terdaftar (lapisan penjualan tidak dipasang) dilewati.
+fn create_crm_deal_fields(ctx: &mut Ctx<'_>) -> Result<()> {
+    for (dt, insert_after) in [("Quotation", "party_name"), ("Customer", "prospect_name")] {
+        if !ctx.registry.has(dt) || ctx.doctype(dt)?.field("crm_deal").is_some() {
+            continue;
+        }
+        let exists = !ctx
+            .store
+            .find(
+                "Custom Field",
+                &[("dt", Value::from(dt)), ("fieldname", Value::from("crm_deal"))],
+            )?
+            .is_empty();
+        if exists {
+            continue;
+        }
+        let field = serde_json::json!({"dt": dt, "fieldname": "crm_deal", "fieldtype": "Data",
+            "label": "Frappe CRM Deal", "insert_after": insert_after});
+        let field = field.as_object().cloned().unwrap_or_default();
+        ctx.with_flags(
+            |flags| flags.ignore_permissions = true,
+            |ctx| resource::create_doc(ctx, "Custom Field", field),
+        )?;
+    }
+    Ok(())
 }

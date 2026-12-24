@@ -8,9 +8,17 @@ use frappe_core::meta::chrono::{Duration, NaiveDate};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
 use frappe_core::{
-    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, Row, builtin, defaults, document, single, store,
-    test_store, users,
+    CORE_DOCTYPE_JSON, Controller, Ctx, Registry, Result, Row, builtin, collab, defaults, document, resource,
+    single, store, test_store, users,
 };
+
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
@@ -72,6 +80,7 @@ fn opportunity(ctx: &mut Ctx<'_>, lead: &str) -> Result<Opportunity> {
 #[test]
 fn lead_names_status_and_email() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -123,6 +132,7 @@ fn lead_names_status_and_email() -> Result<()> {
 #[test]
 fn lead_contacts_addresses_and_prospect() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -203,6 +213,7 @@ fn lead_contacts_addresses_and_prospect() -> Result<()> {
 #[test]
 fn opportunity_from_lead_and_status() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -272,6 +283,7 @@ fn opportunity_from_lead_and_status() -> Result<()> {
 #[test]
 fn opportunity_totals_new_lead_and_auto_close() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -340,6 +352,7 @@ fn opportunity_totals_new_lead_and_auto_close() -> Result<()> {
 #[test]
 fn prospect_opportunity_sync() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -385,6 +398,7 @@ fn date(ymd: &str) -> Option<NaiveDate> {
 #[test]
 fn contract_statuses_and_template() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -531,6 +545,7 @@ fn contract_statuses_and_template() -> Result<()> {
 #[test]
 fn campaign_and_crm_settings() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -575,6 +590,7 @@ fn campaign_and_crm_settings() -> Result<()> {
 #[test]
 fn todays_event_reopens_only_pre_sales_leads() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     ctx.flags.ignore_links = true;
@@ -602,5 +618,144 @@ fn todays_event_reopens_only_pre_sales_leads() -> Result<()> {
         statuses.push(field(&mut ctx, "Lead", name, "status")?);
     }
     assert_eq!(statuses, ["Open", "Converted", "Do Not Contact"]);
+    Ok(())
+}
+
+/// DocType Customer tiruan: erp_party bukan dependensi CRM.
+const CUSTOMER: &str = r#"{"name": "Customer", "module": "Selling", "fields": [
+    {"fieldname": "prospect_name", "fieldtype": "Data"}]}"#;
+
+/// ToDo, Event, dan komentar terbuka pada Lead ikut ke Opportunity dan Prospect.
+#[test]
+fn open_activities_follow_the_lead() -> Result<()> {
+    let reg = registry()?;
+    let _db = lock_db();
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.flags.ignore_links = true;
+    users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
+    single::set_value(
+        &mut ctx,
+        "CRM Settings",
+        &[("carry_forward_communication_and_comments", Value::from(1))],
+    )?;
+    let lead: Lead = insert(&mut ctx, json!({"first_name": "Sari", "company_name": "PT Sari"}))?;
+    let name = lead.base.name.as_str();
+    collab::add_comment(&mut ctx, "Lead", name, "Comment", "hubungi lagi")?;
+    let todo = resource::create_doc(
+        &mut ctx,
+        "ToDo",
+        object(json!({"description": "Telepon", "reference_type": "Lead", "reference_name": name})),
+    )?;
+    resource::create_doc(
+        &mut ctx,
+        "Event",
+        object(
+            json!({"subject": "Rapat", "starts_on": "2026-01-05 09:00:00", "status": "Open",
+            "event_participants": [{"reference_doctype": "Lead", "reference_docname": name}]}),
+        ),
+    )?;
+
+    let opp = opportunity(&mut ctx, name)?;
+    let todo_name = todo.get("name").and_then(Value::as_str).unwrap_or_default();
+    assert_eq!(
+        field(&mut ctx, "ToDo", todo_name, "reference_name")?,
+        opp.base.name
+    );
+    assert_eq!(
+        links_to_reference(
+            &mut ctx,
+            "Event Participants",
+            "reference_docname",
+            &opp.base.name
+        )?,
+        1
+    );
+    assert_eq!(
+        links_to_reference(&mut ctx, "Comment", "reference_name", &opp.base.name)?,
+        1
+    );
+
+    let prospect: Prospect = insert(
+        &mut ctx,
+        json!({"company_name": "PT Sari", "company": "_Test Company", "leads": [{"lead": name}]}),
+    )?;
+    assert_eq!(
+        links_to_reference(
+            &mut ctx,
+            "Event Participants",
+            "reference_docname",
+            &prospect.base.name
+        )?,
+        1
+    );
+    Ok(())
+}
+
+/// `custom_fields_for_frappe_crm_data_sync`.
+#[test]
+fn crm_settings_adds_deal_field() -> Result<()> {
+    let mut reg = registry()?;
+    reg.load_json(&[CUSTOMER])?;
+    let _db = lock_db();
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.flags.ignore_links = true;
+    users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
+    for _ in 0..2 {
+        single::set_value(
+            &mut ctx,
+            "CRM Settings",
+            &[("enable_frappe_crm_data_synchronization", Value::from(0))],
+        )?;
+        let mut settings: CrmSettings = document::get(&mut ctx, "CRM Settings")?;
+        settings.enable_frappe_crm_data_synchronization = true;
+        settings.allowed_users = serde_json::from_value(json!([{"user": "Administrator"}]))?;
+        document::save(&mut ctx, &mut settings)?;
+    }
+    assert_eq!(links_to_reference(&mut ctx, "Custom Field", "dt", "Customer")?, 1);
+    Ok(())
+}
+
+fn object(value: Value) -> Row {
+    value.as_object().cloned().unwrap_or_default()
+}
+
+fn links_to_reference(ctx: &mut Ctx<'_>, doctype: &str, key: &str, value: &str) -> Result<usize> {
+    Ok(ctx.store.find(doctype, &[(key, Value::from(value))])?.len())
+}
+
+/// `set_party_address_and_contact` dan `validate_uom_is_integer`.
+#[test]
+fn opportunity_takes_party_contact() -> Result<()> {
+    let reg = registry()?;
+    let _db = lock_db();
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.flags.ignore_links = true;
+    users::add_user(&mut ctx, "Administrator", "Administrator", &[])?;
+    let lead: Lead = insert(&mut ctx, json!({"first_name": "Dewi"}))?;
+    // hanya kontak utama atau penagihan yang menjadi bawaan
+    let contact: Contact = insert(
+        &mut ctx,
+        json!({"first_name": "Dewi Utama", "is_primary_contact": 1,
+            "email_ids": [{"email_id": "dewi@example.com", "is_primary": 1}],
+            "links": [{"link_doctype": "Lead", "link_name": lead.base.name}]}),
+    )?;
+    let opp = opportunity(&mut ctx, &lead.base.name)?;
+    assert_eq!(opp.contact_person, Some(contact.base.name));
+    assert_eq!(opp.contact_email.as_deref(), Some("dewi@example.com"));
+
+    resource::create_doc(
+        &mut ctx,
+        "UOM",
+        object(json!({"uom_name": "Unit Utuh", "must_be_whole_number": 1, "enabled": 1})),
+    )?;
+    let message = error::<Opportunity>(
+        &mut ctx,
+        json!({"opportunity_from": "Lead", "party_name": lead.base.name, "company": "_Test Company",
+            "items": [{"item_name": "Barang", "uom": "Unit Utuh", "qty": "1.5"}]}),
+    );
+    assert!(message.contains("cannot be a fraction"), "{message}");
     Ok(())
 }

@@ -11,7 +11,11 @@ pub mod doctypes {
 
 mod plain;
 
+pub mod api;
+pub mod costing;
+pub mod overview;
 pub mod project;
+pub mod reports;
 
 pub mod task;
 
@@ -45,8 +49,14 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
             Frequency::DailyMaintenance,
             task::OVERDUE_JOB,
             task::set_tasks_as_overdue,
+        )
+        .scheduler_event(
+            Frequency::DailyMaintenance,
+            project::SALES_BILLING_JOB,
+            project::update_project_sales_billing,
         );
-    Ok(reg)
+    api::register(reg);
+    Ok(reports::register(reg))
 }
 
 // Dipakai controller yang menyusul.

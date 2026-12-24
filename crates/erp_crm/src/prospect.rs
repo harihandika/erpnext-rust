@@ -1,8 +1,7 @@
 //! Prospect (CRM-02-011), port `crm/doctype/prospect/prospect.py`, dan pemetaan Prospect -> Opportunity
 //! (CRM-06-009).
 //!
-//! Belum: `onload`, salin komentar/komunikasi/Event dari Lead dan Opportunity saat insert, `make_customer`
-//! (Customer ada di lapisan di atas modul ini).
+//! Belum: `onload` dan salin email Communication. `make_customer` ada di [`crate::mapper`].
 
 use frappe_core::doctypes::{Address, Contact, DynamicLink};
 use frappe_core::document::{self, Controller};
@@ -12,7 +11,10 @@ use frappe_core::permissions::{self, Perm};
 use frappe_core::store::Row;
 use frappe_core::{Ctx, Error, Result, defaults};
 
-use crate::util::{bold, can, find, map_fields, s, set_note_authors, text, throw};
+use crate::util::{
+    bold, can, copy_comments, find, link_open_events, map_fields, s, set_note_authors, single_flag, text,
+    throw,
+};
 use crate::{Opportunity, Prospect};
 
 impl Controller for Prospect {
@@ -26,6 +28,25 @@ impl Controller for Prospect {
             .collect();
         let previous = document::previous(ctx, self)?.map(|p| p.notes);
         set_note_authors(ctx, &mut self.notes, previous.as_deref(), &leads)
+    }
+
+    fn after_insert(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let carry = single_flag(ctx, "CRM Settings", "carry_forward_communication_and_comments")?;
+        let leads = self.leads.iter().filter_map(|r| Some(("Lead", r.lead.clone()?)));
+        let opportunities = self
+            .opportunities
+            .iter()
+            .filter_map(|r| Some(("Opportunity", r.opportunity.clone()?)));
+        let sources: Vec<(&str, String)> = leads.chain(opportunities).collect();
+        let target = (Prospect::DOCTYPE, self.base.name.as_str());
+        for (doctype, name) in sources {
+            let source = (doctype, name.as_str());
+            if carry {
+                copy_comments(ctx, source, target)?;
+            }
+            link_open_events(ctx, source, target)?;
+        }
+        Ok(())
     }
 
     fn on_update(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {

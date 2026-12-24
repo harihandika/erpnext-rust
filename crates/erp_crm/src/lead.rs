@@ -1,23 +1,22 @@
 //! Lead (CRM-02-006), port `crm/doctype/lead/lead.py`, dan pemetaan Lead -> Opportunity (CRM-06-002,
 //! `lead/mapper.py`).
 //!
-//! Belum: `onload` (alamat dan kontak untuk form), `create_prospect_and_contact`, `get_lead_details` (butuh
-//! `set_address_details`/`set_taxes` dari Accounts), `make_customer` dan `make_quotation` (Customer/Quotation ada
-//! di lapisan di atas modul ini), `add_lead_to_prospect` dengan salin komentar dan komunikasi.
+//! Belum: `onload` (alamat dan kontak untuk form). `make_customer` dan `make_quotation` ada di [`crate::mapper`].
 
 use frappe_core::collab;
 use frappe_core::doctypes::{Contact, ContactEmail, ContactPhone, DynamicLink};
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::serde_json::{self, Value};
+use frappe_core::permissions::{self, Perm};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result};
 
 use crate::util::{
-    bold, find, get_row, int, map_fields, opt, parse_full_name, s, set_note_authors, single_flag, text,
-    throw, validate_email_address, value,
+    bold, can, copy_comments, find, get_row, int, link_open_events, map_fields, opt, parse_full_name, s,
+    set_note_authors, single_flag, text, throw, validate_email_address, value,
 };
-use crate::{Lead, Opportunity, Prospect};
+use crate::{CrmNote, Lead, Opportunity, Prospect, ProspectLead};
 
 /// `comma_and`: `a, b and c`.
 pub(crate) fn comma_and(items: &[String]) -> String {
@@ -401,4 +400,125 @@ pub fn make_opportunity(ctx: &mut Ctx<'_>, lead: &str) -> Result<Opportunity> {
         opportunity.contact_person = contact;
     }
     Ok(opportunity)
+}
+
+/// Argumen dialog `create_prospect_and_contact`.
+#[derive(Debug, Default, Clone)]
+pub struct ProspectAndContact {
+    /// Buat Contact dari data Lead dan tautkan.
+    pub create_contact: bool,
+    /// Buat Prospect yang memuat Lead ini.
+    pub create_prospect: bool,
+    /// Nama Prospect; kosong memakai nama perusahaan Lead.
+    pub prospect_name: Option<String>,
+}
+
+/// `Lead.create_prospect_and_contact`.
+pub fn create_prospect_and_contact(ctx: &mut Ctx<'_>, lead: &str, data: &ProspectAndContact) -> Result<()> {
+    let doc: Lead = document::get(ctx, lead)?;
+    permissions::check_doc(ctx, &doc, Perm::Write)?;
+    if data.create_contact {
+        let mut contact = doc.create_contact(ctx)?;
+        doc.link_to_contact(ctx, &mut contact)?;
+    }
+    if !data.create_prospect {
+        return Ok(());
+    }
+    permissions::check(ctx, Prospect::DOCTYPE, Perm::Create, None)?;
+    let company = data
+        .prospect_name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .or_else(|| doc.company_name.clone());
+    let mut prospect: Prospect = document::new_doc(ctx)?;
+    prospect.company_name = company.clone();
+    prospect.no_of_employees = doc.no_of_employees.clone();
+    prospect.industry = doc.industry.clone();
+    prospect.market_segment = doc.market_segment.clone();
+    prospect.annual_revenue = doc.annual_revenue;
+    prospect.territory = doc.territory.clone();
+    prospect.fax = doc.fax.clone();
+    prospect.website = doc.website.clone();
+    prospect.prospect_owner = doc.lead_owner.clone();
+    prospect.company = doc.company.clone();
+    prospect.notes = doc
+        .notes
+        .iter()
+        .map(|n| CrmNote {
+            note: n.note.clone(),
+            added_by: n.added_by.clone(),
+            added_on: n.added_on,
+            ..CrmNote::default()
+        })
+        .collect();
+    prospect.leads.push(ProspectLead {
+        lead: Some(doc.base.name.clone()),
+        lead_name: doc.lead_name.clone(),
+        email: doc.email_id.clone(),
+        mobile_no: doc.mobile_no.clone(),
+        lead_owner: doc.lead_owner.clone(),
+        status: doc.status.clone(),
+        ..ProspectLead::default()
+    });
+    let inserted = ctx.with_flags(
+        |f| {
+            f.ignore_permissions = true;
+            f.ignore_mandatory = true;
+        },
+        |ctx| document::insert(ctx, &mut prospect),
+    );
+    match inserted {
+        Err(Error::Duplicate { .. }) => {
+            throw(format!("Prospect {} already exists", company.unwrap_or_default()))
+        }
+        other => other,
+    }
+}
+
+/// `add_lead_to_prospect`: tambahkan Lead ke Prospect. Komentar (bila diatur di CRM Settings) dan Event terbuka
+/// ikut disalin; Communication belum ada di inti.
+pub fn add_lead_to_prospect(ctx: &mut Ctx<'_>, lead: &str, prospect: &str) -> Result<()> {
+    if !lead.is_empty() && !can(ctx, Lead::DOCTYPE, Perm::Read, lead)? {
+        return Err(Error::PermissionDenied(format!("No permission for Lead {lead}")));
+    }
+    let mut doc: Prospect = document::get(ctx, prospect)?;
+    doc.leads.push(ProspectLead {
+        lead: opt(lead),
+        ..ProspectLead::default()
+    });
+    document::save(ctx, &mut doc)?;
+    let source = (Lead::DOCTYPE, lead);
+    let target = (Prospect::DOCTYPE, doc.base.name.as_str());
+    if single_flag(ctx, "CRM Settings", "carry_forward_communication_and_comments")? {
+        copy_comments(ctx, source, target)?;
+    }
+    link_open_events(ctx, source, target)
+}
+
+/// `get_lead_details` untuk form transaksi. Belum: teks alamat (`set_address_details`) dan template pajak
+/// (`set_taxes`) yang ada di Accounts.
+pub fn get_lead_details(ctx: &mut Ctx<'_>, lead: &str) -> Result<Row> {
+    let mut out = Row::new();
+    if lead.is_empty() {
+        return Ok(out);
+    }
+    let doc: Lead = document::get(ctx, lead)?;
+    permissions::check_doc(ctx, &doc, Perm::Read)?;
+    let customer_name = doc.company_name.clone().or_else(|| doc.lead_name.clone());
+    for (key, value) in [
+        ("territory", doc.territory.clone()),
+        ("customer_name", customer_name),
+        ("contact_display", doc.lead_name.clone()),
+        ("contact_email", doc.email_id.clone()),
+        ("contact_mobile", doc.mobile_no.clone()),
+        ("contact_phone", doc.phone.clone()),
+    ] {
+        out.insert(key.into(), value.map_or(Value::Null, Value::from));
+    }
+    let (address, _) = linked_address_and_contact(ctx, Lead::DOCTYPE, lead)?;
+    out.insert(
+        "customer_address".into(),
+        address.map_or(Value::Null, Value::from),
+    );
+    Ok(out)
 }

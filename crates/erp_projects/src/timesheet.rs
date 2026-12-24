@@ -3,15 +3,16 @@
 //! (Projects Settings), proyek dari tugas, tarif dari Activity Cost / Activity Type, kurs, total, persentase
 //! tertagih, serta pembaruan Task dan Project saat submit/cancel.
 //!
-//! Belum: `make_sales_invoice` dan data penagihan per proyek (butuh Sales Invoice), cek izin `select` atas Task/
-//! Project (`check_task_and_project_access`), dan larangan cancel bila baris yang memengaruhi total berubah.
+//! `make_sales_invoice` dan data penagihan per proyek ada di [`crate::api`].
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::chrono::{Duration, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::meta::{DocStatus, DocTypeInfo};
-use frappe_core::{Ctx, Error, Result, single};
+use frappe_core::{Ctx, Error, Perm, Result, permissions, single};
 
 use crate::util::{
     bold, company_currency, dec, find, get_exchange_rate, get_row, int, parse, s, text, throw,
@@ -217,6 +218,7 @@ impl Controller for Timesheet {
             }
         }
         self.validate_time_logs(ctx, previous.as_ref())?;
+        check_task_and_project_access(ctx, &self.time_logs)?;
         self.validate_tasks_not_cancelled(ctx)?;
         // set_dates
         if self.base.docstatus != DocStatus::Cancelled && !self.time_logs.is_empty() {
@@ -261,9 +263,20 @@ impl Controller for Timesheet {
         self.update_task_and_project(ctx)
     }
 
-    fn before_cancel(&mut self, _ctx: &mut Ctx<'_>) -> Result<()> {
+    fn before_update_after_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let previous = document::previous(ctx, self)?;
+        let changed = self.logs_that_change_totals(previous.as_ref());
+        check_task_and_project_access(ctx, &changed)
+    }
+
+    fn before_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         self.set_status();
-        Ok(())
+        // Cancel tidak menjalankan validate, tetapi tetap menyimpan baris yang dikirim.
+        let previous = document::previous(ctx, self)?;
+        if !self.logs_that_change_totals(previous.as_ref()).is_empty() {
+            return throw("Time logs cannot be changed when a Timesheet is cancelled.");
+        }
+        check_task_and_project_access(ctx, &self.time_logs)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -276,7 +289,80 @@ impl Controller for Timesheet {
     }
 }
 
+/// Nilai baris waktu yang dipakai total Task dan Project.
+fn values_used_in_totals(log: &TimesheetDetail) -> impl PartialEq + '_ {
+    (
+        (s(&log.task), s(&log.project), log.from_time, log.to_time),
+        (
+            log.hours,
+            log.costing_amount,
+            log.billing_amount,
+            log.base_costing_amount,
+            log.base_billing_amount,
+        ),
+        log.completed,
+    )
+}
+
+/// `check_task_and_project_access`: Task dan Project baris disimpan tanpa izin saat submit/cancel, jadi
+/// pengguna harus boleh memilihnya.
+fn check_task_and_project_access(ctx: &mut Ctx<'_>, logs: &[TimesheetDetail]) -> Result<()> {
+    if ctx.flags.ignore_permissions {
+        return Ok(());
+    }
+    let mut tasks = BTreeSet::new();
+    let mut projects = BTreeSet::new();
+    for log in logs {
+        if !s(&log.task).is_empty() {
+            tasks.insert(s(&log.task).to_string());
+        }
+        if !s(&log.project).is_empty() {
+            projects.insert(s(&log.project).to_string());
+        }
+    }
+    for task in &tasks {
+        if let Some(row) = get_row(ctx, Task::DOCTYPE, task)? {
+            if !text(&row, "project").is_empty() {
+                projects.insert(text(&row, "project").to_string());
+            }
+        }
+    }
+    let wanted = [(Task::DOCTYPE, tasks), (Project::DOCTYPE, projects)];
+    for (doctype, names) in wanted {
+        for name in names {
+            let allowed = match get_row(ctx, doctype, &name)? {
+                Some(row) => permissions::has_permission(ctx, doctype, Perm::Select, Some(&row))?,
+                None => false,
+            };
+            if !allowed {
+                return Err(Error::PermissionDenied(format!(
+                    "No permission for {doctype} {name}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Timesheet {
+    /// `get_time_logs_that_change_totals`: versi baru dan tersimpan baris yang nilai totalnya berubah, serta
+    /// baris yang dihapus.
+    fn logs_that_change_totals(&self, previous: Option<&Timesheet>) -> Vec<TimesheetDetail> {
+        let mut saved: BTreeMap<&str, &TimesheetDetail> = previous
+            .map(|p| p.time_logs.iter().map(|r| (r.base.name.as_str(), r)).collect())
+            .unwrap_or_default();
+        let mut changed = Vec::new();
+        for log in &self.time_logs {
+            let before = saved.remove(log.base.name.as_str());
+            if before.is_none_or(|b| values_used_in_totals(b) != values_used_in_totals(log)) {
+                changed.push(log.clone());
+                changed.extend(before.cloned());
+            }
+        }
+        changed.extend(saved.into_values().cloned());
+        changed
+    }
+
     fn set_status(&mut self) {
         let status = match self.base.docstatus {
             DocStatus::Draft => "Draft",

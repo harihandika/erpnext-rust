@@ -2,8 +2,9 @@
 //! jadwal kunjungan per item, pemeriksaan Serial No dan masa AMC, Event kalender, dan penghapusannya.
 //!
 //! Termasuk `make_maintenance_visit` (MNT-06-001) dan endpoint pendamping (MNT-09-001).
-//! Belum: `set_customer_details` (alamat/kontak bawaan dari TransactionBase).
+//! Belum: `address_display` (render template alamat).
 
+use erp_support::customer::set_customer_details;
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::chrono::{Duration, NaiveDate};
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -18,8 +19,11 @@ use crate::util::{
 };
 use crate::{MaintenanceSchedule, MaintenanceScheduleDetail, MaintenanceScheduleItem, MaintenanceVisit};
 
+erp_support::has_customer!(MaintenanceSchedule);
+
 impl Controller for MaintenanceSchedule {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        set_customer_details(ctx, self)?;
         self.validate_end_date_visits()?;
         self.validate_maintenance_detail()?;
         self.validate_sales_order(ctx)?;

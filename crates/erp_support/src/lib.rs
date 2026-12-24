@@ -13,6 +13,11 @@ pub mod issue;
 
 mod plain;
 
+pub mod api;
+pub mod customer;
+
+pub mod reports;
+
 mod settings;
 
 pub mod sla;
@@ -37,6 +42,11 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<ServiceLevelAgreement>()
         .controller::<WarrantyClaim>()
         .doc_event("Contact", DocEvent::OnTrash, issue::update_issue)
+        .doc_event(
+            "Communication",
+            DocEvent::OnUpdate,
+            issue::set_first_response_time,
+        )
         .scheduler_event(
             Frequency::Hourly,
             sla::FAIL_OVERDUE_JOB,
@@ -52,7 +62,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
             issue::AUTO_CLOSE_JOB,
             issue::auto_close_tickets,
         );
-    Ok(reg)
+    api::register(reg);
+    Ok(reports::register(reg))
 }
 
 // Dipakai controller yang menyusul.

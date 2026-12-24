@@ -1,11 +1,12 @@
 //! Fungsi bantu bersama modul CRM: akses baris, nilai Single, catatan CRM (`CRMNote`), dan kunci nomor telepon
 //! (CRM-04-005, port `crm/doctype/utils.py`).
 
+use frappe_core::doctypes::{Event, EventParticipants, ToDo};
 use frappe_core::meta::chrono::NaiveDateTime;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::num::cint;
 use frappe_core::store::Row;
-use frappe_core::{Ctx, Error, Result, single, store};
+use frappe_core::{Ctx, Error, Result, collab, document, single, store};
 
 use crate::CrmNote;
 
@@ -155,6 +156,65 @@ pub fn matching_phone_numbers(
         }
     }
     Ok(out)
+}
+
+/// `get_last_issue_from_customer`: Issue terbaru pelanggan (`name`, `subject`, `customer`).
+pub fn get_last_issue_from_customer(ctx: &mut Ctx<'_>, customer: &str) -> Result<Option<Row>> {
+    let mut issues = find(ctx, "Issue", &[("customer", Value::from(customer))])?;
+    issues.sort_by(|a, b| text(b, "creation").cmp(text(a, "creation")));
+    Ok(issues.into_iter().next().map(|mut issue| {
+        issue.retain(|key, _| matches!(key.as_str(), "name" | "subject" | "customer"));
+        issue
+    }))
+}
+
+/// `get_scheduled_employees_for_popup`: user karyawan aktif yang berjaga sekarang pada Communication Medium.
+pub fn get_scheduled_employees_for_popup(ctx: &mut Ctx<'_>, medium: &str) -> Result<Vec<String>> {
+    let Some(row) = get_row(ctx, "Communication Medium", medium)? else {
+        return Ok(Vec::new());
+    };
+    if int(&row, "disabled") == 1 {
+        return Ok(Vec::new());
+    }
+    let now = ctx.now();
+    let time = now.format("%H:%M:%S").to_string();
+    let weekday = now.format("%A").to_string();
+    // Time disimpan sebagai "H:MM:SS" atau "HH:MM:SS".
+    let padded = |value: &str| format!("{value:0>8}");
+    let mut groups: Vec<String> = find(
+        ctx,
+        "Communication Medium Timeslot",
+        &[
+            ("parent", Value::from(medium)),
+            ("day_of_week", Value::from(weekday.as_str())),
+        ],
+    )?
+    .iter()
+    .filter(|slot| padded(text(slot, "from_time")) <= time && padded(text(slot, "to_time")) >= time)
+    .map(|slot| text(slot, "employee_group").to_string())
+    .collect();
+    let catch_all = text(&row, "catch_all");
+    if groups.is_empty() && !catch_all.is_empty() {
+        groups.push(catch_all.to_string());
+    }
+    let mut users = std::collections::BTreeSet::new();
+    for group in groups {
+        let members = find(
+            ctx,
+            "Employee Group Table",
+            &[("parent", Value::from(group.as_str()))],
+        )?;
+        for member in members {
+            let Some(employee) = get_row(ctx, "Employee", text(&member, "employee"))? else {
+                continue;
+            };
+            let user = text(&employee, "user_id");
+            if text(&employee, "status") == "Active" && !user.is_empty() {
+                users.insert(user.to_string());
+            }
+        }
+    }
+    Ok(users.into_iter().collect())
 }
 
 /// `CRMNote.set_note_authors`: catatan lama mempertahankan penulisnya; catatan baru diberi pengguna dan waktu
@@ -324,6 +384,96 @@ pub(crate) fn parse_full_name(full_name: &str) -> (Option<String>, Option<String
     let middle = (names.len() > 2).then(|| names[1..names.len() - 1].join(" "));
     let last = (names.len() > 1).then(|| names[names.len() - 1].to_string());
     (first, middle, last)
+}
+
+/// `can_read_source`: Lead/Opportunity asal boleh disalin catatannya.
+fn can_read_source(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<bool> {
+    Ok(ctx.flags.ignore_permissions || can(ctx, doctype, frappe_core::Perm::Read, name)?)
+}
+
+/// `copy_comments`: komentar dokumen asal disalin ke `target`.
+pub(crate) fn copy_comments(
+    ctx: &mut Ctx<'_>,
+    (doctype, name): (&str, &str),
+    (target_doctype, target): (&str, &str),
+) -> Result<()> {
+    if !can_read_source(ctx, doctype, name)? {
+        return Ok(());
+    }
+    let comments = find(
+        ctx,
+        "Comment",
+        &[
+            ("reference_doctype", Value::from(doctype)),
+            ("reference_name", Value::from(name)),
+            ("comment_type", Value::from("Comment")),
+        ],
+    )?;
+    for comment in comments {
+        collab::add_comment(ctx, target_doctype, target, "Comment", text(&comment, "content"))?;
+    }
+    Ok(())
+}
+
+/// `link_open_tasks`: ToDo terbuka dipindahkan ke `target`.
+pub(crate) fn link_open_tasks(
+    ctx: &mut Ctx<'_>,
+    (doctype, name): (&str, &str),
+    (target_doctype, target): (&str, &str),
+) -> Result<()> {
+    if !can_read_source(ctx, doctype, name)? {
+        return Ok(());
+    }
+    let todos = find(
+        ctx,
+        "ToDo",
+        &[
+            ("reference_type", Value::from(doctype)),
+            ("reference_name", Value::from(name)),
+            ("status", Value::from("Open")),
+        ],
+    )?;
+    for todo in todos {
+        let mut doc: ToDo = document::get(ctx, text(&todo, "name"))?;
+        doc.reference_type = Some(target_doctype.into());
+        doc.reference_name = Some(target.into());
+        document::save(ctx, &mut doc)?;
+    }
+    Ok(())
+}
+
+/// `link_open_events`: `target` ditambahkan sebagai peserta Event terbuka milik dokumen asal.
+pub(crate) fn link_open_events(
+    ctx: &mut Ctx<'_>,
+    (doctype, name): (&str, &str),
+    (target_doctype, target): (&str, &str),
+) -> Result<()> {
+    if !can_read_source(ctx, doctype, name)? {
+        return Ok(());
+    }
+    let participants = find(
+        ctx,
+        "Event Participants",
+        &[
+            ("reference_doctype", Value::from(doctype)),
+            ("reference_docname", Value::from(name)),
+        ],
+    )?;
+    for participant in participants {
+        let event_name = text(&participant, "parent").to_string();
+        let open = get_row(ctx, "Event", &event_name)?.is_some_and(|e| text(&e, "status") == "Open");
+        if !open {
+            continue;
+        }
+        let mut event: Event = document::get(ctx, &event_name)?;
+        event.event_participants.push(EventParticipants {
+            reference_doctype: Some(target_doctype.into()),
+            reference_docname: Some(target.into()),
+            ..EventParticipants::default()
+        });
+        document::save(ctx, &mut event)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

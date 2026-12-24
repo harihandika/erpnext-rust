@@ -1,17 +1,17 @@
-//! Event dokumen CRM (`doc_events` di `hooks.py`): Event dan Contact (CRM-08-009, CRM-08-011), port
-//! `crm/utils.py`.
+//! Event dokumen CRM (`doc_events` di `hooks.py`): Event, Contact, Communication, Contact Us Settings, dan Email
+//! Unsubscribe (CRM-08-007..012), port `crm/utils.py` dan `email_campaign.unsubscribe_recipient`.
 //!
-//! Belum: event Communication (CRM-08-007/008) dan Contact Us Settings (CRM-08-010); DocType-nya belum ada di
-//! inti. `link_existing_conversations` (Telephony) tidak dijalankan.
+//! Communication, Contact Us Settings, dan Email Unsubscribe belum ada di inti: handler-nya baru berjalan setelah
+//! DocType itu terdaftar. `link_existing_conversations` (Telephony) tidak dijalankan.
 
 use frappe_core::doctypes::{Event, EventParticipants};
 use frappe_core::document;
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::serde_json::Value;
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Result};
+use frappe_core::{Ctx, Result, single};
 
-use crate::util::{find, get_row, text};
+use crate::util::{find, get_row, int, single_flag, text};
 
 /// Prospect yang terkait Lead atau Opportunity (`get_linked_prospect`).
 pub fn get_linked_prospect(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Result<Option<String>> {
@@ -110,6 +110,122 @@ pub fn update_lead_phone_numbers(ctx: &mut Ctx<'_>, _doctype: &str, contact: &mu
             crate::Lead::DOCTYPE,
             &lead,
             &[("phone", Value::from(phone)), ("mobile_no", Value::from(mobile))],
+        )?;
+    }
+    Ok(())
+}
+
+/// `Communication.after_insert`: Prospect dari Lead/Opportunity yang dirujuk ditambahkan ke linimasa.
+pub fn link_communications_with_prospect(
+    ctx: &mut Ctx<'_>,
+    _doctype: &str,
+    communication: &mut Row,
+) -> Result<()> {
+    let reference = text(communication, "reference_doctype").to_string();
+    let docname = text(communication, "reference_name").to_string();
+    let Some(prospect) = get_linked_prospect(ctx, &reference, &docname)? else {
+        return Ok(());
+    };
+    let links = communication
+        .get("timeline_links")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let already = links
+        .iter()
+        .filter_map(Value::as_object)
+        .any(|l| text(l, "link_doctype") == "Prospect" && text(l, "link_name") == prospect);
+    if already || !ctx.registry.has("Communication Link") {
+        return Ok(());
+    }
+    let parent = text(communication, "name").to_string();
+    let now = ctx.now().format("%Y-%m-%d %H:%M:%S%.6f").to_string();
+    let mut row = Row::new();
+    for (key, value) in [
+        ("name", Value::from(format!("{parent}-prospect-{prospect}"))),
+        ("parent", Value::from(parent.as_str())),
+        ("parenttype", Value::from("Communication")),
+        ("parentfield", Value::from("timeline_links")),
+        ("idx", Value::from(links.len() as u64 + 1)),
+        ("docstatus", Value::from(0)),
+        ("owner", Value::from(ctx.user.as_str())),
+        ("modified_by", Value::from(ctx.user.as_str())),
+        ("creation", Value::from(now.as_str())),
+        ("modified", Value::from(now.as_str())),
+        ("link_doctype", Value::from("Prospect")),
+        ("link_name", Value::from(prospect.as_str())),
+    ] {
+        row.insert(key.into(), value);
+    }
+    ctx.store.insert("Communication Link", row.clone())?;
+    let mut links = links;
+    links.push(Value::Object(row));
+    communication.insert("timeline_links".into(), Value::Array(links));
+    Ok(())
+}
+
+/// `Communication.after_insert`: balasan yang diterima memperbarui `modified` Lead/Opportunity (CRM Settings).
+pub fn update_modified_timestamp(ctx: &mut Ctx<'_>, _doctype: &str, communication: &mut Row) -> Result<()> {
+    let reference = text(communication, "reference_doctype").to_string();
+    let docname = text(communication, "reference_name").to_string();
+    if !matches!(reference.as_str(), "Lead" | "Opportunity")
+        || text(communication, "sent_or_received") != "Received"
+        || get_row(ctx, &reference, &docname)?.is_none()
+        || !single_flag(ctx, "CRM Settings", "update_timestamp_on_new_communication")?
+    {
+        return Ok(());
+    }
+    let now = ctx.now().format("%Y-%m-%d %H:%M:%S%.6f").to_string();
+    store::set_value(ctx.store, &reference, &docname, &[("modified", Value::from(now))])
+}
+
+/// `Contact Us Settings.on_update`: formulir kontak dimatikan berarti Opportunity tidak lagi dibuat darinya.
+pub fn disable_opportunity_creation(ctx: &mut Ctx<'_>, _doctype: &str, settings: &mut Row) -> Result<()> {
+    if int(settings, "is_disabled") == 0 {
+        return Ok(());
+    }
+    single::set_value(
+        ctx,
+        "CRM Settings",
+        &[("enable_opportunity_creation_from_contact_us", Value::from(0))],
+    )
+}
+
+/// `Email Unsubscribe.after_insert`: penerima Email Campaign berhenti berlangganan.
+pub fn unsubscribe_recipient(ctx: &mut Ctx<'_>, _doctype: &str, unsubscribe: &mut Row) -> Result<()> {
+    if text(unsubscribe, "reference_doctype") != "Email Campaign" {
+        return Ok(());
+    }
+    let name = text(unsubscribe, "reference_name").to_string();
+    let Some(campaign) = get_row(ctx, "Email Campaign", &name)? else {
+        return Ok(());
+    };
+    if text(&campaign, "email_campaign_for") != "Email Group" {
+        return store::set_value(
+            ctx.store,
+            "Email Campaign",
+            &name,
+            &[("status", Value::from("Unsubscribed"))],
+        );
+    }
+    let email = text(unsubscribe, "email").to_string();
+    if email.is_empty() {
+        return Ok(());
+    }
+    let members = find(
+        ctx,
+        "Email Group Member",
+        &[
+            ("email_group", Value::from(text(&campaign, "recipient"))),
+            ("email", Value::from(email.as_str())),
+        ],
+    )?;
+    for member in members {
+        store::set_value(
+            ctx.store,
+            "Email Group Member",
+            text(&member, "name"),
+            &[("unsubscribed", Value::from(1))],
         )?;
     }
     Ok(())

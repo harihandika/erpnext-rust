@@ -3,18 +3,21 @@
 //! dan salinan tugas dari Project Template (offset `start`/`duration`, lompat hari libur, induk dan
 //! dependensi).
 //!
-//! Belum: email undangan pengguna (`send_welcome_email`), DocShare pengguna proyek, biaya pembelian/penjualan/
-//! tagihan/material dari `ProjectCostQueries` (butuh Purchase Invoice, Sales Order, Sales Invoice, Stock Entry;
-//! nilai yang tersimpan dipertahankan), `onload` ringkasan aktivitas, portal, dan email progres harian.
+//! Pengguna proyek diberi DocShare baca. Belum: email undangan pengguna (`send_welcome_email`), `onload` ringkasan
+//! aktivitas, portal, dan email progres harian. Biaya pembelian, penjualan, tagihan, dan material dihitung
+//! `crate::costing`.
+
+use std::collections::BTreeSet;
 
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
-use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveTime};
+use frappe_core::meta::chrono::{Datelike, Duration, NaiveDate, NaiveTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Result};
+use frappe_core::{Ctx, Error, Perm, Result, permissions, single, users};
 
+use crate::costing::{ProjectCostQueries, total};
 use crate::util::{bold, find, get_row, int, parse, s, text, throw};
 use crate::{Project, ProjectTemplate, Task, TimesheetDetail};
 
@@ -28,12 +31,19 @@ const COMPUTED: &[&str] = &[
     "total_costing_amount",
     "total_billable_amount",
     "actual_time",
+    "total_purchase_cost",
+    "total_sales_amount",
+    "total_billed_amount",
+    "total_consumed_material_cost",
     "gross_margin",
     "per_gross_margin",
 ];
 
 impl Controller for Project {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if let Some(previous) = document::previous(ctx, self)? {
+            self.control_access_for_project_users(ctx, Some(&previous))?;
+        }
         // validate_project_template
         if self.project_template.is_some() && document::has_value_changed(ctx, self, "project_template")? {
             let disabled = get_row(ctx, ProjectTemplate::DOCTYPE, s(&self.project_template))?
@@ -64,7 +74,8 @@ impl Controller for Project {
 
     fn after_insert(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         self.copy_from_template(ctx)?;
-        self.link_with_sales_order(ctx)
+        self.link_with_sales_order(ctx)?;
+        self.control_access_for_project_users(ctx, None)
     }
 
     fn on_trash(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -177,7 +188,14 @@ impl Project {
         Ok(())
     }
 
-    /// `update_costing`: waktu dan biaya dari baris Timesheet yang di-submit.
+    /// `set_consumed_material_cost`: stok terpakai dan biaya yang dikapitalisasi.
+    pub(crate) fn set_consumed_material_cost(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.total_consumed_material_cost =
+            total(&ProjectCostQueries::new(&self.base.name).material_cost(ctx)?);
+        Ok(())
+    }
+
+    /// `update_costing`: waktu dari Timesheet, pembelian, Sales Order, dan tagihan yang di-submit.
     fn update_costing(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let mut logs: Vec<TimesheetDetail> = Vec::new();
         if !self.base.name.is_empty() {
@@ -197,6 +215,10 @@ impl Project {
         self.total_costing_amount = logs.iter().map(|l| l.base_costing_amount).sum();
         self.total_billable_amount = logs.iter().map(|l| l.base_billing_amount).sum();
         self.actual_time = logs.iter().map(|l| l.hours).sum();
+        let queries = ProjectCostQueries::new(&self.base.name);
+        self.total_purchase_cost = total(&queries.purchase_cost(ctx)?);
+        self.total_sales_amount = queries.sales_order_amount(ctx)?;
+        self.total_billed_amount = total(&queries.billed_amount(ctx)?);
         self.calculate_gross_margin();
         Ok(())
     }
@@ -210,6 +232,40 @@ impl Project {
         } else {
             self.gross_margin / self.total_billed_amount * Decimal::from(100)
         };
+    }
+
+    /// `control_access_for_project_users`: pengguna baru diberi akses baca (DocShare), yang dikeluarkan dicabut.
+    fn control_access_for_project_users(&self, ctx: &mut Ctx<'_>, previous: Option<&Project>) -> Result<()> {
+        let users_of = |project: &Project| -> BTreeSet<String> {
+            project
+                .users
+                .iter()
+                .filter_map(|u| u.user.clone())
+                .filter(|u| !u.is_empty())
+                .collect()
+        };
+        let current = users_of(self);
+        let before = previous.map(users_of).unwrap_or_default();
+        let name = self.base.name.as_str();
+        for user in before.difference(&current) {
+            let filters = [
+                ("share_doctype", Value::from(Self::DOCTYPE)),
+                ("share_name", Value::from(name)),
+                ("user", Value::from(user.as_str())),
+            ];
+            if ctx.store.find("DocShare", &filters)?.is_empty() {
+                continue;
+            }
+            if !ctx.flags.ignore_permissions {
+                let row = ctx.store.find(Self::DOCTYPE, &[("name", Value::from(name))])?;
+                permissions::check(ctx, Self::DOCTYPE, Perm::Share, row.first())?;
+            }
+            ctx.store.delete("DocShare", &filters)?;
+        }
+        for user in current.difference(&before) {
+            users::add_share(ctx, Self::DOCTYPE, name, Some(user), &[], false)?;
+        }
+        Ok(())
     }
 
     fn link_with_sales_order(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
@@ -455,4 +511,32 @@ pub fn update_project(ctx: &mut Ctx<'_>, name: &str) -> Result<()> {
         .map(|k| (*k, row.get(*k).cloned().unwrap_or(Value::Null)))
         .collect();
     store::set_value(ctx.store, Project::DOCTYPE, name, &values)
+}
+
+/// Method Python yang digantikan [`update_project_sales_billing`].
+pub const SALES_BILLING_JOB: &str = "erpnext.projects.doctype.project.project.update_project_sales_billing";
+
+/// `update_project_sales_billing`: bila Selling Settings tidak memperbarui per transaksi, simpan ulang proyek
+/// yang tidak batal (bulanan hanya tanggal 1).
+pub fn update_project_sales_billing(ctx: &mut Ctx<'_>) -> Result<()> {
+    let frequency = if ctx.registry.has("Selling Settings") {
+        single::get_value(ctx, "Selling Settings", "sales_update_frequency")?
+    } else {
+        Value::Null
+    };
+    let frequency = frequency.as_str().unwrap_or("");
+    if frequency == "Each Transaction" || (frequency == "Monthly" && ctx.now().date().day() != 1) {
+        return Ok(());
+    }
+    for row in ctx.store.find(Project::DOCTYPE, &[])? {
+        if text(&row, "status") == "Cancelled" {
+            continue;
+        }
+        let mut project: Project = document::get(ctx, text(&row, "name"))?;
+        ctx.with_flags(
+            |f| f.ignore_permissions = true,
+            |ctx| document::save(ctx, &mut project),
+        )?;
+    }
+    Ok(())
 }

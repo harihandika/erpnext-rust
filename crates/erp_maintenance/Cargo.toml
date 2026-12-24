@@ -15,10 +15,10 @@ frappe-meta = { path = "../frappe_meta" }
 frappe-core = { path = "../frappe_core" }
 erp-setup = { path = "../erp_setup" }
 erp-stock-core = { path = "../erp_stock_core" }
+erp-support = { path = "../erp_support" }
 
 [build-dependencies]
 frappe-meta = { path = "../frappe_meta" }
 
 [dev-dependencies]
-erp-support = { path = "../erp_support" }
 frappe-core = { path = "../frappe_core", features = ["postgres"] }

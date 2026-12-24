@@ -2,8 +2,7 @@
 //! (`depends_on`, cek referensi melingkar, penjadwalan ulang tugas yang bergantung), status dan progres, serta
 //! pembaruan Project. Juga job `set_tasks_as_overdue` (PRJ-08-004) dan `make_timesheet` (PRJ-06-001).
 //!
-//! Belum: izin Web Form dan `require_permission("Project", ..., "select")`, `get_project` (pencarian), dan
-//! `get_children`/`add_node` untuk tampilan pohon.
+//! Belum: izin Web Form dan `require_permission("Project", ..., "select")`. Endpoint ada di [`crate::api`].
 
 use std::cell::Cell;
 use std::collections::BTreeSet;

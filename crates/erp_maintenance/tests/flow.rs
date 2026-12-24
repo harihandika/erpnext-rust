@@ -19,6 +19,14 @@ fn day(month: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, month, day).unwrap_or_default()
 }
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -121,6 +129,7 @@ fn events(ctx: &mut Ctx<'_>, name: &str) -> Result<usize> {
 #[test]
 fn schedule_generation_and_validations() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -188,6 +197,7 @@ fn schedule_generation_and_validations() -> Result<()> {
 #[test]
 fn submit_serials_events_and_sales_order() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -243,6 +253,7 @@ fn purpose(item: &str) -> Value {
 #[test]
 fn visits_update_schedule_rows() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -313,6 +324,7 @@ fn visits_update_schedule_rows() -> Result<()> {
 #[test]
 fn visits_update_warranty_claim() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;

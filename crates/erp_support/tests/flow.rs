@@ -36,6 +36,14 @@ fn time(day: i64, hour: i64, minute: i64) -> NaiveDateTime {
     base() + Duration::seconds(day * 86400 + hour * 3600 + minute * 60)
 }
 
+// PostgreSQL di CI kehabisan lock bila banyak skema tes dibuat sekaligus; sementara sampai `frappe_core`
+// membuat skema secara bertahap, tes di file ini berjalan satu per satu.
+static DB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_db() -> std::sync::MutexGuard<'static, ()> {
+    DB.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(CORE_DOCTYPE_JSON)?;
@@ -104,6 +112,7 @@ fn set_status(ctx: &mut Ctx<'_>, name: &str, status: &str) -> Result<Issue> {
 #[test]
 fn sla_validations() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -191,6 +200,7 @@ fn sla_validations() -> Result<()> {
 #[test]
 fn working_time_calendar() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -247,6 +257,7 @@ fn working_time_calendar() -> Result<()> {
 #[test]
 fn issue_sla_lifecycle() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -315,6 +326,7 @@ fn issue_sla_lifecycle() -> Result<()> {
 #[test]
 fn issue_without_sla_contacts_and_auto_close() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -375,6 +387,7 @@ fn issue_without_sla_contacts_and_auto_close() -> Result<()> {
 #[test]
 fn warranty_claim_rules() -> Result<()> {
     let reg = registry()?;
+    let _db = lock_db();
     let mut store = test_store(&reg)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     setup(&mut ctx)?;
@@ -412,5 +425,79 @@ fn warranty_claim_rules() -> Result<()> {
     document::save(&mut ctx, &mut doc)?;
     assert_eq!(doc.resolution_date, None);
     assert_eq!(doc.resolved_by, None);
+    Ok(())
+}
+
+/// DocType Communication tiruan: belum ada di inti.
+const COMMUNICATION: &str = r#"{"name": "Communication", "module": "Core", "autoname": "hash", "fields": [
+    {"fieldname": "reference_doctype", "fieldtype": "Data"},
+    {"fieldname": "reference_name", "fieldtype": "Data"},
+    {"fieldname": "sent_or_received", "fieldtype": "Data"}],
+    "permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1}]}"#;
+
+/// SUP-08-006: balasan pertama yang terkirim mengisi waktu respons pertama.
+#[test]
+fn first_sent_reply_sets_response_time() -> Result<()> {
+    let mut reg = registry()?;
+    reg.load_json(&[COMMUNICATION])?;
+    let _db = lock_db();
+    let mut boxed = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *boxed, &reg, "Administrator");
+    setup(&mut ctx)?;
+    track(&mut ctx)?;
+    insert::<ServiceLevelAgreement>(
+        &mut ctx,
+        agreement("Standar", json!({"default_service_level_agreement": 1})),
+    )?;
+    set_time(0, 10, 0);
+    let ticket: Issue = insert(&mut ctx, json!({"subject": "Balasan"}))?;
+    assert!(ticket.service_level_agreement.is_some());
+    set_time(0, 11, 0);
+    // DocType tiruan tidak punya controller: baris disisipkan langsung lalu event dipanggil.
+    let reply = json!({"name": "balasan-1", "reference_doctype": "Issue", "reference_name": ticket.base.name,
+        "sent_or_received": "Sent", "docstatus": 0, "idx": 0, "owner": "Administrator",
+        "modified_by": "Administrator", "creation": "2026-01-05 11:00:00", "modified": "2026-01-05 11:00:00"});
+    let mut reply = reply.as_object().cloned().unwrap_or_default();
+    ctx.store.insert("Communication", reply.clone())?;
+    issue::set_first_response_time(&mut ctx, "Communication", &mut reply)?;
+    let ticket: Issue = document::get(&mut ctx, &ticket.base.name)?;
+    assert!(ticket.first_response_time > Decimal::ZERO);
+    Ok(())
+}
+
+/// DocType Customer tiruan: erp_party bukan dependensi Support.
+const CUSTOMER: &str = r#"{"name": "Customer", "module": "Selling", "fields": [
+    {"fieldname": "customer_name", "fieldtype": "Data"},
+    {"fieldname": "territory", "fieldtype": "Data"},
+    {"fieldname": "customer_group", "fieldtype": "Data"}]}"#;
+
+/// `set_customer_details`: kontak utama pelanggan mengisi field kontak klaim garansi.
+#[test]
+fn warranty_claim_takes_customer_contact() -> Result<()> {
+    let mut reg = registry()?;
+    reg.load_json(&[CUSTOMER])?;
+    let _db = lock_db();
+    let mut boxed = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *boxed, &reg, "Administrator");
+    setup(&mut ctx)?;
+    let customer = json!({"name": "PT Uji", "customer_name": "PT Uji", "territory": "Indonesia",
+        "docstatus": 0, "idx": 0, "owner": "Administrator", "modified_by": "Administrator",
+        "creation": "2026-01-01 00:00:00", "modified": "2026-01-01 00:00:00"});
+    ctx.store
+        .insert("Customer", customer.as_object().cloned().unwrap_or_default())?;
+    let contact: Contact = insert(
+        &mut ctx,
+        json!({"first_name": "Ani", "is_primary_contact": 1,
+            "email_ids": [{"email_id": "ani@example.com", "is_primary": 1}],
+            "links": [{"link_doctype": "Customer", "link_name": "PT Uji"}]}),
+    )?;
+    let claim: WarrantyClaim = insert(
+        &mut ctx,
+        json!({"customer": "PT Uji", "status": "Open", "complaint_date": "2026-01-05",
+            "complaint": "Mati", "company": "_Test Company"}),
+    )?;
+    assert_eq!(claim.territory.as_deref(), Some("Indonesia"));
+    assert_eq!(claim.contact_person, Some(contact.base.name));
+    assert_eq!(claim.contact_email.as_deref(), Some("ani@example.com"));
     Ok(())
 }

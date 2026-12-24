@@ -4,6 +4,7 @@
 //! Termasuk `make_maintenance_visit` dari Warranty Claim (SUP-06-002). Warranty Claim ada di erp_support,
 //! jadi diakses lewat barisnya dan dilewati bila modul itu tidak dimuat.
 
+use erp_support::customer::set_customer_details;
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::{NaiveDate, NaiveDateTime, NaiveTime};
@@ -20,8 +21,11 @@ use crate::{MaintenanceSchedule, MaintenanceScheduleDetail, MaintenanceVisit, Ma
 const WARRANTY_CLAIM: &str = "Warranty Claim";
 const FULLY_COMPLETED: &str = "Fully Completed";
 
+erp_support::has_customer!(MaintenanceVisit);
+
 impl Controller for MaintenanceVisit {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        set_customer_details(ctx, self)?;
         self.validate_serial_no(ctx)?;
         self.validate_schedule_details(ctx)?;
         self.validate_warranty_claims(ctx)?;
