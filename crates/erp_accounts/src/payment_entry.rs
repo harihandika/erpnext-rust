@@ -195,7 +195,7 @@ impl PaymentEntry {
         let from = s(&self.paid_from_account_currency).to_string();
         let to = s(&self.paid_to_account_currency).to_string();
         let date = self.posting_date;
-        let mut rate_of = |ctx: &mut Ctx<'_>, currency: &str, given: Decimal| -> Result<Decimal> {
+        let rate_of = |ctx: &mut Ctx<'_>, currency: &str, given: Decimal| -> Result<Decimal> {
             if currency == company_currency {
                 return Ok(Decimal::ONE);
             }
