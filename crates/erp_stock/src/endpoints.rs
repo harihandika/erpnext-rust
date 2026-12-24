@@ -1034,7 +1034,7 @@ pub fn warehouse_wise_stock_value(ctx: &mut Ctx<'_>, args: ChartArgs) -> Result<
 }
 
 /// `serial_and_batch_summary.get_voucher_type`: DocType yang baris item-nya punya `serial_and_batch_bundle`.
-pub fn get_voucher_type(ctx: &mut Ctx<'_>, args: SearchArgs) -> Result<Value> {
+pub fn get_voucher_type(ctx: &mut Ctx<'_>, args: OptionArgs) -> Result<Value> {
     let children: Vec<&str> = ctx
         .registry
         .doctypes()
@@ -1056,7 +1056,7 @@ pub fn get_voucher_type(ctx: &mut Ctx<'_>, args: SearchArgs) -> Result<Value> {
 /// Argumen pencarian link (`validate_and_sanitize_search_inputs`).
 #[derive(Debug, Default, Deserialize)]
 #[serde(crate = "frappe_core::meta::serde")]
-pub struct SearchArgs {
+pub struct OptionArgs {
     #[serde(default)]
     txt: String,
     #[serde(default)]
@@ -1068,7 +1068,7 @@ pub struct SearchArgs {
 }
 
 /// `get_serial_batch_options`: baris `[nama, nomor fisik, item]` untuk pilihan filter laporan.
-fn serial_batch_options(ctx: &mut Ctx<'_>, doctype: &str, args: &SearchArgs) -> Result<Value> {
+fn serial_batch_options(ctx: &mut Ctx<'_>, doctype: &str, args: &OptionArgs) -> Result<Value> {
     let filters = parsed(&args.filters);
     let given = |key: &str| filters.get(key).and_then(Value::as_str).unwrap_or("").to_string();
     let item_code = given("item_code");
@@ -1153,12 +1153,12 @@ fn serial_batch_options(ctx: &mut Ctx<'_>, doctype: &str, args: &SearchArgs) -> 
 }
 
 /// `serial_and_batch_summary.get_serial_nos`.
-pub fn get_serial_no_options(ctx: &mut Ctx<'_>, args: SearchArgs) -> Result<Value> {
+pub fn get_serial_no_options(ctx: &mut Ctx<'_>, args: OptionArgs) -> Result<Value> {
     serial_batch_options(ctx, "Serial No", &args)
 }
 
 /// `serial_and_batch_summary.get_batch_nos`.
-pub fn get_batch_no_options(ctx: &mut Ctx<'_>, args: SearchArgs) -> Result<Value> {
+pub fn get_batch_no_options(ctx: &mut Ctx<'_>, args: OptionArgs) -> Result<Value> {
     serial_batch_options(ctx, "Batch", &args)
 }
 
