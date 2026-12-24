@@ -5,17 +5,23 @@
 //! Submit memposting piutang (debit), pendapatan dan pajak (kredit), dan selisih pembulatan; Payment Ledger
 //! menghitung `outstanding_amount`.
 //!
-//! Belum (ditolak atau tidak dikerjakan): `update_stock`, POS, retur, debit note, uang muka, loyalty, write off,
-//! deferred revenue, aset tetap, transfer internal, discount accounting, Pricing Rule, price list otomatis,
-//! payment schedule, Sales Order/Delivery Note, batas kredit, pemotongan pajak.
+//! Default pihak, nilai baris, Pricing Rule, dan jadwal pembayaran (termasuk dari Order) lewat
+//! `erp_transactions::set_missing` dan `accounts_controller`.
+//!
+//! POS (`is_pos`): pembayaran, kembalian, write off, dan sesi kasir ada di [`crate::pos`].
+//!
+//! Belum (ditolak atau tidak dikerjakan): `update_stock`, retur, debit note, uang muka,
+//! deferred revenue, aset tetap, transfer internal, discount accounting, batas kredit, pemotongan pajak.
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
+use erp_transactions::accounts_controller;
 use erp_transactions::order_links::{
     SI_DN, SI_SO, apply, refresh, require_fulfilment_link, to_rows, validate,
 };
-use erp_transactions::taxes_and_totals::{Document, Settings, calculate};
+use erp_transactions::set_missing::set_missing_values;
+use erp_transactions::taxes_and_totals::{Document, ItemWiseTax, Settings, calculate};
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
@@ -26,8 +32,13 @@ use frappe_core::{Ctx, Result, single, store};
 
 use crate::SalesInvoice;
 use crate::bank::remove_from_bank_transaction;
-use crate::common::{Money, Side, Voucher, decimal, flag, float, json, row_of, s, set, text, throw};
-use crate::payment_schedule;
+use crate::budget::validate_posted_expenses;
+use crate::common::{
+    Money, Side, Voucher, clear_unset_prices, decimal, flag, float, json, row_of, s, set, text, through_json,
+    throw,
+};
+use crate::loyalty::{check_redemption_total, on_invoice_cancel, on_invoice_submit, set_redemption};
+use crate::pos;
 
 const TAX_FIELDS: &[&str] = &[
     "tax_amount",
@@ -49,49 +60,117 @@ fn value_float(v: &Value, key: &str) -> f64 {
 }
 
 impl SalesInvoice {
-    /// Termin pembayaran mengikuti total invoice; due date mengikuti termin terakhir.
-    fn apply_payment_schedule(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        if s(&self.is_opening) == "Yes" {
-            self.payment_terms_template = None;
-            self.payment_schedule.clear();
+    /// `validate_auto_set_posting_time`.
+    fn set_posting_date(&mut self, ctx: &Ctx<'_>) {
+        if !self.set_posting_time || self.posting_date.is_none() {
+            let now = ctx.now();
+            self.posting_date = Some(now.date());
+            self.posting_time = Some(now.time());
+        }
+    }
+
+    /// Pihak, akun, dan order yang uang mukanya boleh dipakai invoice ini.
+    fn advance_target(&self) -> crate::advances::Target {
+        let mut orders: Vec<String> = self
+            .items
+            .iter()
+            .filter_map(|i| set(&i.sales_order).map(str::to_string))
+            .collect();
+        orders.sort();
+        orders.dedup();
+        crate::advances::Target {
+            company: s(&self.company).to_string(),
+            party_type: "Customer",
+            party: s(&self.customer).to_string(),
+            account: s(&self.debit_to).to_string(),
+            orders,
+        }
+    }
+
+    /// `set_advances`: isi tabel `advances` dari uang muka terbuka. Totalnya harus sudah dihitung.
+    pub fn set_advances(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.advances.clear();
+        if self.is_return {
             return Ok(());
         }
-        let Some(posting_date) = self.posting_date else {
-            return Ok(());
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let total = if self.base_rounded_total.is_zero() {
+            self.base_grand_total
+        } else {
+            self.base_rounded_total
         };
-        let pick = |rounded: f64, total: f64| if rounded != 0.0 { rounded } else { total };
-        let totals = payment_schedule::Totals {
-            grand_total: pick(float(self.rounded_total), float(self.grand_total)),
-            base_grand_total: pick(float(self.base_rounded_total), float(self.base_grand_total)),
-            conversion_rate: float(self.conversion_rate),
-            posting_date,
-            due_date: self.due_date.unwrap_or(posting_date),
-        };
-        let template = self.payment_terms_template.clone();
-        let due = payment_schedule::apply(ctx, &mut self.payment_schedule, template.as_deref(), &totals)?;
-        self.due_date = Some(due);
+        let limit = float(total) - float(self.base_write_off_amount);
+        let open = !self.only_include_allocated_payments;
+        let rows = crate::advances::allocate(ctx, &target, open, limit)?;
+        self.advances = serde_json::from_value(Value::Array(rows))?;
         Ok(())
+    }
+
+    fn apply_advances(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.is_return || self.advances.is_empty() {
+            return Ok(());
+        }
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let rows = to_rows(&self.advances)?;
+        crate::advances::apply(ctx, &target, "Sales Invoice", &self.base.name, &rows)
+    }
+
+    /// `is_consolidated` hanya untuk invoice gabungan POS Invoice Merge Log: tiap baris harus berasal dari
+    /// POS Invoice tersubmit yang belum digabung ke invoice lain.
+    fn check_consolidated(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if !self.is_consolidated {
+            return Ok(());
+        }
+        for item in &self.items {
+            let name = s(&item.pos_invoice);
+            let source = if name.is_empty() {
+                Default::default()
+            } else {
+                row_of(ctx, "POS Invoice", name)?
+            };
+            let consolidated = text(&source, "consolidated_invoice");
+            let free = consolidated.is_empty() || consolidated == self.base.name;
+            if source
+                .get("docstatus")
+                .map_or(0, |v| frappe_core::num::cint(v, 0))
+                != 1
+                || !free
+            {
+                return throw("A consolidated invoice can only be created by a POS Invoice Merge Log");
+            }
+        }
+        Ok(())
+    }
+
+    /// `set_missing_values` untuk form: POS Profile, item dan pihak, lalu akun piutang dari Company.
+    pub(crate) fn fill_missing(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.set_posting_date(ctx);
+        pos::apply_profile(ctx, self)?;
+        through_json(self, |doc| {
+            clear_unset_prices(doc);
+            set_missing_values(ctx, Self::DOCTYPE, doc, true)
+        })?;
+        self.set_defaults(ctx)?;
+        pos::set_payment_accounts(ctx, self)
     }
 
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
-            (self.is_pos, "POS"),
-            (self.is_return, "Return / Credit Note"),
-            (self.is_debit_note, "Debit Note"),
-            (self.redeem_loyalty_points, "Loyalty Points"),
-            (!self.advances.is_empty(), "Advances"),
-            (!self.write_off_amount.is_zero(), "Write Off"),
+            (self.is_return && self.is_pos, "POS Return"),
+            (
+                self.is_return && self.items.iter().any(|i| i.enable_deferred_revenue),
+                "Return of a deferred item",
+            ),
+            (!self.is_pos && !self.write_off_amount.is_zero(), "Write Off"),
             (self.is_cash_or_non_trade_discount, "Cash Discount"),
             (
                 self.items
                     .iter()
                     .any(|i| set(&i.item_tax_template).is_some() && set(&i.item_tax_rate).is_none()),
                 "Item Tax Template without item_tax_rate",
-            ),
-            (
-                self.items.iter().any(|i| i.enable_deferred_revenue),
-                "Deferred Revenue",
             ),
         ] {
             if used {
@@ -133,12 +212,6 @@ impl SalesInvoice {
         }
         if self.plc_conversion_rate.is_zero() {
             self.plc_conversion_rate = 1.into();
-        }
-        // `validate_auto_set_posting_time`
-        if !self.set_posting_time || self.posting_date.is_none() {
-            let now = ctx.now();
-            self.posting_date = Some(now.date());
-            self.posting_time = Some(now.time());
         }
         if self.due_date.is_none() {
             self.due_date = self.posting_date;
@@ -211,7 +284,7 @@ impl SalesInvoice {
             if item.qty.is_zero() {
                 return throw(format!("Row #{}: Quantity cannot be zero", i + 1));
             }
-            if item.qty.is_sign_negative() {
+            if item.qty.is_sign_negative() && !self.is_return {
                 return throw(format!("Row #{}: Quantity must be positive", i + 1));
             }
             if set(&item.income_account).is_none() {
@@ -237,8 +310,15 @@ impl SalesInvoice {
         Ok(company_currency)
     }
 
+    /// Rincian pajak per item (tidak disimpan): dihitung ulang dari salinan dokumen.
+    pub(crate) fn item_wise_taxes(&self, ctx: &mut Ctx<'_>) -> Result<Vec<ItemWiseTax>> {
+        let company = row_of(ctx, "Company", s(&self.company))?;
+        let currency = company.get("default_currency").and_then(Value::as_str);
+        self.clone().calculate(ctx, currency.unwrap_or(""))
+    }
+
     /// Jalankan `calculate_taxes_and_totals` dan salin hasilnya ke dokumen.
-    fn calculate(&mut self, ctx: &mut Ctx<'_>, company_currency: &str) -> Result<()> {
+    fn calculate(&mut self, ctx: &mut Ctx<'_>, company_currency: &str) -> Result<Vec<ItemWiseTax>> {
         let mut settings = Settings {
             company_currency: company_currency.to_string(),
             rounding: ctx.numbers.rounding,
@@ -290,6 +370,11 @@ impl SalesInvoice {
                 })
             })
             .collect();
+        let payments: Vec<Value> = self
+            .payments
+            .iter()
+            .map(|p| object!({"amount": float(p.amount), "base_amount": 0.0, "type": s(&p.r#type)}))
+            .collect();
         let mut document: Document = serde_json::from_value(object!({
             "doctype": "Sales Invoice",
             "currency": s(&self.currency),
@@ -301,6 +386,23 @@ impl SalesInvoice {
             "additional_discount_percentage": float(self.additional_discount_percentage),
             "discount_amount": float(self.discount_amount),
             "disable_rounded_total": self.disable_rounded_total,
+            "is_return": self.is_return,
+            "return_against": s(&self.return_against),
+            "update_outstanding_for_self": self.update_outstanding_for_self,
+            "is_pos": self.is_pos,
+            "payments": payments,
+            "is_consolidated": self.is_consolidated,
+            "rounding_adjustment": float(self.rounding_adjustment),
+            "base_rounding_adjustment": float(self.base_rounding_adjustment),
+            "rounded_total": float(self.rounded_total),
+            "base_rounded_total": float(self.base_rounded_total),
+            "write_off_amount": float(self.write_off_amount),
+            "advances": self.advances.iter().map(|a| float(a.allocated_amount)).collect::<Vec<f64>>(),
+            "base_write_off_amount": float(self.base_write_off_amount),
+            "write_off_outstanding_amount_automatically": self.write_off_outstanding_amount_automatically,
+            "change_adjustment": float(self.change_adjustment),
+            "redeem_loyalty_points": self.redeem_loyalty_points,
+            "loyalty_amount": float(self.loyalty_amount),
         }))?;
         calculate(&mut document, &settings)?;
 
@@ -325,7 +427,21 @@ impl SalesInvoice {
             ($($field:ident),*) => {$( self.$field = decimal(document.$field); )*};
         }
         total_fields!(write_totals);
-        Ok(())
+        self.total_advance = decimal(document.total_advance);
+        self.paid_amount = decimal(document.paid_amount);
+        self.base_paid_amount = decimal(document.base_paid_amount);
+        if self.is_pos {
+            for (payment, out) in self.payments.iter_mut().zip(&document.payments) {
+                payment.base_amount = decimal(out.base_amount);
+            }
+            self.change_amount = decimal(document.change_amount);
+            self.base_change_amount = decimal(document.base_change_amount);
+            self.change_adjustment = decimal(document.change_adjustment);
+            self.base_change_adjustment = decimal(document.base_change_adjustment);
+            self.write_off_amount = decimal(document.write_off_amount);
+            self.base_write_off_amount = decimal(document.base_write_off_amount);
+        }
+        Ok(std::mem::take(&mut document.item_wise_tax_details))
     }
 
     /// `build_gl_map`: piutang, pajak, pendapatan per item, dan pembulatan.
@@ -401,7 +517,7 @@ impl SalesInvoice {
             entry.party_type = Some("Customer".into());
             entry.party = Some(customer.clone());
             entry.due_date = self.due_date;
-            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher = Some(self.outstanding_voucher());
             entry.against_voucher_type = Some("Sales Invoice".into());
             entry.cost_center.clone_from(&self.cost_center);
             gl_map.push(entry.into());
@@ -439,7 +555,11 @@ impl SalesInvoice {
                 continue;
             }
             let amount = money.flt(float(item.net_amount));
-            let account = s(&item.income_account);
+            let account = if item.enable_deferred_revenue {
+                s(&item.deferred_revenue_account)
+            } else {
+                s(&item.income_account)
+            };
             let own = account_currency(ctx, account)?;
             let mut entry = voucher.entry(
                 ctx,
@@ -456,6 +576,52 @@ impl SalesInvoice {
             entry.cost_center.clone_from(&item.cost_center);
             gl_map.push(entry.into());
         }
+        // make_loyalty_point_redemption_gle
+        if self.redeem_loyalty_points && self.loyalty_points != 0 {
+            let amount = money.flt(float(self.loyalty_amount));
+            let Some(expense) = set(&self.loyalty_redemption_account) else {
+                return throw("Loyalty Redemption Account is required");
+            };
+            let party_currency = s(&self.party_account_currency);
+            let in_party = pick(party_currency, amount, money.flt(amount / rate));
+            let against = format!("Expense account - {expense} for the Loyalty Program");
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: debit_to,
+                    against: &against,
+                    account_currency: party_currency,
+                    base: -amount,
+                    in_account: -in_party,
+                    in_transaction: -amount,
+                },
+                transaction,
+            )?;
+            entry.party_type = Some("Customer".into());
+            entry.party = Some(customer.clone());
+            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher_type = Some("Sales Invoice".into());
+            entry.cost_center.clone_from(&self.cost_center);
+            gl_map.push(entry.into());
+            let own = account_currency(ctx, expense)?;
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: expense,
+                    against: &customer,
+                    account_currency: &own,
+                    base: amount,
+                    in_account: pick(&own, amount, money.flt(amount / rate)),
+                    in_transaction: amount,
+                },
+                transaction,
+            )?;
+            entry.cost_center = set(&self.cost_center)
+                .or_else(|| set(&self.loyalty_redemption_cost_center))
+                .map(str::to_string);
+            gl_map.push(entry.into());
+        }
+        pos::postings(ctx, self, &voucher, &company_currency, &mut gl_map)?;
         // make_gle_for_rounding_adjustment
         let adjustment = money.flt(float(self.rounding_adjustment));
         if adjustment != 0.0 && !self.base_rounding_adjustment.is_zero() {
@@ -551,6 +717,63 @@ impl SalesInvoice {
     }
 }
 
+impl SalesInvoice {
+    /// Voucher yang outstanding-nya diubah entri piutang.
+    fn outstanding_voucher(&self) -> String {
+        match set(&self.return_against) {
+            Some(against) if self.is_return && !self.update_outstanding_for_self => against.to_string(),
+            _ => self.base.name.clone(),
+        }
+    }
+
+    fn validate_return(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let Some(against) = set(&self.return_against).map(str::to_string) else {
+            return Ok(());
+        };
+        let original = row_of(ctx, Self::DOCTYPE, &against)?;
+        if !text(&original, "loyalty_program").is_empty() {
+            return throw("Return of an invoice with a Loyalty Program is not supported yet");
+        }
+        self.loyalty_program = None;
+        let lines: Vec<crate::returns::Line> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                (
+                    i + 1,
+                    s(&item.item_code).to_string(),
+                    s(&item.sales_invoice_item).to_string(),
+                    float(item.qty),
+                    float(item.conversion_factor),
+                )
+            })
+            .collect();
+        let doc = crate::returns::Return {
+            doctype: Self::DOCTYPE,
+            name: &self.base.name,
+            against: &against,
+            company: s(&self.company),
+            party: s(&self.customer),
+            posting_date: self.posting_date,
+            currency: s(&self.currency),
+            conversion_rate: float(self.conversion_rate),
+        };
+        crate::returns::validate(ctx, &doc, &lines)?;
+        let total = if self.rounded_total.is_zero() {
+            self.grand_total
+        } else {
+            self.rounded_total
+        };
+        if !self.update_outstanding_for_self
+            && crate::returns::exceeds_outstanding(ctx, Self::DOCTYPE, &against, float(total))?
+        {
+            self.update_outstanding_for_self = true;
+        }
+        Ok(())
+    }
+}
+
 impl Controller for SalesInvoice {
     fn ignore_linked_doctypes(&self) -> &[&str] {
         &["GL Entry", "Payment Ledger Entry", "Stock Ledger Entry"]
@@ -559,13 +782,60 @@ impl Controller for SalesInvoice {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         self.reject_unsupported()?;
+        if set(&self.loyalty_program).is_none() && ctx.registry.has("Customer") {
+            if let Some(customer) = set(&self.customer) {
+                let row = row_of(ctx, "Customer", customer)?;
+                self.loyalty_program =
+                    Some(text(&row, "loyalty_program").to_string()).filter(|p| !p.is_empty());
+            }
+        }
+        // `AccountsController.validate`: `set_missing_values`, hitung, lalu validasi bersama (price list, tahun
+        // buku, pajak, jadwal pembayaran termasuk dari Order, pihak, letter head, Pricing Rule transaksi)
+        self.set_posting_date(ctx);
+        self.check_consolidated(ctx)?;
+        pos::apply_profile(ctx, self)?;
+        through_json(self, |doc| {
+            clear_unset_prices(doc);
+            set_missing_values(ctx, Self::DOCTYPE, doc, true)
+        })?;
         let company_currency = self.set_defaults(ctx)?;
+        // `set_loyalty_amount`: total menghitung nilai penukaran sebagai terbayar
+        set_redemption(ctx, self)?;
+        pos::set_payment_accounts(ctx, self)?;
+        if self.allocate_advances_automatically {
+            self.advances.clear();
+            self.calculate(ctx, &company_currency)?;
+            self.set_advances(ctx)?;
+        }
         self.calculate(ctx, &company_currency)?;
-        self.apply_payment_schedule(ctx)?;
-        let lines = to_rows(&self.items)?;
-        let header = (s(&self.company), s(&self.currency), s(&self.customer));
-        validate(ctx, header, &lines, &[SI_SO, SI_DN])?;
-        require_fulfilment_link(ctx, &lines, SI_SO, "Delivery Note Item", "dn_detail", "so_detail")?;
+        check_redemption_total(self)?;
+        if self.is_return {
+            self.validate_return(ctx)?;
+        }
+        for (i, item) in self.items.iter_mut().enumerate() {
+            let row = crate::deferred::ServiceRow {
+                idx: i + 1,
+                item: (Self::DOCTYPE, &item.base.name),
+                enabled: item.enable_deferred_revenue,
+                start: item.service_start_date,
+                end: item.service_end_date,
+                stop: item.service_stop_date,
+            };
+            let on = (s(&self.company), Self::DOCTYPE);
+            let account = &mut item.deferred_revenue_account;
+            crate::deferred::validate_row(ctx, &row, self.posting_date, on, account)?;
+        }
+        pos::check(ctx, self)?;
+        pos::check_session(ctx, self, self.base.docstatus == DocStatus::Submitted)?;
+        through_json(self, |doc| {
+            accounts_controller::validate(ctx, Self::DOCTYPE, doc, &company_currency)
+        })?;
+        if !self.is_return {
+            let lines = to_rows(&self.items)?;
+            let header = (s(&self.company), s(&self.currency), s(&self.customer));
+            validate(ctx, header, &lines, &[SI_SO, SI_DN])?;
+            require_fulfilment_link(ctx, &lines, SI_SO, "Delivery Note Item", "dn_detail", "so_detail")?;
+        }
         let mut against: Vec<&str> = Vec::new();
         for item in &self.items {
             if let Some(account) = set(&item.income_account) {
@@ -588,12 +858,37 @@ impl Controller for SalesInvoice {
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
+        validate_posted_expenses(ctx, "Sales Invoice", &self.base.name)?;
+        self.apply_advances(ctx)?;
+        if !self.is_return {
+            on_invoice_submit(ctx, self)?;
+        }
         refresh_status(ctx, "Sales Invoice", &self.base.name)?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Sales Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, true)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        // invoice POS yang sudah masuk POS Closing Entry dibatalkan lewat closing-nya
+        if self.is_created_using_pos {
+            if let Some(closing) = set(&self.pos_closing_entry) {
+                let entry = row_of(ctx, "POS Closing Entry", closing)?;
+                if entry.get("docstatus").map_or(0, |v| frappe_core::num::cint(v, 0)) == 1 {
+                    return throw(format!(
+                        "To cancel this Sales Invoice you need to cancel the POS Closing Entry {closing}."
+                    ));
+                }
+            }
+        }
+        on_invoice_cancel(ctx, self)?;
         remove_from_bank_transaction(ctx, "Sales Invoice", &self.base.name)?;
+        let company = s(&self.company);
+        crate::unreconcile::unlink_on_cancel(ctx, company, "Sales Invoice", &self.base.name)?;
         reverse_gl_entries(ctx, "Sales Invoice", &self.base.name, PostingOptions::default())?;
         store::set_value(
             ctx.store,
@@ -601,6 +896,12 @@ impl Controller for SalesInvoice {
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Sales Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, false)
     }
 }
@@ -618,6 +919,18 @@ pub(crate) fn refresh_status(ctx: &mut Ctx<'_>, doctype: &str, name: &str) -> Re
         (number("grand_total"), number("rounded_total")),
         (number("base_grand_total"), number("base_rounded_total")),
     );
-    let status = invoice_status(number("outstanding_amount"), total, due, ctx.now().date());
+    let mut status = invoice_status(number("outstanding_amount"), total, due, ctx.now().date()).to_string();
+    if status == "Paid" {
+        if let Some(settled) = crate::returns::settled_status(ctx, doctype, &row)? {
+            status = settled.to_string();
+        }
+    }
+    if doctype == "Sales Invoice"
+        && status != "Paid"
+        && crate::invoice_discounting::discounted(&row)
+        && crate::invoice_discounting::is_disbursed(ctx, name)?
+    {
+        status.push_str(" and Discounted");
+    }
     store::set_value(ctx.store, doctype, name, &[("status", Value::from(status))])
 }

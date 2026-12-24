@@ -16,7 +16,7 @@ use frappe_core::store::Row;
 use frappe_core::{Ctx, Result};
 
 use super::financial_statements::{
-    LedgerFilter, filter_accounts, filter_out_zero_value_rows, single_flag, zero_cutoff,
+    LedgerFilter, Tree, filter_accounts, filter_out_zero_value_rows, single_flag, zero_cutoff,
 };
 use super::{company_currency, date, get, num, number, on, text, throw};
 
@@ -32,7 +32,7 @@ const VALUE_FIELDS: [&str; 6] = [
 const PCV: &str = "Period Closing Voucher";
 
 /// `prepare_opening_closing`: debit/kredit pembuka dan penutup dinetokan menurut sisi normal akun.
-fn prepare_opening_closing(row: &mut Row) {
+pub(crate) fn prepare_opening_closing(row: &mut Row) {
     let side = if matches!(get(row, "root_type"), "Asset" | "Equity" | "Expense") {
         "debit"
     } else {
@@ -69,6 +69,29 @@ pub fn build(
         return Vec::new();
     }
     let tree = filter_accounts(accounts);
+    let net = on(filters, "show_net_values");
+    let mut data = account_rows(filters, &tree, (opening, period), currency, cutoff, net);
+    let show_groups = on(filters, "show_group_accounts");
+    if !show_groups {
+        data = hide_group_accounts(data);
+    }
+    let total = total_row(&data, show_groups, currency);
+    data.push(Row::new());
+    data.push(total);
+    filter_out_zero_value_rows(data, &tree, on(filters, "show_zero_values"))
+}
+
+/// `calculate_values`, `accumulate_values_into_parents`, dan baris per akun. `net_again`: `prepare_data` Trial
+/// Balance menetokan sekali lagi bila `show_net_values` (`parent_children_map.get(d.account)` selalu memakai
+/// kunci akar), sedangkan versi konsolidasi tidak.
+pub(crate) fn account_rows(
+    filters: &Row,
+    tree: &Tree,
+    (opening, period): (&Balances, &Balances),
+    currency: &str,
+    cutoff: f64,
+    net_again: bool,
+) -> Vec<Row> {
     let mut accounts = tree.accounts.clone();
     let show_net_values = on(filters, "show_net_values");
     for d in &mut accounts {
@@ -103,11 +126,9 @@ pub fn build(
             accounts[p].insert(key.into(), number(value));
         }
     }
-    // prepare_data: `parent_children_map.get(d.account)` di Python selalu memakai kunci None (akar), jadi
-    // semua akun dinetokan lagi bila `show_net_values`.
     let mut data = Vec::new();
     for d in &mut accounts {
-        if show_net_values {
+        if net_again {
             prepare_opening_closing(d);
         }
         let number_text = text(d.get("account_number"));
@@ -155,18 +176,21 @@ pub fn build(
         row.insert("has_value".into(), Value::from(has_value));
         data.push(row);
     }
-    let show_groups = on(filters, "show_group_accounts");
-    if !show_groups {
-        data = data
-            .into_iter()
-            .filter(|d| !on(d, "is_group_account"))
-            .map(|mut d| {
-                d.insert("indent".into(), Value::from(0));
-                d
-            })
-            .collect();
-    }
-    // calculate_total_row
+    data
+}
+
+pub(crate) fn hide_group_accounts(data: Vec<Row>) -> Vec<Row> {
+    data.into_iter()
+        .filter(|d| !on(d, "is_group_account"))
+        .map(|mut d| {
+            d.insert("indent".into(), Value::from(0));
+            d
+        })
+        .collect()
+}
+
+/// `calculate_total_row`.
+pub(crate) fn total_row(data: &[Row], show_groups: bool, currency: &str) -> Row {
     let mut total = Row::new();
     total.insert("account".into(), Value::from("'Total'"));
     total.insert("account_name".into(), Value::from("'Total'"));
@@ -184,9 +208,7 @@ pub fn build(
     total.insert("has_value".into(), Value::from(true));
     total.insert("currency".into(), Value::from(currency));
     total.insert("is_total_row".into(), Value::from(1));
-    data.push(Row::new());
-    data.push(total);
-    filter_out_zero_value_rows(data, &tree, on(filters, "show_zero_values"))
+    total
 }
 
 /// Jumlah (debit, kredit) per akun (`SUM ... GROUP BY account`).
@@ -291,7 +313,7 @@ fn opening_balances(
     Ok(out)
 }
 
-fn columns() -> Vec<Column> {
+pub(crate) fn columns() -> Vec<Column> {
     let width = |mut c: Column, w: u32| {
         c.width = Some(w);
         c
@@ -369,27 +391,17 @@ pub(crate) fn validate_filters(ctx: &mut Ctx<'_>, filters: &Row) -> Result<(Row,
     Ok((filters, message))
 }
 
-/// `execute(filters)`.
-pub fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
-    let (filters, message) = validate_filters(ctx, filters)?;
-    let company = get(&filters, "company").to_string();
-    let currency = company_currency(ctx, &company)?;
-    let presentation = get(&filters, "presentation_currency");
-    if !presentation.is_empty() && presentation != currency {
-        return throw(
-            "Trial Balance in a presentation currency other than the company currency is not supported yet",
-        );
-    }
-    let mut accounts = ctx
-        .store
-        .find("Account", &[("company", Value::from(company.as_str()))])?;
+/// Akun company urut `lft`, saldo pembuka, dan mutasi periode. `filters` sudah divalidasi dan memuat
+/// `company` yang sama.
+pub(crate) fn ledger_balances(
+    ctx: &mut Ctx<'_>,
+    filters: &Row,
+    company: &str,
+) -> Result<(Vec<Row>, Balances, Balances)> {
+    let mut accounts = ctx.store.find("Account", &[("company", Value::from(company))])?;
     accounts.sort_by_key(|a| a.get("lft").map_or(0, |v| cint(v, 0)));
     if accounts.is_empty() {
-        return Ok(ReportResult {
-            columns: columns(),
-            message,
-            ..ReportResult::default()
-        });
+        return Ok((accounts, Balances::new(), Balances::new()));
     }
     let report_types: HashMap<String, String> = ctx
         .store
@@ -398,21 +410,21 @@ pub fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
         .map(|a| (get(a, "name").to_string(), get(a, "report_type").to_string()))
         .collect();
     let ignore_is_opening = single_flag(ctx, "Accounts Settings", "ignore_is_opening_check_for_reporting")?;
-    let mut ledger = LedgerFilter::new(ctx, &filters)?;
+    let mut ledger = LedgerFilter::new(ctx, filters)?;
     // Saldo pembuka menyaring finance book hanya bila ada Finance Book.
     let has_books = ctx.registry.has("Finance Book") && !ctx.store.find("Finance Book", &[])?.is_empty();
     let period_ledger = ledger.clone();
     if !has_books {
         ledger.finance_books = None;
     }
-    let opening = opening_balances(ctx, &filters, &ledger, &report_types, ignore_is_opening)?;
-    let (from, to) = (date(&filters, "from_date"), date(&filters, "to_date"));
-    let with_current_pcv = on(&filters, "with_period_closing_entry_for_current_period");
+    let opening = opening_balances(ctx, filters, &ledger, &report_types, ignore_is_opening)?;
+    let (from, to) = (date(filters, "from_date"), date(filters, "to_date"));
+    let with_current_pcv = on(filters, "with_period_closing_entry_for_current_period");
     let leaves: Vec<String> = accounts.iter().map(|a| get(a, "name").to_string()).collect();
     let gl = ctx.store.find(
         "GL Entry",
         &[
-            ("company", Value::from(company.as_str())),
+            ("company", Value::from(company)),
             ("is_cancelled", Value::from(0)),
         ],
     )?;
@@ -427,6 +439,28 @@ pub fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
             && period_ledger.matches(r)
     });
     let period = sums(rows);
+    Ok((accounts, opening, period))
+}
+
+/// `execute(filters)`.
+pub fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let (filters, message) = validate_filters(ctx, filters)?;
+    let company = get(&filters, "company").to_string();
+    let currency = company_currency(ctx, &company)?;
+    let presentation = get(&filters, "presentation_currency");
+    if !presentation.is_empty() && presentation != currency {
+        return throw(
+            "Trial Balance in a presentation currency other than the company currency is not supported yet",
+        );
+    }
+    let (accounts, opening, period) = ledger_balances(ctx, &filters, &company)?;
+    if accounts.is_empty() {
+        return Ok(ReportResult {
+            columns: columns(),
+            message,
+            ..ReportResult::default()
+        });
+    }
     let cutoff = zero_cutoff(ctx, &currency)?;
     let result = build(&filters, accounts, &opening, &period, &currency, cutoff);
     Ok(ReportResult {

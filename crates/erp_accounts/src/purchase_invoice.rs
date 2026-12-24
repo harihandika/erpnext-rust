@@ -11,10 +11,12 @@
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
+use erp_transactions::accounts_controller;
 use erp_transactions::order_links::{
     PI_PO, PI_PR, apply, refresh, require_fulfilment_link, to_rows, validate,
 };
-use erp_transactions::taxes_and_totals::{Document, Settings, calculate};
+use erp_transactions::set_missing::set_missing_values;
+use erp_transactions::taxes_and_totals::{Document, ItemWiseTax, Settings, calculate};
 use frappe_core::document::Controller;
 use frappe_core::format::money_in_words;
 use frappe_core::meta::DocStatus;
@@ -25,53 +27,85 @@ use frappe_core::{Ctx, Result, single, store};
 
 use crate::PurchaseInvoice;
 use crate::bank::remove_from_bank_transaction;
-use crate::common::{Money, Side, Voucher, decimal, flag, float, json, row_of, s, set, text, throw};
-use crate::payment_schedule;
+use crate::budget::validate_posted_expenses;
+use crate::common::{
+    Money, Side, Voucher, clear_unset_prices, decimal, flag, float, json, row_of, s, set, text, through_json,
+    throw,
+};
 use crate::sales_invoice::{invoice_status, party_total, refresh_status};
 
 impl PurchaseInvoice {
-    /// Termin pembayaran mengikuti total invoice; due date mengikuti termin terakhir.
-    fn apply_payment_schedule(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
-        if s(&self.is_opening) == "Yes" {
-            self.payment_terms_template = None;
-            self.payment_schedule.clear();
+    /// `validate_auto_set_posting_time`.
+    fn set_posting_date(&mut self, ctx: &Ctx<'_>) {
+        if !self.set_posting_time || self.posting_date.is_none() {
+            let now = ctx.now();
+            self.posting_date = Some(now.date());
+            self.posting_time = Some(now.time());
+        }
+    }
+
+    /// Pihak, akun, dan order yang uang mukanya boleh dipakai invoice ini.
+    fn advance_target(&self) -> crate::advances::Target {
+        let mut orders: Vec<String> = self
+            .items
+            .iter()
+            .filter_map(|i| set(&i.purchase_order).map(str::to_string))
+            .collect();
+        orders.sort();
+        orders.dedup();
+        crate::advances::Target {
+            company: s(&self.company).to_string(),
+            party_type: "Supplier",
+            party: s(&self.supplier).to_string(),
+            account: s(&self.credit_to).to_string(),
+            orders,
+        }
+    }
+
+    /// `set_advances`: isi tabel `advances` dari uang muka terbuka. Totalnya harus sudah dihitung.
+    pub fn set_advances(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.advances.clear();
+        if self.is_return {
             return Ok(());
         }
-        let Some(posting_date) = self.bill_date.or(self.posting_date) else {
-            return Ok(());
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let total = if self.base_rounded_total.is_zero() {
+            self.base_grand_total
+        } else {
+            self.base_rounded_total
         };
-        let pick = |rounded: f64, total: f64| if rounded != 0.0 { rounded } else { total };
-        let totals = payment_schedule::Totals {
-            grand_total: pick(float(self.rounded_total), float(self.grand_total)),
-            base_grand_total: pick(float(self.base_rounded_total), float(self.base_grand_total)),
-            conversion_rate: float(self.conversion_rate),
-            posting_date,
-            due_date: self.due_date.unwrap_or(posting_date),
-        };
-        let template = self.payment_terms_template.clone();
-        let due = payment_schedule::apply(ctx, &mut self.payment_schedule, template.as_deref(), &totals)?;
-        self.due_date = Some(due);
+        let limit = float(total) - float(self.base_write_off_amount);
+        let open = !self.only_include_allocated_payments;
+        let rows = crate::advances::allocate(ctx, &target, open, limit)?;
+        self.advances = serde_json::from_value(Value::Array(rows))?;
         Ok(())
+    }
+
+    fn apply_advances(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        if self.is_return || self.advances.is_empty() {
+            return Ok(());
+        }
+        let target = self.advance_target();
+        crate::advances::check_currency(ctx, &target)?;
+        let rows = to_rows(&self.advances)?;
+        crate::advances::apply(ctx, &target, "Purchase Invoice", &self.base.name, &rows)
     }
 
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
-            (self.is_paid, "Is Paid"),
-            (self.is_return, "Return / Debit Note"),
+            (
+                self.is_return && self.items.iter().any(|i| i.enable_deferred_expense),
+                "Return of a deferred item",
+            ),
             (self.apply_tds, "Tax Withholding"),
-            (!self.advances.is_empty(), "Advances"),
-            (!self.write_off_amount.is_zero(), "Write Off"),
             (self.items.iter().any(|i| i.is_fixed_asset), "Fixed Asset"),
             (
                 self.items
                     .iter()
                     .any(|i| set(&i.item_tax_template).is_some() && set(&i.item_tax_rate).is_none()),
                 "Item Tax Template without item_tax_rate",
-            ),
-            (
-                self.items.iter().any(|i| i.enable_deferred_expense),
-                "Deferred Expense",
             ),
             (
                 self.taxes.iter().any(|t| !matches!(s(&t.category), "" | "Total")),
@@ -115,12 +149,6 @@ impl PurchaseInvoice {
         }
         if self.plc_conversion_rate.is_zero() {
             self.plc_conversion_rate = 1.into();
-        }
-        // `validate_auto_set_posting_time`
-        if !self.set_posting_time || self.posting_date.is_none() {
-            let now = ctx.now();
-            self.posting_date = Some(now.date());
-            self.posting_time = Some(now.time());
         }
         if self.due_date.is_none() {
             self.due_date = self.posting_date;
@@ -220,7 +248,7 @@ impl PurchaseInvoice {
             if item.qty.is_zero() {
                 return throw(format!("Row #{}: Quantity cannot be zero", i + 1));
             }
-            if item.qty.is_sign_negative() {
+            if item.qty.is_sign_negative() && !self.is_return {
                 return throw(format!("Row #{}: Quantity must be positive", i + 1));
             }
             // `set_expense_account`: item stok pada perpetual inventory selalu ke Stock Received But Not Billed,
@@ -253,7 +281,14 @@ impl PurchaseInvoice {
         Ok(company_currency)
     }
 
-    fn calculate(&mut self, ctx: &mut Ctx<'_>, company_currency: &str) -> Result<()> {
+    /// Rincian pajak per item (tidak disimpan): dihitung ulang dari salinan dokumen.
+    pub(crate) fn item_wise_taxes(&self, ctx: &mut Ctx<'_>) -> Result<Vec<ItemWiseTax>> {
+        let company = row_of(ctx, "Company", s(&self.company))?;
+        let currency = company.get("default_currency").and_then(Value::as_str);
+        self.clone().calculate(ctx, currency.unwrap_or(""))
+    }
+
+    fn calculate(&mut self, ctx: &mut Ctx<'_>, company_currency: &str) -> Result<Vec<ItemWiseTax>> {
         let mut settings = Settings {
             company_currency: company_currency.to_string(),
             rounding: ctx.numbers.rounding,
@@ -315,6 +350,13 @@ impl PurchaseInvoice {
             "additional_discount_percentage": float(self.additional_discount_percentage),
             "discount_amount": float(self.discount_amount),
             "disable_rounded_total": self.disable_rounded_total,
+            "is_return": self.is_return,
+            "return_against": s(&self.return_against),
+            "update_outstanding_for_self": self.update_outstanding_for_self,
+            "paid_amount": float(self.paid_amount),
+            "base_paid_amount": float(self.base_paid_amount),
+            "write_off_amount": float(self.write_off_amount),
+            "advances": self.advances.iter().map(|a| float(a.allocated_amount)).collect::<Vec<f64>>(),
         }))?;
         calculate(&mut document, &settings)?;
         for (item, out) in self.items.iter_mut().zip(&document.items) {
@@ -343,13 +385,15 @@ impl PurchaseInvoice {
             ($($field:ident),*) => {$( self.$field = decimal(document.$field); )*};
         }
         total_fields!(write_totals);
+        self.total_advance = decimal(document.total_advance);
+        self.base_write_off_amount = decimal(document.base_write_off_amount);
         write_totals!(
             taxes_and_charges_added,
             taxes_and_charges_deducted,
             base_taxes_and_charges_added,
             base_taxes_and_charges_deducted
         );
-        Ok(())
+        Ok(std::mem::take(&mut document.item_wise_tax_details))
     }
 
     /// `build_gl_map`: utang, beban per item, pajak, dan pembulatan.
@@ -427,7 +471,7 @@ impl PurchaseInvoice {
             entry.party_type = Some("Supplier".into());
             entry.party = Some(supplier.clone());
             entry.due_date = self.due_date;
-            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher = Some(self.outstanding_voucher());
             entry.against_voucher_type = Some("Purchase Invoice".into());
             entry.cost_center.clone_from(&self.cost_center);
             gl_map.push(entry.into());
@@ -438,7 +482,11 @@ impl PurchaseInvoice {
                 continue;
             }
             let amount = money.flt(float(item.net_amount));
-            let account = s(&item.expense_account);
+            let account = if item.enable_deferred_expense {
+                s(&item.deferred_expense_account)
+            } else {
+                s(&item.expense_account)
+            };
             let own = account_currency(ctx, account)?;
             let ctx_rounding = money.rounding;
             let mut entry = voucher.entry(
@@ -491,6 +539,60 @@ impl PurchaseInvoice {
                 .map(str::to_string);
             gl_map.push(entry.into());
         }
+        // make_payment_gl_entries dan make_write_off_gl_entry: keduanya melunasi utang
+        let party_currency = s(&self.party_account_currency);
+        let paid = self.is_paid && !self.paid_amount.is_zero();
+        let settlements = [
+            (
+                set(&self.cash_bank_account).filter(|_| paid),
+                (float(self.paid_amount), float(self.base_paid_amount)),
+                set(&self.cost_center),
+            ),
+            (
+                set(&self.write_off_account).filter(|_| !self.write_off_amount.is_zero()),
+                (float(self.write_off_amount), float(self.base_write_off_amount)),
+                set(&self.cost_center).or_else(|| set(&self.write_off_cost_center)),
+            ),
+        ];
+        for (account, (amount, base), center) in settlements {
+            let Some(account) = account else {
+                continue;
+            };
+            let own = account_currency(ctx, account)?;
+            let base = money.flt(base);
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account: s(&self.credit_to),
+                    against: account,
+                    account_currency: party_currency,
+                    base,
+                    in_account: pick(party_currency, base, amount),
+                    in_transaction: amount,
+                },
+                transaction,
+            )?;
+            entry.party_type = Some("Supplier".into());
+            entry.party = Some(supplier.clone());
+            entry.against_voucher = Some(self.base.name.clone());
+            entry.against_voucher_type = Some("Purchase Invoice".into());
+            entry.cost_center.clone_from(&self.cost_center);
+            gl_map.push(entry.into());
+            let mut entry = voucher.entry(
+                ctx,
+                &Side {
+                    account,
+                    against: &supplier,
+                    account_currency: &own,
+                    base: -base,
+                    in_account: -pick(&own, base, amount),
+                    in_transaction: -amount,
+                },
+                transaction,
+            )?;
+            entry.cost_center = center.map(str::to_string);
+            gl_map.push(entry.into());
+        }
         if !self.rounding_adjustment.is_zero() && !self.base_rounding_adjustment.is_zero() {
             let account = text(&company_row, "round_off_account").to_string();
             let center = text(&company_row, "round_off_cost_center").to_string();
@@ -532,6 +634,98 @@ impl PurchaseInvoice {
 }
 
 impl PurchaseInvoice {
+    /// Voucher yang outstanding-nya diubah entri utang.
+    fn outstanding_voucher(&self) -> String {
+        match set(&self.return_against) {
+            Some(against) if self.is_return && !self.update_outstanding_for_self => against.to_string(),
+            _ => self.base.name.clone(),
+        }
+    }
+
+    fn validate_return(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let Some(against) = set(&self.return_against).map(str::to_string) else {
+            return Ok(());
+        };
+        let lines: Vec<crate::returns::Line> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                (
+                    i + 1,
+                    s(&item.item_code).to_string(),
+                    s(&item.purchase_invoice_item).to_string(),
+                    float(item.qty),
+                    float(item.conversion_factor),
+                )
+            })
+            .collect();
+        let doc = crate::returns::Return {
+            doctype: Self::DOCTYPE,
+            name: &self.base.name,
+            against: &against,
+            company: s(&self.company),
+            party: s(&self.supplier),
+            posting_date: self.posting_date,
+            currency: s(&self.currency),
+            conversion_rate: float(self.conversion_rate),
+        };
+        crate::returns::validate(ctx, &doc, &lines)?;
+        let total = if self.rounded_total.is_zero() {
+            self.grand_total
+        } else {
+            self.rounded_total
+        };
+        if !self.update_outstanding_for_self
+            && !self.is_paid
+            && crate::returns::exceeds_outstanding(ctx, Self::DOCTYPE, &against, float(total))?
+        {
+            self.update_outstanding_for_self = true;
+        }
+        Ok(())
+    }
+
+    /// `validate_cash`, `validate_write_off_account`, `_cost_center`, `_amount`.
+    fn validate_payment_and_write_off(&self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let total = if self.rounded_total.is_zero() {
+            self.grand_total
+        } else {
+            self.rounded_total
+        };
+        if self.is_paid {
+            if set(&self.cash_bank_account).is_none() && !self.paid_amount.is_zero() {
+                return throw("Cash or Bank Account is mandatory for making payment entry");
+            }
+            if float(self.paid_amount) + float(self.write_off_amount) - float(total) > 0.001 {
+                return throw("Paid amount + Write Off Amount can not be greater than Grand Total");
+            }
+        }
+        let company = s(&self.company);
+        let Some(account) = set(&self.write_off_account) else {
+            if !self.write_off_amount.is_zero() {
+                return throw("Please enter Write Off Account");
+            }
+            return Ok(());
+        };
+        let row = row_of(ctx, "Account", account)?;
+        if text(&row, "report_type") != "Profit and Loss"
+            || crate::common::flag(&row, "is_group")
+            || text(&row, "company") != company
+        {
+            return throw("Please enter a valid Write Off Account");
+        }
+        if let Some(center) = set(&self.write_off_cost_center) {
+            let row = row_of(ctx, "Cost Center", center)?;
+            if crate::common::flag(&row, "is_group") || text(&row, "company") != company {
+                return throw("Please enter a valid Write Off Cost Center");
+            }
+        }
+        if float(self.write_off_amount).abs() > float(total).abs() {
+            return throw(format!("Write Off Amount cannot be greater than {total}"));
+        }
+        Ok(())
+    }
+
     /// Jumlah tertagih di order dan dokumen Purchase Receipt, serta statusnya.
     fn apply_links(&self, ctx: &mut Ctx<'_>, submitting: bool) -> Result<()> {
         let lines = to_rows(&self.items)?;
@@ -556,20 +750,58 @@ impl Controller for PurchaseInvoice {
     fn validate(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         validate_accounting_period_on_doc_save(ctx, Self::DOCTYPE, s(&self.company), self.posting_date)?;
         self.reject_unsupported()?;
+        // `AccountsController.validate`: `set_missing_values`, hitung, lalu validasi bersama (price list, tahun
+        // buku, pajak, jadwal pembayaran termasuk dari Order, pihak, letter head, Pricing Rule transaksi)
+        self.set_posting_date(ctx);
+        through_json(self, |doc| {
+            clear_unset_prices(doc);
+            set_missing_values(ctx, Self::DOCTYPE, doc, true)
+        })?;
         let company_currency = self.set_defaults(ctx)?;
+        if !self.is_paid {
+            self.paid_amount = 0.into();
+        }
+        self.base_paid_amount =
+            decimal(Money::of(ctx).flt(float(self.paid_amount) * float(self.conversion_rate)));
+        if self.allocate_advances_automatically {
+            self.advances.clear();
+            self.calculate(ctx, &company_currency)?;
+            self.set_advances(ctx)?;
+        }
         self.calculate(ctx, &company_currency)?;
-        self.apply_payment_schedule(ctx)?;
+        self.validate_payment_and_write_off(ctx)?;
+        for (i, item) in self.items.iter_mut().enumerate() {
+            let row = crate::deferred::ServiceRow {
+                idx: i + 1,
+                item: (Self::DOCTYPE, &item.base.name),
+                enabled: item.enable_deferred_expense,
+                start: item.service_start_date,
+                end: item.service_end_date,
+                stop: item.service_stop_date,
+            };
+            let on = (s(&self.company), Self::DOCTYPE);
+            let account = &mut item.deferred_expense_account;
+            crate::deferred::validate_row(ctx, &row, self.posting_date, on, account)?;
+        }
+        through_json(self, |doc| {
+            accounts_controller::validate(ctx, Self::DOCTYPE, doc, &company_currency)
+        })?;
+        if self.is_return {
+            self.validate_return(ctx)?;
+        }
         let lines = to_rows(&self.items)?;
         let header = (s(&self.company), s(&self.currency), s(&self.supplier));
-        validate(ctx, header, &lines, &[PI_PO, PI_PR])?;
-        require_fulfilment_link(
-            ctx,
-            &lines,
-            PI_PO,
-            "Purchase Receipt Item",
-            "pr_detail",
-            "purchase_order_item",
-        )?;
+        if !self.is_return {
+            validate(ctx, header, &lines, &[PI_PO, PI_PR])?;
+            require_fulfilment_link(
+                ctx,
+                &lines,
+                PI_PO,
+                "Purchase Receipt Item",
+                "pr_detail",
+                "purchase_order_item",
+            )?;
+        }
         let mut against: Vec<&str> = Vec::new();
         for item in &self.items {
             if let Some(account) = set(&item.expense_account) {
@@ -602,12 +834,22 @@ impl Controller for PurchaseInvoice {
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
+        validate_posted_expenses(ctx, "Purchase Invoice", &self.base.name)?;
+        self.apply_advances(ctx)?;
         refresh_status(ctx, "Purchase Invoice", &self.base.name)?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Purchase Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, true)
     }
 
     fn on_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         remove_from_bank_transaction(ctx, "Purchase Invoice", &self.base.name)?;
+        let company = s(&self.company);
+        crate::unreconcile::unlink_on_cancel(ctx, company, "Purchase Invoice", &self.base.name)?;
         reverse_gl_entries(
             ctx,
             "Purchase Invoice",
@@ -620,6 +862,12 @@ impl Controller for PurchaseInvoice {
             &self.base.name,
             &[("status", Value::from("Cancelled"))],
         )?;
+        if self.is_return {
+            if let Some(against) = set(&self.return_against) {
+                return refresh_status(ctx, "Purchase Invoice", against);
+            }
+            return Ok(());
+        }
         self.apply_links(ctx, false)
     }
 }

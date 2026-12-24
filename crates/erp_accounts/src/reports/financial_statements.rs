@@ -5,6 +5,10 @@
 //! Belum: `report_template` (Financial Report Template), `group_by_dimension`, `presentation_currency` lain
 //! (ditolak "not supported yet"), view Growth/Margin, chart, dan snapshot DuckDB.
 
+pub mod cash_flow;
+pub mod gross_net;
+pub mod ratios;
+
 use std::collections::{HashMap, HashSet};
 
 use erp_accounts_core::controllers::get_fiscal_year;
@@ -258,6 +262,16 @@ fn label(periodicity: &str, from: NaiveDate, to: NaiveDate) -> String {
 
 /// `get_period_list` (tanpa `split_on_fiscal_year`).
 pub fn get_period_list(ctx: &mut Ctx<'_>, filters: &Row, accumulated_values: bool) -> Result<Vec<Period>> {
+    period_list(ctx, filters, accumulated_values, false)
+}
+
+/// `get_period_list`; `split` memotong periode di akhir tahun buku (`split_on_fiscal_year`).
+fn period_list(
+    ctx: &mut Ctx<'_>,
+    filters: &Row,
+    accumulated_values: bool,
+    split: bool,
+) -> Result<Vec<Period>> {
     let company = get(filters, "company").to_string();
     let (start, end) = if get(filters, "filter_based_on") == "Date Range" {
         let (Some(from), Some(to)) = (
@@ -313,8 +327,11 @@ pub fn get_period_list(ctx: &mut Ctx<'_>, filters: &Row, accumulated_values: boo
         } else {
             add_months(current, months)
         } - Duration::days(1);
-        let to = to.min(end);
         let fiscal = get_fiscal_year(ctx, current, Some(&company))?;
+        let mut to = to.min(end);
+        if split {
+            to = to.min(fiscal.2);
+        }
         let to_fiscal = get_fiscal_year(ctx, to, Some(&company))?.0;
         periods.push(Period {
             key: String::new(),
@@ -859,6 +876,41 @@ pub fn balance_sheet(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
         message,
         ..ReportResult::default()
     })
+}
+
+/// `primitive_summary` kedua laporan: (laba bersih P&L, aset - liabilitas + ekuitas). Dipakai Bisect
+/// Accounting Statements.
+pub(crate) fn primitive_summaries(ctx: &mut Ctx<'_>, filters: &Row) -> Result<(f64, f64)> {
+    let mut filters = prepare(filters)?;
+    let periods = get_period_list(ctx, &filters, false)?;
+    let Some(first) = periods.first() else {
+        return Ok((0.0, 0.0));
+    };
+    let start = first.year_start_date.to_string();
+    let total = |rows: &[Row]| {
+        let row = last_total(rows);
+        periods
+            .iter()
+            .map(|p| row.map_or(0.0, |r| num(r, &p.key)))
+            .sum::<f64>()
+    };
+    let income = get_data(ctx, &filters, "Income", "Credit", &periods, true, true, false)?;
+    let expense = get_data(ctx, &filters, "Expense", "Debit", &periods, true, true, false)?;
+    let profit = total(&income) - total(&expense);
+    filters.insert("period_start_date".into(), Value::from(start));
+    let mut sheet = [0.0; 3];
+    for (value, (root, side)) in
+        sheet
+            .iter_mut()
+            .zip([("Asset", "Debit"), ("Liability", "Credit"), ("Equity", "Credit")])
+    {
+        let rows = get_data(ctx, &filters, root, side, &periods, false, false, false)?;
+        // tanpa baris pemisah berarti tidak ada baris total
+        if root == "Asset" || rows.last().is_some_and(Row::is_empty) {
+            *value = total(&rows);
+        }
+    }
+    Ok((profit, sheet[0] - sheet[1] + sheet[2]))
 }
 
 /// `profit_and_loss_statement.execute`.

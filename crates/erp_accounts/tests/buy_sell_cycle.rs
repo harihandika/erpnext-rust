@@ -86,9 +86,27 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
     ctx.store.insert(
         "Item",
         row(
-            json!({"name": "A", "item_code": "A", "item_name": "Barang A", "is_stock_item": 1,
+            json!({"name": "A", "item_code": "A", "item_name": "Barang A", "item_group": "Produk",
+            "is_stock_item": 1,
             "stock_uom": "Nos", "valuation_method": "Moving Average", "docstatus": 0}),
         )?,
+    )?;
+    for (name, side) in [("Standard Selling", "selling"), ("Standard Buying", "buying")] {
+        ctx.store.insert(
+            "Price List",
+            row(
+                json!({"name": name, "price_list_name": name, "enabled": 1, side: 1, "currency": "IDR",
+                "docstatus": 0}),
+            )?,
+        )?;
+    }
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    ctx.store.insert(
+        "Supplier",
+        row(json!({"name": "PT Sumber", "supplier_name": "PT Sumber", "docstatus": 0}))?,
     )?;
     Ok(())
 }
@@ -281,6 +299,28 @@ fn orders_track_delivery_receipt_and_billing() -> Result<()> {
             "schedule_date": "2026-12-31", "buying_price_list": "Standard Buying", "items": [{"item_code": "A", "qty": 10, "rate": 1000,
             "warehouse": "Gudang - C"}]}),
     )?;
+    // uang muka ke supplier dicatat pada order, dan hilang lagi saat dibatalkan
+    let advance_paid = |ctx: &mut Ctx<'_>| -> Result<Decimal> {
+        Ok(ctx
+            .store
+            .find("Purchase Order", &[("name", Value::from(po.base.name.as_str()))])?
+            .first()
+            .map(|r| number(r, "advance_paid"))
+            .unwrap_or_default())
+    };
+    let mut advance: PaymentEntry = submit(&mut ctx, payment("Pay", "Purchase Order", &po.base.name, 1000))?;
+    assert_eq!(advance_paid(&mut ctx)?, Decimal::from(1000));
+    let ledger = |ctx: &mut Ctx<'_>| -> Result<(usize, Decimal)> {
+        let filters = [("against_voucher_no", Value::from(po.base.name.as_str()))];
+        let rows = ctx.store.find("Advance Payment Ledger Entry", &filters)?;
+        let live = rows.iter().filter(|r| number(r, "delinked").is_zero());
+        Ok((rows.len(), live.map(|r| number(r, "amount")).sum()))
+    };
+    // utang: debit Payment Entry mengurangi saldo, jadi nilainya negatif
+    assert_eq!(ledger(&mut ctx)?, (1, Decimal::from(-1000)));
+    document::cancel(&mut ctx, &mut advance)?;
+    assert_eq!(advance_paid(&mut ctx)?, Decimal::ZERO);
+    assert_eq!(ledger(&mut ctx)?.1, Decimal::ZERO);
     let order_row = po.items[0].base.name.clone();
     let progress_po = |ctx: &mut Ctx<'_>| progress(ctx, "Purchase Order", &po.base.name, "per_received");
     assert_eq!(progress_po(&mut ctx)?, state("To Receive and Bill", 0, 0));

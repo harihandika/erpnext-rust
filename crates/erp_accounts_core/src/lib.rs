@@ -10,9 +10,11 @@ pub mod doctypes {
 }
 
 pub mod chart;
+mod chart_api;
 pub mod controllers;
 pub mod general_ledger;
 pub mod masters;
+mod selling_masters;
 pub mod settings;
 
 pub use doctypes::*;
@@ -45,6 +47,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<PartyLink>()
         .controller::<PaymentTerm>()
         .controller::<PaymentTermsTemplate>()
+        .controller::<PosProfile>()
+        .controller::<PricingRule>()
         .controller::<ShareType>()
         .controller::<TaxCategory>()
         .controller::<BankAccount>()
@@ -61,6 +65,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<TaxRule>()
         .controller::<AccountingDimensionFilter>()
         .controller::<Bank>()
+        .controller::<BankTransactionRule>()
         .controller::<BisectNodes>()
         .controller::<LedgerHealth>()
         .controller::<LoyaltyPointEntry>()
@@ -69,6 +74,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
         .controller::<TaxWithholdingCategory>()
         .controller::<TaxWithholdingGroup>();
     controllers::register_methods(reg);
+    chart_api::register(reg);
     Ok(reg)
 }
 

@@ -1,7 +1,7 @@
 //! Bank Transaction (ACC-05-004), Bank Clearance (ACC-03-002), dan fungsi clearance date yang dipakai Bank
 //! Reconciliation Tool. Port `bank_transaction.py` dan `bank_clearance.py`.
 //!
-//! Belum: pencocokan pihak secara fuzzy (hanya nomor rekening/IBAN), `save_version` pada voucher saat clearance
+//! Belum: `save_version` pada voucher saat clearance
 //! date berubah, dan permission per voucher.
 
 use std::cell::RefCell;
@@ -407,16 +407,13 @@ impl BankTransaction {
         Ok(())
     }
 
-    /// `auto_set_party` bagian `AutoMatchbyAccountIBAN`: cocokkan nomor rekening atau IBAN.
+    /// `auto_set_party`: nomor rekening atau IBAN dulu, lalu nama dan deskripsi (bila fuzzy matching aktif).
     fn auto_set_party(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         if set(&self.party_type).is_some() && set(&self.party).is_some() {
             return Ok(());
         }
         let number = set(&self.bank_party_account_number).map(str::to_string);
         let iban = set(&self.bank_party_iban).map(str::to_string);
-        if number.is_none() && iban.is_none() {
-            return Ok(());
-        }
         let matches = |row: &Row, number_field: &str| {
             number.as_deref().is_some_and(|n| text(row, number_field) == n)
                 || iban.as_deref().is_some_and(|i| text(row, "iban") == i)
@@ -424,10 +421,11 @@ impl BankTransaction {
         let account = ctx.store.find("Bank Account", &[])?.into_iter().find(|r| {
             !text(r, "party_type").is_empty() && !text(r, "party").is_empty() && matches(r, "bank_account_no")
         });
+        let account = account.filter(|_| number.is_some() || iban.is_some());
         if let Some(row) = account {
             self.party_type = Some(text(&row, "party_type").to_string());
             self.party = Some(text(&row, "party").to_string());
-        } else if ctx.registry.has("Employee") {
+        } else if ctx.registry.has("Employee") && (number.is_some() || iban.is_some()) {
             let employee = ctx
                 .store
                 .find("Employee", &[])?
@@ -436,6 +434,19 @@ impl BankTransaction {
             if let Some(row) = employee {
                 self.party_type = Some("Employee".into());
                 self.party = Some(text(&row, "name").to_string());
+            }
+        }
+        let fuzzy = single::get_value(ctx, "Accounts Settings", "enable_fuzzy_matching")?;
+        if set(&self.party).is_none() && cint(&fuzzy, 0) != 0 {
+            let found = crate::party_match::match_party(
+                ctx,
+                s(&self.bank_party_name),
+                s(&self.description),
+                !self.deposit.is_zero(),
+            )?;
+            if let Some((kind, party)) = found {
+                self.party_type = Some(kind);
+                self.party = Some(party);
             }
         }
         Ok(())

@@ -3,7 +3,11 @@
 use erp_accounts::bank::{get_payment_entries, unreconcile_transaction, update_clearance_date};
 use erp_accounts::bank_reconciliation::{MatchFilter, get_linked_payments, reconcile_vouchers};
 use erp_accounts::dunning::create_dunning;
-use erp_accounts::{BankClearance, BankTransaction, Dunning, JournalEntry, PaymentEntry, SalesInvoice};
+use erp_accounts::{
+    BankClearance, BankTransaction, Dunning, InvoiceDiscounting, JournalEntry, PaymentEntry,
+    ProcessPaymentReconciliation, RepostAccountingLedger, RepostPaymentLedger, SalesInvoice,
+};
+use erp_accounts_core::BankTransactionRule;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -20,7 +24,8 @@ fn registry() -> Result<Registry> {
     erp_accounts_core::register(&mut reg)?;
     erp_accounts::register(&mut reg)?;
     reg.load_json(erp_party::DOCTYPE_JSON)?
-        .load_json(erp_stock::DOCTYPE_JSON)?;
+        .load_json(erp_stock::DOCTYPE_JSON)?
+        .load_json(erp_stock_core::DOCTYPE_JSON)?;
     Ok(reg)
 }
 
@@ -76,6 +81,15 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
             "cost_center": "Utama - C", "docstatus": 0}),
         )?,
     )?;
+    for (name, side) in [("Standard Selling", "selling"), ("Standard Buying", "buying")] {
+        ctx.store.insert(
+            "Price List",
+            row(
+                json!({"name": name, "price_list_name": name, "enabled": 1, side: 1, "currency": "IDR",
+                "docstatus": 0}),
+            )?,
+        )?;
+    }
     Ok(())
 }
 
@@ -276,6 +290,16 @@ fn clearance_and_statement() -> Result<()> {
 }
 
 fn invoice(ctx: &mut Ctx<'_>, posting: &str, due: &str, template: Option<&str>) -> Result<SalesInvoice> {
+    if ctx
+        .store
+        .find("Customer", &[("name", Value::from("Budi"))])?
+        .is_empty()
+    {
+        ctx.store.insert(
+            "Customer",
+            row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+        )?;
+    }
     let mut si: SalesInvoice = serde_json::from_value(
         json!({"company": "_C", "customer": "Budi", "naming_series": "ACC-SINV-.YYYY.-",
         "set_posting_time": 1, "posting_date": posting, "due_date": due, "payment_terms_template": template,
@@ -307,6 +331,10 @@ fn dunning_status(ctx: &mut Ctx<'_>, name: &str) -> Result<String> {
 #[test]
 fn payment_schedule_from_template() -> Result<()> {
     setup!(ctx);
+    ctx.store.insert(
+        "Payment Terms Template",
+        row(json!({"name": "30-70", "template_name": "30-70", "docstatus": 0}))?,
+    )?;
     for (idx, portion, days) in [(1, 30, 0), (2, 70, 30)] {
         ctx.store.insert(
             "Payment Terms Template Detail",
@@ -981,5 +1009,362 @@ fn summary_and_integrity_reports() -> Result<()> {
     let out = run(&mut ctx, "Invalid Ledger Entries", period)?;
     assert_eq!(out.result.len(), 1);
     assert_eq!(out.result[0]["voucher_no"], json!(si.base.name));
+    Ok(())
+}
+
+/// Unreconcile Payment melepas alokasi tanpa membatalkan pembayaran; repost membangun ulang ledger yang sama.
+#[test]
+fn unreconcile_and_repost_ledgers() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let paid = pay(&mut ctx, &first.base.name, 60_000)?.base.name;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 40_000);
+
+    let path = "erpnext.accounts.doctype.unreconcile_payment.unreconcile_payment";
+    let count = call(
+        &mut ctx,
+        &format!("{path}.doc_has_references"),
+        "GET",
+        json!({"doctype": "Sales Invoice", "docname": first.base.name}),
+    )?;
+    assert_eq!(count, json!(1));
+    let linked = call(
+        &mut ctx,
+        &format!("{path}.get_linked_payments_for_doc"),
+        "GET",
+        json!({"company": "_C", "doctype": "Payment Entry", "docname": paid}),
+    )?;
+    assert_eq!(linked[0]["reference_name"], json!(first.base.name));
+    call(
+        &mut ctx,
+        &format!("{path}.create_unreconcile_doc_for_selection"),
+        "POST",
+        json!({"selections": [{"company": "_C", "voucher_type": "Payment Entry", "voucher_no": paid,
+            "against_voucher_type": "Sales Invoice", "against_voucher_no": first.base.name}]}),
+    )?;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+    let entry: PaymentEntry = document::get(&mut ctx, &paid)?;
+    assert!(entry.references.is_empty());
+    assert_eq!(entry.unallocated_amount, dec("60000"));
+
+    ctx.store.insert(
+        "Repost Allowed Types",
+        row(
+            json!({"name": "rat", "document_type": "Sales Invoice", "parent": "Accounts Settings",
+            "parenttype": "Accounts Settings", "parentfield": "repost_allowed_types", "docstatus": 0}),
+        )?,
+    )?;
+    let mut repost: RepostAccountingLedger = serde_json::from_value(json!({"company": "_C",
+        "vouchers": [{"voucher_type": "Sales Invoice", "voucher_no": first.base.name}]}))?;
+    document::insert(&mut ctx, &mut repost)?;
+    document::submit(&mut ctx, &mut repost)?;
+    let done: RepostAccountingLedger = document::get(&mut ctx, &repost.base.name)?;
+    assert_eq!(done.status.as_deref(), Some("Completed"));
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+
+    let mut ledger: RepostPaymentLedger = serde_json::from_value(json!({"company": "_C",
+        "posting_date": "2026-12-01", "voucher_type": "Sales Invoice"}))?;
+    document::insert(&mut ctx, &mut ledger)?;
+    assert_eq!(ledger.repost_vouchers.len(), 1);
+    document::submit(&mut ctx, &mut ledger)?;
+    let done: RepostPaymentLedger = document::get(&mut ctx, &ledger.base.name)?;
+    assert_eq!(done.repost_status.as_deref(), Some("Completed"));
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+    Ok(())
+}
+
+#[test]
+fn payment_period_and_pos_register() -> Result<()> {
+    setup!(ctx);
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let paid = pay(&mut ctx, &first.base.name, 60_000)?.base.name;
+    let filters = row(
+        json!({"company": "_C", "payment_type": "Incoming", "from_date": "2026-12-01",
+        "to_date": "2026-12-31"}),
+    )?;
+    let out = report::run(&mut ctx, "Payment Period Based On Invoice Date", &filters)?;
+    assert_eq!(out.result[0].get("payment_entry"), Some(&Value::from(paid)));
+    assert_eq!(out.result[0].get("age"), Some(&Value::from(21)));
+    assert_eq!(out.result[0].get("delay_in_payment"), Some(&Value::from(-9)));
+    let range = out.result[0].get("range1").and_then(Value::as_f64);
+    assert_eq!(range.map(|v| v.round() as i64), Some(60_000));
+
+    let filters = row(
+        json!({"company": "_C", "from_date": "2026-12-01", "to_date": "2026-12-31",
+        "group_by": "Cashier"}),
+    )?;
+    let out = report::run(&mut ctx, "POS Register", &filters)?;
+    assert!(out.result.is_empty(), "invoice biasa bukan POS");
+    assert_eq!(out.columns[0].fieldname, "owner");
+    Ok(())
+}
+
+/// Baris jurnal kredit piutang dipecah saat direkonsiliasi ke dua invoice; pembatalan jurnal melepasnya.
+#[test]
+fn payment_reconciliation_from_journal_entry() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let second = invoice(&mut ctx, "2026-12-02", "2026-12-31", None)?;
+    let mut je: JournalEntry = serde_json::from_value(json!({
+    "voucher_type": "Journal Entry", "company": "_C", "naming_series": "ACC-JV-.YYYY.-",
+    "posting_date": "2026-12-20", "accounts": [
+        {"account": "Kas - C", "debit_in_account_currency": 150_000, "cost_center": "Utama - C"},
+        {"account": "Piutang - C", "credit_in_account_currency": 150_000, "party_type": "Customer",
+            "party": "Budi", "cost_center": "Utama - C"},
+    ]}))?;
+    document::insert(&mut ctx, &mut je)?;
+    document::submit(&mut ctx, &mut je)?;
+
+    let path = "erpnext.accounts.doctype.payment_reconciliation.payment_reconciliation";
+    let step = |ctx: &mut Ctx<'_>, name: &str, doc: &Value| {
+        call(ctx, &format!("{path}.{name}"), "POST", json!({"docs": doc}))
+    };
+    let filters = json!({"company": "_C", "party_type": "Customer", "party": "Budi",
+        "receivable_payable_account": "Piutang - C"});
+    let doc = step(&mut ctx, "get_unreconciled_entries", &filters)?;
+    assert_eq!(doc["payments"][0]["reference_type"], json!("Journal Entry"));
+    let doc = step(&mut ctx, "allocate_entries", &doc)?;
+    let after = step(&mut ctx, "reconcile", &doc)?;
+    assert_eq!(after["payments"].as_array().map(Vec::len), Some(0));
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 0);
+    assert_eq!(outstanding(&mut ctx, &second.base.name)?, 50_000);
+    let entry: JournalEntry = document::get(&mut ctx, &je.base.name)?;
+    assert_eq!(entry.accounts.len(), 3);
+
+    let mut entry: JournalEntry = document::get(&mut ctx, &je.base.name)?;
+    document::cancel(&mut ctx, &mut entry)?;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 100_000);
+    assert_eq!(outstanding(&mut ctx, &second.base.name)?, 100_000);
+    Ok(())
+}
+
+#[test]
+fn invoice_discounting_follows_loan() -> Result<()> {
+    setup!(ctx);
+    for (name, kind) in [
+        ("Diskonto Kredit", "Receivable"),
+        ("Diskonto", "Receivable"),
+        ("Diskonto Macet", "Receivable"),
+        ("Pinjaman", ""),
+        ("Biaya Bank", "Expense Account"),
+    ] {
+        ctx.store.insert(
+            "Account",
+            row(
+                json!({"name": format!("{name} - C"), "account_name": name, "company": "_C", "is_group": 0,
+                "report_type": "Balance Sheet", "account_type": kind, "account_currency": "IDR",
+                "docstatus": 0, "lft": 0, "rgt": 0}),
+            )?,
+        )?;
+    }
+    let si = invoice(&mut ctx, "2026-12-20", "2027-01-20", None)?;
+    let mut loan: InvoiceDiscounting = serde_json::from_value(json!({
+        "company": "_C", "posting_date": "2026-12-21", "loan_start_date": "2026-12-21", "loan_period": 30,
+        "bank_account": "Bank - C", "short_term_loan": "Pinjaman - C", "bank_charges": 2000,
+        "bank_charges_account": "Biaya Bank - C", "accounts_receivable_credit": "Diskonto Kredit - C",
+        "accounts_receivable_discounted": "Diskonto - C", "accounts_receivable_unpaid": "Diskonto Macet - C",
+        "invoices": [{"sales_invoice": si.base.name, "customer": "Budi", "outstanding_amount": 100_000}]}))?;
+    document::insert(&mut ctx, &mut loan)?;
+    document::submit(&mut ctx, &mut loan)?;
+    assert_eq!(loan.total_amount, dec("100000"));
+    assert_eq!(balance(&mut ctx, "Diskonto Kredit - C")?, 100_000);
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, 0);
+
+    // pencairan: draft jurnal dari endpoint, lalu disubmit
+    const PATH: &str = "erpnext.accounts.doctype.invoice_discounting.invoice_discounting";
+    let draft = |ctx: &mut Ctx<'_>, name: &str| -> Result<JournalEntry> {
+        let value = call(
+            ctx,
+            &format!("{PATH}.{name}"),
+            "POST",
+            json!({"name": loan.base.name}),
+        )?;
+        let mut je: JournalEntry = serde_json::from_value(value)?;
+        je.naming_series = Some("ACC-JV-.YYYY.-".into());
+        je.posting_date = day(12, 22);
+        document::insert(ctx, &mut je)?;
+        document::submit(ctx, &mut je)?;
+        Ok(je)
+    };
+    draft(&mut ctx, "create_disbursement_entry")?;
+    let status = |ctx: &mut Ctx<'_>, name: &str| -> Result<String> {
+        let doc: InvoiceDiscounting = document::get(ctx, name)?;
+        Ok(doc.status.unwrap_or_default())
+    };
+    assert_eq!(status(&mut ctx, &loan.base.name)?, "Disbursed");
+    assert_eq!(balance(&mut ctx, "Bank - C")?, 98_000);
+    assert_eq!(balance(&mut ctx, "Diskonto - C")?, 100_000);
+    let current: SalesInvoice = document::get(&mut ctx, &si.base.name)?;
+    assert_eq!(current.status.as_deref(), Some("Unpaid and Discounted"));
+
+    let mut settlement = draft(&mut ctx, "close_loan")?;
+    assert_eq!(status(&mut ctx, &loan.base.name)?, "Settled");
+    assert_eq!(balance(&mut ctx, "Pinjaman - C")?, 0);
+    assert_eq!(balance(&mut ctx, "Diskonto Macet - C")?, 100_000);
+    document::cancel(&mut ctx, &mut settlement)?;
+    assert_eq!(status(&mut ctx, &loan.base.name)?, "Disbursed");
+
+    // invoice yang sudah didiskontokan tidak ditawarkan lagi
+    let open = call(
+        &mut ctx,
+        &format!("{PATH}.get_invoices"),
+        "GET",
+        json!({"filters": {"company": "_C"}}),
+    )?;
+    assert_eq!(open, json!([]));
+    Ok(())
+}
+
+#[test]
+fn opening_invoices_are_submitted_with_their_numbers() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Account",
+        row(
+            json!({"name": "Pembukaan - C", "account_name": "Pembukaan", "company": "_C", "is_group": 0,
+            "report_type": "Balance Sheet", "account_type": "Temporary", "account_currency": "IDR",
+            "docstatus": 0, "lft": 0, "rgt": 0}),
+        )?,
+    )?;
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    const PATH: &str = "erpnext.accounts.doctype.opening_invoice_creation_tool.opening_invoice_creation_tool";
+    let account = call(
+        &mut ctx,
+        &format!("{PATH}.get_temporary_opening_account"),
+        "GET",
+        json!({"company": "_C"}),
+    )?;
+    assert_eq!(account, json!("Pembukaan - C"));
+
+    let names = call(
+        &mut ctx,
+        &format!("{PATH}.make_invoices"),
+        "POST",
+        json!({"docs": {"company": "_C", "invoice_type": "Sales", "invoices": [
+            {"party": "Budi", "outstanding_amount": 50_000, "invoice_number": "SALDO-1",
+             "posting_date": "2026-12-01", "due_date": "2027-01-01"}]}}),
+    )?;
+    assert_eq!(names, json!(["SALDO-1"]));
+    let si: SalesInvoice = document::get(&mut ctx, "SALDO-1")?;
+    assert_eq!(si.outstanding_amount, dec("50000"));
+    assert_eq!(balance(&mut ctx, "Piutang - C")?, 50_000);
+    assert_eq!(balance(&mut ctx, "Pembukaan - C")?, -50_000);
+
+    let missing = message(call(
+        &mut ctx,
+        &format!("{PATH}.make_invoices"),
+        "POST",
+        json!({"docs": {"company": "_C", "invoice_type": "Sales",
+            "invoices": [{"party": "Tidak Ada", "outstanding_amount": 1}]}}),
+    ));
+    assert!(missing.contains("does not exist"), "{missing}");
+    Ok(())
+}
+
+#[test]
+fn process_payment_reconciliation_allocates_and_logs() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let first = invoice(&mut ctx, "2026-12-01", "2026-12-31", None)?;
+    let paid = movement(&mut ctx, "BA - C", "deposit", "MUKA", 100_000)?;
+    tool(
+        &mut ctx,
+        "create_bulk_payment_entry_and_reconcile",
+        json!({"bank_transaction_names": [paid], "party_type": "Customer", "party": "Budi",
+            "account": "Piutang - C"}),
+    )?;
+
+    let mut process: ProcessPaymentReconciliation = serde_json::from_value(json!({
+        "company": "_C", "party_type": "Customer", "party": "Budi",
+        "receivable_payable_account": "Piutang - C"}))?;
+    document::insert(&mut ctx, &mut process)?;
+    document::submit(&mut ctx, &mut process)?;
+    let path = "erpnext.accounts.doctype.process_payment_reconciliation.process_payment_reconciliation";
+    let trigger = |ctx: &mut Ctx<'_>| {
+        call(
+            ctx,
+            &format!("{path}.trigger_job_for_doc"),
+            "POST",
+            json!({"docname": process.base.name}),
+        )
+    };
+    assert!(message(trigger(&mut ctx)).contains("has been disabled"));
+    frappe_core::single::set_value(
+        &mut ctx,
+        "Accounts Settings",
+        &[("auto_reconcile_payments", Value::from(1))],
+    )?;
+    trigger(&mut ctx)?;
+    assert_eq!(outstanding(&mut ctx, &first.base.name)?, 0);
+    let done: ProcessPaymentReconciliation = document::get(&mut ctx, &process.base.name)?;
+    assert_eq!(done.status.as_deref(), Some("Completed"));
+    let count = call(
+        &mut ctx,
+        &format!("{path}.get_reconciled_count"),
+        "GET",
+        json!({"docname": process.base.name}),
+    )?;
+    assert_eq!(count, json!({"processed": 1, "total": 1}));
+    Ok(())
+}
+
+#[test]
+fn bank_transaction_rules_classify_by_priority() -> Result<()> {
+    setup!(ctx);
+    let rule = |name: &str, extra: Value| -> Result<BankTransactionRule> {
+        let mut doc = json!({"rule_name": name, "company": "_C", "transaction_type": "Deposit",
+            "classify_as": "Bank Entry", "bank_entry_type": "Single Account", "account": "Penjualan - C",
+            "description_rules": [{"check": "Contains", "value": "bunga"}]});
+        for (key, value) in row(extra)? {
+            doc[key] = value;
+        }
+        Ok(serde_json::from_value(doc)?)
+    };
+    let mut bad = rule(
+        "Salah",
+        json!({"bank_entry_type": "Multiple Accounts", "accounts": [
+            {"account": "Penjualan - C", "debit": "2 ** 3"}, {"account": "Kas - C"}]}),
+    )?;
+    assert!(message(document::insert(&mut ctx, &mut bad)).contains("Invalid debit/credit formula"));
+    let mut large = rule("Besar", json!({"min_amount": 1_000_000}))?;
+    document::insert(&mut ctx, &mut large)?;
+    let mut any = rule(
+        "Semua",
+        json!({"bank_entry_type": "Multiple Accounts", "accounts": [
+            {"account": "Penjualan - C", "debit": "transaction_amount * (1 - 0.1)"}, {"account": "Kas - C"}]}),
+    )?;
+    document::insert(&mut ctx, &mut any)?;
+    assert_eq!((large.priority, any.priority), (1, 2));
+
+    let matched = deposit(&mut ctx, "A1", 5_000)?;
+    let values = [("description", Value::from("Terima BUNGA giro"))];
+    frappe_core::store::set_value(ctx.store, "Bank Transaction", &matched, &values)?;
+    let other = deposit(&mut ctx, "A2", 5_000)?;
+    call(
+        &mut ctx,
+        "erpnext.accounts.doctype.bank_transaction_rule.bank_transaction_rule.run_rule_evaluation",
+        "POST",
+        json!({}),
+    )?;
+    let found = |ctx: &mut Ctx<'_>, name: &str| -> Result<(Option<String>, bool)> {
+        let bt: BankTransaction = document::get(ctx, name)?;
+        Ok((bt.matched_transaction_rule, bt.is_rule_evaluated))
+    };
+    assert_eq!(found(&mut ctx, &matched)?, (Some("Semua".to_string()), true));
+    assert_eq!(found(&mut ctx, &other)?, (None, true));
     Ok(())
 }

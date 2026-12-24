@@ -14,12 +14,26 @@ use frappe_core::{Ctx, Error, Registry, Result};
 
 pub mod bank_clearance_summary;
 pub mod bank_reconciliation_statement;
+pub mod billing_gap;
+pub mod budget_variance;
+pub mod consolidated;
+pub mod consolidated_trial_balance;
+pub mod deferred;
+pub mod equity;
 pub mod financial_statements;
 pub mod general_ledger;
 pub mod integrity;
+pub mod itemwise;
 pub mod ledger;
+pub mod party_ledger_summary;
+pub mod payment_summary;
+pub mod pos_payment;
+pub mod profitability;
 pub mod receivable;
+pub mod registers;
 pub mod summary;
+pub mod tax;
+pub mod trends;
 pub mod trial_balance;
 
 pub(crate) const ACCOUNTS_ROLES: &[&str] = &["Accounts User", "Accounts Manager", "Auditor"];
@@ -42,6 +56,13 @@ pub fn register(reg: &mut Registry) {
             execute: trial_balance::execute,
         },
         Report {
+            name: "Consolidated Trial Balance",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated_trial_balance::execute,
+        },
+        Report {
             name: "Balance Sheet",
             ref_doctype: "GL Entry",
             roles: ACCOUNTS_ROLES,
@@ -54,6 +75,27 @@ pub fn register(reg: &mut Registry) {
             roles: ACCOUNTS_ROLES,
             add_total_row: false,
             execute: financial_statements::profit_and_loss,
+        },
+        Report {
+            name: "Deferred Revenue and Expense",
+            ref_doctype: "GL Entry",
+            roles: &["Accounts User", "Accounts Manager", "Auditor"],
+            add_total_row: false,
+            execute: deferred::execute,
+        },
+        Report {
+            name: "Tax Withholding Details",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Purchase User", "Accounts Manager", "Accounts User", "Auditor"],
+            add_total_row: true,
+            execute: tax::tax_withholding_details,
+        },
+        Report {
+            name: "TDS Computation Summary",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Purchase User", "Accounts Manager", "Accounts User", "Auditor"],
+            add_total_row: true,
+            execute: tax::tds_computation_summary,
         },
         Report {
             name: "Bank Reconciliation Statement",
@@ -126,6 +168,96 @@ pub fn register(reg: &mut Registry) {
             execute: summary::payable_summary,
         },
         Report {
+            name: "Customer Ledger Summary",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: true,
+            execute: party_ledger_summary::customer,
+        },
+        Report {
+            name: "Supplier Ledger Summary",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: true,
+            execute: party_ledger_summary::supplier,
+        },
+        Report {
+            name: "POS Register",
+            ref_doctype: "POS Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: pos_payment::pos_register,
+        },
+        Report {
+            name: "Payment Period Based On Invoice Date",
+            ref_doctype: "Journal Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: true,
+            execute: pos_payment::payment_period,
+        },
+        Report {
+            name: "Gross and Net Profit Report",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: financial_statements::gross_net::execute,
+        },
+        Report {
+            name: "Profitability Analysis",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: profitability::profitability_analysis,
+        },
+        Report {
+            name: "Dimension-wise Accounts Balance Report",
+            ref_doctype: "GL Entry",
+            roles: &[],
+            add_total_row: false,
+            execute: profitability::dimension_balance,
+        },
+        Report {
+            name: "Budget Variance Report",
+            ref_doctype: "Cost Center",
+            roles: &[
+                "Accounts Manager",
+                "Auditor",
+                "Accounts User",
+                "Sales User",
+                "Purchase User",
+            ],
+            add_total_row: false,
+            execute: budget_variance::execute,
+        },
+        Report {
+            name: "Cash Flow",
+            ref_doctype: "GL Entry",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: financial_statements::cash_flow::execute,
+        },
+        Report {
+            name: "Financial Ratios",
+            ref_doctype: "Account",
+            roles: &["Accounts User", "Auditor", "Accounts Manager"],
+            add_total_row: false,
+            execute: financial_statements::ratios::execute,
+        },
+        Report {
+            name: "Sales Register",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: true,
+            execute: registers::sales_register,
+        },
+        Report {
+            name: "Purchase Register",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
+            add_total_row: true,
+            execute: registers::purchase_register,
+        },
+        Report {
             name: "Account Balance",
             ref_doctype: "Bank Account",
             roles: &[],
@@ -152,6 +284,125 @@ pub fn register(reg: &mut Registry) {
             roles: ACCOUNTS_ROLES,
             add_total_row: false,
             execute: integrity::ledger_comparison,
+        },
+        Report {
+            name: "Share Ledger",
+            ref_doctype: "Share Transfer",
+            roles: &["Administrator", "System Manager"],
+            add_total_row: false,
+            execute: equity::share_ledger,
+        },
+        Report {
+            name: "Share Balance",
+            ref_doctype: "Share Transfer",
+            roles: &["System Manager"],
+            add_total_row: false,
+            execute: equity::share_balance,
+        },
+        Report {
+            name: "Sales Partners Commission",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: equity::sales_partners_commission,
+        },
+        Report {
+            name: "Cheques and Deposits Incorrectly cleared",
+            ref_doctype: "Payment Entry",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: equity::incorrectly_cleared,
+        },
+        Report {
+            name: "Item-wise Sales Register",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: true,
+            execute: itemwise::sales_register,
+        },
+        Report {
+            name: "Item-wise Purchase Register",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
+            add_total_row: true,
+            execute: itemwise::purchase_register,
+        },
+        Report {
+            name: "Delivered Items To Be Billed",
+            ref_doctype: "Delivery Note",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: billing_gap::delivered_to_bill,
+        },
+        Report {
+            name: "Received Items To Be Billed",
+            ref_doctype: "Purchase Receipt",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: billing_gap::received_to_bill,
+        },
+        Report {
+            name: "Billed Items To Be Received",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: billing_gap::billed_to_receive,
+        },
+        Report {
+            name: "Inactive Sales Items",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: billing_gap::inactive_sales_items,
+        },
+        Report {
+            name: "Consolidated Accounts Receivable",
+            ref_doctype: "Sales Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_receivable,
+        },
+        Report {
+            name: "Consolidated Accounts Payable",
+            ref_doctype: "Purchase Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_payable,
+        },
+        Report {
+            name: "Consolidated Accounts Receivable Summary",
+            ref_doctype: "Sales Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_receivable_summary,
+        },
+        Report {
+            name: "Consolidated Accounts Payable Summary",
+            ref_doctype: "Purchase Invoice",
+            roles: ACCOUNTS_ROLES,
+            add_total_row: false,
+            execute: consolidated::consolidated_payable_summary,
+        },
+        Report {
+            name: "Sales Payment Summary",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts Manager", "Accounts User"],
+            add_total_row: false,
+            execute: payment_summary::execute,
+        },
+        Report {
+            name: "Sales Invoice Trends",
+            ref_doctype: "Sales Invoice",
+            roles: &["Accounts User", "Accounts Manager"],
+            add_total_row: false,
+            execute: trends::sales_invoice_trends,
+        },
+        Report {
+            name: "Purchase Invoice Trends",
+            ref_doctype: "Purchase Invoice",
+            roles: &["Accounts User", "Purchase User", "Accounts Manager", "Auditor"],
+            add_total_row: false,
+            execute: trends::purchase_invoice_trends,
         },
     ] {
         reg.report(report);

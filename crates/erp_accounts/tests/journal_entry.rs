@@ -200,3 +200,32 @@ fn validation_and_multi_currency() -> Result<()> {
     assert!(gone.is_err());
     Ok(())
 }
+
+#[test]
+fn reverse_journal_swaps_sides() -> Result<()> {
+    setup!(ctx);
+    let mut je = entry(
+        "Journal Entry",
+        json!([debit("Kas - C", 500.0), credit("Modal - C", 500.0)]),
+    )?;
+    document::insert(&mut ctx, &mut je)?;
+    let draft = erp_accounts::journal_entry::map_reverse_journal_entry(&mut ctx, &je.base.name);
+    assert!(message(draft).contains("docstatus=1"));
+    document::submit(&mut ctx, &mut je)?;
+
+    let mut reversal = erp_accounts::journal_entry::map_reverse_journal_entry(&mut ctx, &je.base.name)?;
+    assert_eq!(reversal.reversal_of.as_deref(), Some(je.base.name.as_str()));
+    assert_eq!(
+        reversal.accounts[0].credit_in_account_currency,
+        Decimal::from(500)
+    );
+    assert_eq!(reversal.accounts[1].debit_in_account_currency, Decimal::from(500));
+    document::insert(&mut ctx, &mut reversal)?;
+    document::submit(&mut ctx, &mut reversal)?;
+
+    let again = erp_accounts::journal_entry::map_reverse_journal_entry(&mut ctx, &je.base.name);
+    assert!(message(again).contains("already exists"));
+    let twice = erp_accounts::journal_entry::map_reverse_journal_entry(&mut ctx, &reversal.base.name);
+    assert!(message(twice).contains("is already a Reverse Journal Entry"));
+    Ok(())
+}

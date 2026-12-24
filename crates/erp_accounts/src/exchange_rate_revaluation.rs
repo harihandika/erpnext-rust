@@ -18,6 +18,7 @@ use crate::bank::{date_of, num};
 use crate::common::{
     Money, decimal, doc_arg, exchange_rate, float, json as number, require, row_of, s, set, text, throw,
 };
+use crate::journal_entry::map_reverse_journal_entry;
 use crate::{ExchangeRateRevaluation, ExchangeRateRevaluationAccount, JournalEntry};
 
 const REFERENCE: &str = "Exchange Rate Revaluation";
@@ -520,43 +521,10 @@ pub fn check_journal_and_reversal(ctx: &mut Ctx<'_>, name: &str) -> Result<(bool
     Ok((posted, !reversals.is_empty()))
 }
 
-/// `make_reverse_journal_entry`: salinan draft dengan debit dan kredit ditukar.
+/// Simpan draft pembalik sebuah jurnal revaluasi.
 fn reverse_journal(ctx: &mut Ctx<'_>, journal: &str) -> Result<String> {
-    let original: JournalEntry = document::get(ctx, journal)?;
-    let mut doc = serde_json::to_value(&original)?;
-    let identity = [
-        "name",
-        "docstatus",
-        "creation",
-        "modified",
-        "owner",
-        "modified_by",
-        "amended_from",
-    ];
-    if let Some(map) = doc.as_object_mut() {
-        for key in identity {
-            map.remove(key);
-        }
-    }
-    if let Some(lines) = doc.get_mut("accounts").and_then(Value::as_array_mut) {
-        for line in lines.iter_mut().filter_map(Value::as_object_mut) {
-            for key in identity.iter().chain(&["parent"]) {
-                line.remove(*key);
-            }
-            for (debit, credit) in [
-                ("debit", "credit"),
-                ("debit_in_account_currency", "credit_in_account_currency"),
-            ] {
-                let (a, b) = (line.remove(debit), line.remove(credit));
-                line.insert(debit.into(), b.unwrap_or(Value::from(0)));
-                line.insert(credit.into(), a.unwrap_or(Value::from(0)));
-            }
-        }
-    }
-    doc["naming_series"] = Value::from("ACC-JV-.YYYY.-");
-    doc["reversal_of"] = Value::from(journal);
-    doc["posting_date"] = Value::from(ctx.now().date().to_string());
-    let mut entry: JournalEntry = serde_json::from_value(doc)?;
+    let mut entry = map_reverse_journal_entry(ctx, journal)?;
+    entry.posting_date = Some(ctx.now().date());
     document::insert(ctx, &mut entry)?;
     Ok(entry.base.name)
 }

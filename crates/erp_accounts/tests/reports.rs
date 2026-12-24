@@ -14,6 +14,7 @@ fn registry() -> Result<Registry> {
     erp_setup::register(&mut reg)?;
     erp_accounts_core::register(&mut reg)?;
     erp_accounts::register(&mut reg)?;
+    erp_party::register(&mut reg)?;
     Ok(reg)
 }
 
@@ -588,5 +589,248 @@ fn accounts_receivable_ageing() -> Result<()> {
         message(report::run(&mut ctx, "Accounts Receivable", &f)),
         "Filter for_revaluation_journals is not supported yet"
     );
+    Ok(())
+}
+
+/// Ringkasan per pelanggan: saldo awal, tagihan, pembayaran, dan akun penyesuaian terpisah.
+#[test]
+fn customer_ledger_summary_with_adjustment() -> Result<()> {
+    setup!(ctx);
+    let values = [("account_type", Value::from("Expense Account"))];
+    frappe_core::store::set_value(ctx.store, "Account", "HPP - C", &values)?;
+    ctx.store.insert(
+        "Customer",
+        row(json!({"name": "Budi", "customer_name": "Budi", "docstatus": 0}))?,
+    )?;
+    let receivable = |side: &str, amount: f64| {
+        let mut line = json!({"account": "Piutang - C", "party_type": "Customer", "party": "Budi",
+            "cost_center": "Main - C"});
+        line[side] = Value::from(amount);
+        line
+    };
+    let line = |account: &str, side: &str, amount: f64| {
+        let mut line = json!({"account": account, "cost_center": "Main - C"});
+        line[side] = Value::from(amount);
+        line
+    };
+    let (debit, credit) = ("debit_in_account_currency", "credit_in_account_currency");
+    for (date, accounts) in [
+        (
+            "2026-09-01",
+            json!([
+                receivable(debit, 1_000_000.0),
+                line("Penjualan - C", credit, 1_000_000.0)
+            ]),
+        ),
+        (
+            "2026-11-01",
+            json!([
+                line("Kas - C", debit, 90_000.0),
+                line("HPP - C", debit, 10_000.0),
+                receivable(credit, 100_000.0)
+            ]),
+        ),
+        (
+            "2026-12-01",
+            json!([
+                receivable(debit, 500_000.0),
+                line("Penjualan - C", credit, 500_000.0)
+            ]),
+        ),
+    ] {
+        submit_journal(&mut ctx, date, accounts)?;
+    }
+    let f = filters(json!({"company": "_C", "from_date": "2026-10-01", "to_date": "2026-12-31"}))?;
+    let out = report::run(&mut ctx, "Customer Ledger Summary", &f)?;
+    let found = out.result.iter().find(|r| text(r, "party") == "Budi");
+    let keys = [
+        "opening_balance",
+        "invoiced_amount",
+        "paid_amount",
+        "adj_hpp___c",
+        "closing_balance",
+    ];
+    let got: Vec<i64> = found.map_or_else(Vec::new, |r| keys.iter().map(|k| amt(r, k)).collect());
+    assert_eq!(got, vec![1_000_000, 500_000, 90_000, 10_000, 1_400_000]);
+    assert_eq!(found.map(|r| text(r, "dr_or_cr")).as_deref(), Some("Dr"));
+    Ok(())
+}
+
+/// Arus kas: laba tahun berjalan dan perubahan piutang sama dengan perubahan kas.
+#[test]
+fn cash_flow_matches_cash_movement() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    submit_journal(
+        &mut ctx,
+        "2026-05-01",
+        json!([
+            {"account": "Piutang - C", "party_type": "Customer", "party": "Budi",
+                "debit_in_account_currency": 250, "cost_center": "Main - C"},
+            {"account": "Penjualan - C", "credit_in_account_currency": 250, "cost_center": "Main - C"},
+        ]),
+    )?;
+    let f = filters(
+        json!({"company": "_C", "filter_based_on": "Fiscal Year", "from_fiscal_year": "2026",
+        "to_fiscal_year": "2026", "periodicity": "Yearly", "show_opening_and_closing_balance": 1}),
+    )?;
+    let out = report::run(&mut ctx, "Cash Flow", &f)?;
+    let value = |section: &str| {
+        out.result
+            .iter()
+            .find(|r| text(r, "section") == section)
+            .map(|r| amt(r, "dec_2026"))
+    };
+    assert_eq!(value("'Profit for the year'"), Some(850));
+    assert_eq!(value("Net Change in Accounts Receivable"), Some(-250));
+    assert_eq!(value("'Net Change in Cash'"), Some(600));
+    assert_eq!(value("Opening"), Some(300));
+    assert_eq!(value("Closing (Opening + Total)"), Some(900));
+    Ok(())
+}
+
+/// Rasio dari neraca dan laba rugi; pembagi nol menghasilkan 0.
+#[test]
+fn financial_ratios_from_statements() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    let f = filters(
+        json!({"company": "_C", "from_fiscal_year": "2026", "to_fiscal_year": "2026",
+        "periodicity": "Yearly"}),
+    )?;
+    let out = report::run(&mut ctx, "Financial Ratios", &f)?;
+    let value = |ratio: &str| {
+        out.result
+            .iter()
+            .find(|r| text(r, "ratio") == ratio)
+            .and_then(|r| r.get("dec_2026").and_then(Value::as_f64))
+    };
+    assert_eq!(value("Current Ratio"), Some(0.0));
+    assert_eq!(value("Gross Profit Ratio"), Some(1.0));
+    assert_eq!(value("Net Profit Ratio"), Some(0.6));
+    Ok(())
+}
+
+/// Profitability Analysis, saldo per dimensi, dan laba kotor/bersih dari jurnal yang sama.
+#[test]
+fn profit_reports_by_cost_center() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    let f = filters(json!({"company": "_C", "based_on": "Cost Center", "fiscal_year": "2026"}))?;
+    let out = report::run(&mut ctx, "Profitability Analysis", &f)?;
+    assert_eq!(
+        values(&out, "Main - C", &["income", "expense", "gross_profit_loss"]),
+        vec![1000, 400, 600]
+    );
+    assert_eq!(
+        values(&out, "'Total'", &["income", "expense", "gross_profit_loss"]),
+        vec![1000, 400, 600]
+    );
+
+    let f = filters(
+        json!({"company": "_C", "dimension": "Cost Center", "fiscal_year": "2026",
+        "from_date": "2026-01-01", "to_date": "2026-12-31"}),
+    )?;
+    let out = report::run(&mut ctx, "Dimension-wise Accounts Balance Report", &f)?;
+    assert_eq!(
+        values(&out, "Penjualan - C", &["main___c", "total"]),
+        vec![-1000, -1000]
+    );
+    assert_eq!(values(&out, "Beban - C", &["total"]), vec![400]);
+
+    let f = filters(
+        json!({"company": "_C", "filter_based_on": "Fiscal Year", "from_fiscal_year": "2026",
+        "to_fiscal_year": "2026", "periodicity": "Yearly"}),
+    )?;
+    let out = report::run(&mut ctx, "Gross and Net Profit Report", &f)?;
+    assert_eq!(accounts(&out)[0], "'Nothing is included in gross'");
+    assert_eq!(values(&out, "'Net Profit'", &["dec_2026"]), vec![600]);
+    Ok(())
+}
+
+#[test]
+fn bisect_walks_the_date_tree() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    frappe_core::single::set_value(
+        &mut ctx,
+        "Bisect Accounting Statements",
+        &[
+            ("company", Value::from("_C")),
+            ("algorithm", Value::from("BFS")),
+            ("from_date", Value::from("2026-03-01 00:00:00")),
+            ("to_date", Value::from("2026-03-04 00:00:00")),
+        ],
+    )?;
+    let at = |state: &Value| {
+        (
+            state["current_node"].as_str().unwrap_or("").to_string(),
+            state["p_l_summary"].as_f64().unwrap_or(-1.0).round() as i64,
+        )
+    };
+    let root = erp_accounts::tools::build_tree(&mut ctx)?;
+    assert_eq!(at(&root), ("1".to_string(), 1000));
+    assert_eq!(ctx.store.find("Bisect Nodes", &[])?.len(), 7);
+    let left = erp_accounts::tools::step(&mut ctx, "left_child")?;
+    assert_eq!(at(&left), ("2".to_string(), 1000));
+    let right = erp_accounts::tools::step(&mut ctx, "right_child")?;
+    assert_eq!(at(&right), ("5".to_string(), 0));
+    let end = erp_accounts::tools::step(&mut ctx, "left_child")?;
+    assert_eq!(end["message"], "No more children on Left");
+    let up = erp_accounts::tools::step(&mut ctx, "root")?;
+    assert_eq!(at(&up), ("2".to_string(), 1000));
+    Ok(())
+}
+
+#[test]
+fn tax_withholding_reports_group_entries() -> Result<()> {
+    setup!(ctx);
+    for (name, date, amount, status) in [
+        ("TWE-1", "2026-03-01", 1000, "Settled"),
+        ("TWE-2", "2026-04-01", 500, "Settled"),
+        ("TWE-3", "2026-04-02", 700, "Duplicate"),
+    ] {
+        ctx.store.insert(
+            "Tax Withholding Entry",
+            row(
+                json!({"name": name, "company": "_C", "party_type": "Supplier", "party": "PT Sumber",
+                "tax_withholding_category": "PPh 23", "tax_id": "01", "taxable_amount": amount, "tax_rate": 2,
+                "withholding_amount": amount / 50, "withholding_doctype": "Journal Entry",
+                "withholding_name": name, "withholding_date": date, "status": status, "docstatus": 1}),
+            )?,
+        )?;
+    }
+    ctx.store.insert(
+        "Supplier",
+        row(
+            json!({"name": "PT Sumber", "supplier_name": "PT Sumber", "supplier_type": "Company",
+            "docstatus": 0}),
+        )?,
+    )?;
+    let f = filters(json!({"company": "_C", "from_date": "2026-01-01", "to_date": "2026-12-31"}))?;
+    let detail = report::run(&mut ctx, "Tax Withholding Details", &f)?;
+    let names: Vec<String> = detail
+        .result
+        .iter()
+        .take(2)
+        .map(|r| text(r, "withholding_name"))
+        .collect();
+    assert_eq!(names, ["TWE-1", "TWE-2"]);
+    assert_eq!(text(&detail.result[0], "party_entity_type"), "Company");
+    let summary = report::run(&mut ctx, "TDS Computation Summary", &f)?;
+    let first = &summary.result[0];
+    assert_eq!((amt(first, "total_amount"), amt(first, "tax_amount")), (1500, 30));
+    assert!(summary.result.len() <= 2, "satu baris data ditambah baris total");
+    Ok(())
+}
+
+#[test]
+fn consolidated_trial_balance_of_one_company_matches() -> Result<()> {
+    setup!(ctx);
+    ledger(&mut ctx)?;
+    let f = filters(json!({"company": ["_C"], "fiscal_year": "2026", "show_group_accounts": 1}))?;
+    let out = report::run(&mut ctx, "Consolidated Trial Balance", &f)?;
+    assert_eq!(values(&out, "Kas - C", &TB), vec![300, 0, 1000, 400, 1300, 400]);
+    assert_eq!(values(&out, "'Total'", &TB), vec![300, 0, 1400, 1400, 1700, 1400]);
     Ok(())
 }

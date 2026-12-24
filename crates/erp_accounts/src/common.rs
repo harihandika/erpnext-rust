@@ -6,10 +6,10 @@ use frappe_core::float::rounded;
 use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::rust_decimal::prelude::{FromPrimitive, ToPrimitive};
-use frappe_core::meta::serde_json::{Number, Value};
+use frappe_core::meta::serde_json::{self, Number, Value};
 use frappe_core::num::{Rounding, cint};
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Perm, Result, permissions};
+use frappe_core::{Controller, Ctx, Error, Perm, Result, permissions};
 
 /// Field item yang dibaca dan ditulis mesin perhitungan.
 macro_rules! item_fields {
@@ -253,4 +253,77 @@ pub(crate) fn doc_arg(args: &Row) -> Result<Row> {
     } else {
         Ok(docs)
     }
+}
+
+/// Jalankan logika transaksi bersama (`erp_transactions`, berbasis JSON) pada dokumen bertipe. Nilai NULL yang
+/// ditinggalkan logika itu dibuang, sama seperti saat dokumen dibaca dari database.
+pub(crate) fn through_json<T: Controller, R>(
+    doc: &mut T,
+    f: impl FnOnce(&mut Value) -> Result<R>,
+) -> Result<R> {
+    let mut value = serde_json::to_value(&*doc)?;
+    let out = f(&mut value)?;
+    if let Some(map) = value.as_object_mut() {
+        map.retain(|_, v| !v.is_null());
+        for children in map.values_mut().filter_map(Value::as_array_mut) {
+            for child in children.iter_mut().filter_map(Value::as_object_mut) {
+                child.retain(|_, v| !v.is_null());
+            }
+        }
+    }
+    *doc = serde_json::from_value(value)?;
+    Ok(out)
+}
+
+/// `price_list_rate` nol pada dokumen bertipe berarti belum diisi (di Python masih `None`), supaya
+/// `get_item_details` mengisinya dari Item Price.
+pub(crate) fn clear_unset_prices(doc: &mut Value) {
+    let Some(items) = doc.get_mut("items").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for item in items.iter_mut().filter_map(Value::as_object_mut) {
+        let zero = item
+            .get("price_list_rate")
+            .is_some_and(|v| frappe_core::num::flt(v).is_zero());
+        if zero {
+            item.insert("price_list_rate".into(), Value::Null);
+        }
+    }
+}
+
+/// `set_total_advance_paid`: uang muka order = jumlah alokasi Payment Entry dan baris Journal Entry tersubmit
+/// yang merujuknya (pengganti Advance Payment Ledger yang belum ada).
+pub(crate) fn set_advance_paid(ctx: &mut Ctx<'_>, order_doctype: &str, order: &str) -> Result<()> {
+    let je_amount = if order_doctype == "Sales Order" {
+        "credit_in_account_currency"
+    } else {
+        "debit_in_account_currency"
+    };
+    let mut total = 0.0;
+    for (child, parent_doctype, amount) in [
+        ("Payment Entry Reference", "Payment Entry", "allocated_amount"),
+        ("Journal Entry Account", "Journal Entry", je_amount),
+    ] {
+        if !ctx.registry.has(child) {
+            continue;
+        }
+        let (type_field, name_field) = if child == "Payment Entry Reference" {
+            ("reference_doctype", "reference_name")
+        } else {
+            ("reference_type", "reference_name")
+        };
+        let filters = [
+            (type_field, Value::from(order_doctype)),
+            (name_field, Value::from(order)),
+        ];
+        for row in ctx.store.find(child, &filters)? {
+            let submitted = store::get(ctx.store, parent_doctype, text(&row, "parent"))?
+                .is_some_and(|p| p.get("docstatus").map_or(0, |v| cint(v, 0)) == 1);
+            if submitted {
+                total += row.get(amount).map_or(0.0, |v| float(frappe_core::num::flt(v)));
+            }
+        }
+    }
+    let total = json(Money::of(ctx).flt(total));
+    store::set_value(ctx.store, order_doctype, order, &[("advance_paid", total)])
 }

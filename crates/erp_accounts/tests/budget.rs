@@ -315,3 +315,67 @@ fn budget_validation_and_distribution() -> Result<()> {
     assert_eq!(sub1.commitment_version, 0);
     Ok(())
 }
+
+/// Anggaran tahunan dengan aksi Stop menolak Journal Entry yang melewatinya, kecuali role pengecualian.
+#[test]
+fn posting_over_annual_budget_is_stopped() -> Result<()> {
+    setup!(ctx);
+    let mut capped = budget(1000.0, "Yearly", "HPP - C", "Root - C")?;
+    capped.action_if_annual_budget_exceeded = Some("Stop".into());
+    capped.action_if_accumulated_monthly_budget_exceeded = Some("Ignore".into());
+    document::insert(&mut ctx, &mut capped)?;
+    document::submit(&mut ctx, &mut capped)?;
+    let spend = |amount: i64| -> Result<JournalEntry> {
+        Ok(serde_json::from_value(
+            json!({"voucher_type": "Journal Entry", "company": "_C",
+            "naming_series": "ACC-JV-.YYYY.-", "posting_date": "2026-06-15", "accounts": [
+                {"account": "HPP - C", "cost_center": "Sub1 - C", "debit_in_account_currency": amount},
+                {"account": "Kas - C", "credit_in_account_currency": amount}]}),
+        )?)
+    };
+    let mut within = spend(900)?;
+    document::insert(&mut ctx, &mut within)?;
+    document::submit(&mut ctx, &mut within)?;
+    let mut over = spend(200)?;
+    document::insert(&mut ctx, &mut over)?;
+    let error = document::submit(&mut ctx, &mut over).map_err(|e| e.to_string());
+    assert_eq!(
+        error.err().as_deref(),
+        Some(
+            "Annual Budget for Account <strong>HPP - C</strong> against Cost Center <strong>Root - C</strong> is <strong>1,000.00</strong>. It is already exceeded by <strong>100.00</strong>."
+        )
+    );
+    // pengiriman yang ditolak tidak meninggalkan GL
+    let posted = ctx.store.find(
+        "GL Entry",
+        &[("voucher_no", Value::from(over.base.name.as_str()))],
+    )?;
+    assert!(posted.is_empty());
+    Ok(())
+}
+
+/// Budget Variance: anggaran tahunan dibandingkan realisasi GL.
+#[test]
+fn budget_variance_report() -> Result<()> {
+    setup!(ctx);
+    let mut plan = budget(1200.0, "Monthly", "HPP - C", "Main - C")?;
+    document::insert(&mut ctx, &mut plan)?;
+    document::submit(&mut ctx, &mut plan)?;
+    expense(&mut ctx, "2026-03-10", 100.0, "Main - C")?;
+    let filters = row(
+        json!({"company": "_C", "budget_against": "Cost Center", "period": "Yearly",
+        "from_fiscal_year": "2026", "to_fiscal_year": "2026"}),
+    )?;
+    let out = frappe_core::report::run(&mut ctx, "Budget Variance Report", &filters)?;
+    assert_eq!(out.result.len(), 1);
+    let number = |key: &str| {
+        out.result[0]
+            .get(key)
+            .and_then(Value::as_f64)
+            .map(|v| v.round() as i64)
+    };
+    assert_eq!(number("budget_2026"), Some(1200));
+    assert_eq!(number("actual_2026"), Some(100));
+    assert_eq!(number("variance_2026"), Some(1100));
+    Ok(())
+}
