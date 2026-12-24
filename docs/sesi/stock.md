@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51499077511, commit `0542da2`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51501708696, commit `62b79b8`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -67,6 +67,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-05-003 Item Standard Cost, STK-09-015 | dikerjakan | `erp_stock::standard_cost` dan `erp_stock_core::ledger::standard_rate`: validasi, revaluasi lewat Stock Reconciliation, pembatalan, larangan entri sebelum revaluasi, stok senilai rate standar, PPV di Purchase Receipt dan Material Receipt, varians produksi di Repack/Manufacture, Reconciliation membuat rate baru, `get_standard_cost_items`. Belum: akun varians di GL Purchase Invoice, bundle serial/batch tidak diberi nilai standar |
 | STK-04-002 manufacturing.py | dikerjakan | Repack/Manufacture tanpa BOM dan Work Order: `validate_finished_goods`, `validate_repack_entry`. Belum: sisanya (BOM, Work Order, Job Card) |
 | STK-04-038 gl_composer Stock Entry | dikerjakan | Biaya tambahan dan varians Standard Cost. Belum: entri Landed Cost Voucher khusus Stock Entry |
+| STK-04-007 material_transfer.py | dikerjakan | Gudang transit (`add_to_transit`, penerimaan dari entri keluar, `transferred_qty`/`per_transferred`, status transfer Material Request). Belum: Transfer for Manufacture, Work Order, subcontracting, inventory dimension |
 
 ## Sambungan ke mesin transaksi
 
