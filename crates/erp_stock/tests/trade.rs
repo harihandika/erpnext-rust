@@ -607,6 +607,7 @@ fn internal_transfer_moves_stock_at_its_outgoing_value() -> Result<()> {
         Ok(serde_json::from_value(
             json!({"company": "_C", "customer": "Cabang",
             "naming_series": "MAT-DN-.YYYY.-", "set_warehouse": "Gudang - C",
+            "selling_price_list": "Standard Selling",
             "items": [{"item_code": "A", "qty": 4, "rate": 1500, "target_warehouse": target}]}),
         )?)
     };
