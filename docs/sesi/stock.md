@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51495154136, commit `1a1ef28`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51496558478, commit `a4a088f`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -62,7 +62,8 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-04-031 | dikerjakan | Akun sementara dan GL item non-stok di Purchase Receipt. Belum: pembalikan saat Purchase Invoice (milik `erp_accounts`: `get_order_billing_provisional_reversals` dan komposer GL invoice) |
 | STK-04-056, STK-04-062 | dikerjakan | Sudah ada di `endpoints.rs` (dashboard item, chart nilai stok per Item Group) |
 | STK-04-059 | dikerjakan | `warehouse_capacity_dashboard.get_data` di `endpoints.rs` |
-| STK-05-014 Stock Entry (Repack, Manufacture) | dikerjakan | Tanpa BOM/Work Order: rate barang jadi dari nilai bahan. Belum: BOM, secondary item, additional cost, Disassemble; repost atas entri Repack yang rate bahannya berubah masih ditolak |
+| STK-05-014 Stock Entry (Repack, Manufacture) | dikerjakan | Tanpa BOM/Work Order: rate barang jadi dari nilai bahan. Belum: BOM, secondary item, Disassemble; repost atas entri Repack yang rate bahannya berubah masih ditolak |
+| STK-05-015 biaya tambahan Stock Entry | dikerjakan | `base_amount`, pembagian per baris masuk (`basic_amount` atau qty), masuk rate valuasi, GL ke akun biaya, ikut repost transfer. Perubahan di `erp_stock_core::ledger` (rate masuk = rate keluar + biaya per unit) |
 
 ## Sambungan ke mesin transaksi
 
