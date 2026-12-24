@@ -6,13 +6,13 @@ use erp_stock_core::balance::ValuationMethod;
 use erp_stock_core::ledger::valuation_method;
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::rust_decimal::Decimal;
+use frappe_core::meta::serde::Deserialize;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::method::Method;
 use frappe_core::num::cint;
 use frappe_core::permissions::{self, Perm};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Registry, Result};
-use serde::Deserialize;
 
 use crate::common::{decimal, flag, float, item_default, row_of, s, set, text, throw};
 use crate::company_restriction::{allowed_companies, blocked_masters};
@@ -319,6 +319,7 @@ impl Variance {
 
 /// Argumen `get_standard_cost_items`.
 #[derive(Debug, Deserialize)]
+#[serde(crate = "frappe_core::meta::serde")]
 pub struct StandardCostItemArgs {
     #[serde(default)]
     txt: String,
