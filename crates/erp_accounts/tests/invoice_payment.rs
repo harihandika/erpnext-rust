@@ -1374,3 +1374,35 @@ fn payment_form_lists_outstanding_invoices() -> Result<()> {
     assert_eq!(details["account"], json!("Piutang - C"));
     Ok(())
 }
+
+/// Catat pembayaran dua faktur sekaligus dengan write off sisa tagihan.
+#[test]
+fn record_payment_settles_several_invoices() -> Result<()> {
+    setup!(ctx);
+    let mut company = row(json!({}))?;
+    company.insert("write_off_account".into(), Value::from("Beban - C"));
+    ctx.store
+        .update("Company", &[("name", Value::from("_C"))], company)?;
+    let mut names = Vec::new();
+    for _ in 0..2 {
+        let mut si = invoice(
+            json!([{"item_code": "", "item_name": "Jasa", "uom": "Nos", "qty": 1,
+            "rate": 100_000}]),
+        )?;
+        document::insert(&mut ctx, &mut si)?;
+        document::submit(&mut ctx, &mut si)?;
+        names.push(si.base.name.clone());
+    }
+    let values = row(
+        json!({"party_amount": 221_000, "write_off": 1, "reference_no": "TRF-1",
+        "reference_date": "2026-03-01"}),
+    )?;
+    let entry = erp_accounts::record_payment::record(&mut ctx, "Sales Invoice", &names, &values, true)?;
+    assert_eq!(entry.references.len(), 2);
+    for name in &names {
+        assert_eq!(state(&mut ctx, name)?, (dec("0"), "Paid".to_string()));
+    }
+    assert_eq!(balance(&mut ctx, "Kas - C")?, dec("221000"));
+    assert_eq!(balance(&mut ctx, "Beban - C")?, dec("1000"));
+    Ok(())
+}
