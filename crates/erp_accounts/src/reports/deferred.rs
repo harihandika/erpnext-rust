@@ -211,12 +211,7 @@ pub fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
     let rounding = ctx.numbers.rounding;
     if upcoming {
         for item in invoices.iter_mut().flat_map(|i| i.items.iter_mut()) {
-            let last = item
-                .entries
-                .iter()
-                .filter(|e| e.1 != 0.0)
-                .filter_map(|e| e.0)
-                .last();
+            let last = item.entries.iter().rev().filter(|e| e.1 != 0.0).find_map(|e| e.0);
             let start = last
                 .and_then(|d| d.checked_add_days(Days::new(1)))
                 .unwrap_or(item.start);
