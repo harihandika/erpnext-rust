@@ -23,6 +23,7 @@ pub mod mappers;
 pub mod material_request;
 pub mod packing_slip;
 pub mod pick_list;
+pub mod picking_api;
 mod purchase_receipt_gl;
 pub mod quality_inspection;
 pub mod quick_stock_balance;
@@ -79,6 +80,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     quick_stock_balance::register(reg);
     voucher_api::register(reg);
     sabb_api::register(reg);
+    picking_api::register(reg);
     action_api::register(reg);
     item_api::register(reg);
     reports::register(reg);
