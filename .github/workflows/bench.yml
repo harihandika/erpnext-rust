@@ -166,6 +166,23 @@ jobs:
           sleep 15
           ../env/bin/python "$prepare" "$SITE" check-scheduler "$RUNNER_TEMP/scheduler.json"
 
+      # Uji banding alur beli-terima-jual-kirim-tagih-bayar (FRM-11-001, docs/sesi/bench-flow.md): skenario yang
+      # sama lewat Python (:8000) lalu lewat Rust (:8001), hasilnya dibaca lewat Python dan dibandingkan.
+      - name: Alur beli-jual Rust vs Python
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.BENCH }}/sites
+        run: |
+          server="$GITHUB_WORKSPACE/rust/target/debug/erpnext-server"
+          "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 > ../rust-flow.log 2>&1 &
+          pid=$!
+          for _ in $(seq 1 30); do curl -s -o /dev/null "http://$SITE:8001/api/method/ping" && break; sleep 1; done
+          flow=0
+          python "$GITHUB_WORKSPACE/rust/tools/bench/flow.py" "$RUNNER_TEMP/keys.json" || flow=$?
+          kill -TERM "$pid" 2> /dev/null || true
+          wait "$pid" || { echo "erpnext-server tidak berhenti rapi (exit $?)"; flow=1; }
+          echo "::group::rust-flow.log"; tail -n 300 ../rust-flow.log; echo "::endgroup::"
+          exit "$flow"
+
       - name: Log
         if: always()
         working-directory: ${{ env.BENCH }}
