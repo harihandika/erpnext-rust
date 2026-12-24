@@ -1240,6 +1240,20 @@ fn deferred_revenue_is_booked_per_month() -> Result<()> {
     // 61 dari 92 hari: 31.000 (Oktober) + 30.000 (November)
     assert_eq!(balance(&mut ctx, "Diterima Dimuka - C")?, dec("-31000"));
 
+    let filters = row(
+        json!({"company": "_C", "type": "Revenue", "filter_based_on": "Date Range",
+        "period_start_date": "2026-10-01", "period_end_date": "2026-12-31", "periodicity": "Monthly",
+        "with_upcoming_postings": 1}),
+    )?;
+    let report = erp_accounts::reports::deferred::execute(&mut ctx, &filters)?;
+    let total = report.result.last().expect("baris total");
+    let at = |key: &str| total.get(key).and_then(Value::as_f64).unwrap_or(0.0).round() as i64;
+    // dua bulan sudah dibukukan, Desember diperkirakan
+    assert_eq!(
+        (at("oct_2026"), at("nov_2026"), at("dec_2026")),
+        (31_000, 30_000, 31_000)
+    );
+
     document::cancel(&mut ctx, &mut process)?;
     assert_eq!(balance(&mut ctx, "Diterima Dimuka - C")?, dec("-92000"));
     Ok(())

@@ -17,6 +17,7 @@ pub mod bank_reconciliation_statement;
 pub mod billing_gap;
 pub mod budget_variance;
 pub mod consolidated;
+pub mod deferred;
 pub mod equity;
 pub mod financial_statements;
 pub mod general_ledger;
@@ -65,6 +66,13 @@ pub fn register(reg: &mut Registry) {
             roles: ACCOUNTS_ROLES,
             add_total_row: false,
             execute: financial_statements::profit_and_loss,
+        },
+        Report {
+            name: "Deferred Revenue and Expense",
+            ref_doctype: "GL Entry",
+            roles: &["Accounts User", "Accounts Manager", "Auditor"],
+            add_total_row: false,
+            execute: deferred::execute,
         },
         Report {
             name: "Bank Reconciliation Statement",
