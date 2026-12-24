@@ -199,5 +199,39 @@ fn transaction_endpoints() -> Result<()> {
         json!({"txt": "_"}),
     )?;
     assert_eq!(companies, json!([["_C"]]));
+
+    let item = call(
+        &mut ctx,
+        "doctype.item.item.get_item_details",
+        json!({"item_code": "A", "company": "_C"}),
+    )?;
+    assert_eq!(
+        (item["name"].as_str(), item["default_supplier"].as_str()),
+        (Some("A"), Some("PT Sumber"))
+    );
+    let picked = call(
+        &mut ctx,
+        "doctype.pick_list.pick_list.get_item_details",
+        json!({"item_code": "A", "warehouse": "Gudang - C", "company": "_C"}),
+    )?;
+    assert_eq!(picked["company_total_stock"].as_f64(), Some(7.0));
+    let availability = call(
+        &mut ctx,
+        "doctype.pick_list.pick_list.get_stock_availability",
+        json!({"items": [{"item_code": "A", "warehouse": "Gudang - C"}]}),
+    )?;
+    assert_eq!(availability[0]["free_qty"].as_f64(), Some(7.0));
+    let lists = call(
+        &mut ctx,
+        "doctype.pick_list.pick_list.get_pick_list_query",
+        json!({"filters": {"company": "_C", "customer": "Budi"}}),
+    )?;
+    assert_eq!(lists, json!([]));
+    let opening = call(
+        &mut ctx,
+        "doctype.item.item.make_opening_stock_entry",
+        json!({"item_code": "A", "company": "_C", "qty": 1, "valuation_rate": 100}),
+    );
+    assert!(opening.is_err_and(|e| e.to_string().contains("already exist")));
     Ok(())
 }

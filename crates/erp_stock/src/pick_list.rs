@@ -94,10 +94,12 @@ struct Location {
 
 /// Stok yang dipegang satu baris Pick List.
 #[derive(Debug, Clone)]
-struct Held {
-    warehouse: String,
-    qty: f64,
-    batch_no: String,
+pub(crate) struct Held {
+    pub(crate) pick_list: String,
+    pub(crate) status: String,
+    pub(crate) warehouse: String,
+    pub(crate) qty: f64,
+    pub(crate) batch_no: String,
     serials: Vec<String>,
 }
 
@@ -154,7 +156,7 @@ fn tracked_locations(
 
 /// Baris Pick List lain (bukan `own`) yang masih memegang stok item ini (`get_open_pick_list_items_query`), sebagai
 /// gudang, qty, batch, dan nomor seri yang dipegang.
-fn held(ctx: &mut Ctx<'_>, item_code: &str, own: &str) -> Result<Vec<Held>> {
+pub(crate) fn held(ctx: &mut Ctx<'_>, item_code: &str, own: &str) -> Result<Vec<Held>> {
     let mut out = Vec::new();
     for row in ctx
         .store
@@ -200,6 +202,8 @@ fn held(ctx: &mut Ctx<'_>, item_code: &str, own: &str) -> Result<Vec<Held>> {
             stock
         };
         out.push(Held {
+            pick_list: parent.to_string(),
+            status: text(&list, "status").to_string(),
             warehouse: text(&row, "warehouse").to_string(),
             qty: holding,
             batch_no: text(&row, "batch_no").to_string(),

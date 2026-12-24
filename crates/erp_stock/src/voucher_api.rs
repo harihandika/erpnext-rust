@@ -1,7 +1,7 @@
 //! Endpoint dokumen transaksi Stock (STK-09): tutup/buka Delivery Note dan Purchase Receipt, Material Request per
 //! supplier, pengisian Stock Reconciliation, detail baris Stock Entry, dan pencarian Quality Inspection.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use erp_stock_core::bundle::{available_batches, available_serials};
 use erp_stock_core::ledger::{balance_at, posting_datetime};
@@ -15,11 +15,13 @@ use frappe_core::num::{cint, flt};
 use frappe_core::permissions::{self, Perm};
 use frappe_core::resource::create_doc;
 use frappe_core::store::{self, Row};
-use frappe_core::{Ctx, Error, Registry, Result};
+use frappe_core::{Ctx, Error, Registry, Result, document};
 
 use crate::endpoints::{IncomingArgs, check_company, check_warehouse_company, get_incoming_rate};
 use crate::mappers::{make_purchase_order, make_stock_entry};
+use crate::pick_list::held as pick_list_holds;
 use crate::reports::{flag, text};
+use crate::{LandedCostVoucher, StockReconciliation};
 
 fn throw<T>(message: impl Into<String>) -> Result<T> {
     Err(Error::validation(message))
@@ -842,6 +844,361 @@ pub fn inspection_query(ctx: &mut Ctx<'_>, args: QueryArgs) -> Result<Vec<[Strin
     Ok(args.page(names).into_iter().map(|n| [n]).collect())
 }
 
+// --------------------------------------------------------------------------------------------- Pick List
+
+/// Argumen endpoint Pick List.
+#[derive(Debug, Default, Deserialize)]
+#[serde(crate = "frappe_core::meta::serde")]
+pub struct PickArgs {
+    #[serde(default)]
+    items: Value,
+    #[serde(default)]
+    pick_list: String,
+    #[serde(default)]
+    item_code: String,
+    #[serde(default)]
+    uom: String,
+    #[serde(default)]
+    warehouse: String,
+    #[serde(default)]
+    company: String,
+}
+
+fn bin_qty_of(ctx: &mut Ctx<'_>, item: &str, warehouse: &str) -> Result<f64> {
+    let filters = [
+        ("item_code", Value::from(item)),
+        ("warehouse", Value::from(warehouse)),
+    ];
+    Ok(ctx
+        .store
+        .find("Bin", &filters)?
+        .first()
+        .map_or(0.0, |b| number(b, "actual_qty")))
+}
+
+/// `pick_list.get_item_details`: UOM, stok gudang, dan stok company sebuah item.
+pub fn pick_item_details(ctx: &mut Ctx<'_>, args: PickArgs) -> Result<Value> {
+    check(ctx, "Pick List", Perm::Read, None)?;
+    check_company(ctx, &args.company)?;
+    let item = store::get(ctx.store, "Item", &args.item_code)?.unwrap_or_default();
+    let stock_uom = text(&item, "stock_uom").to_string();
+    let uom = if args.uom.is_empty() {
+        stock_uom.clone()
+    } else {
+        args.uom.clone()
+    };
+    let mut details = Row::new();
+    details.insert("stock_uom".into(), Value::from(stock_uom));
+    details.insert("uom".into(), Value::from(uom));
+    if !args.warehouse.is_empty() {
+        let qty = bin_qty_of(ctx, &args.item_code, &args.warehouse)?;
+        details.insert("actual_qty".into(), json!(qty));
+    }
+    if !args.company.is_empty() {
+        let mut total = 0.0;
+        for bin in ctx
+            .store
+            .find("Bin", &[("item_code", Value::from(args.item_code.as_str()))])?
+        {
+            let own = store::get(ctx.store, "Warehouse", text(&bin, "warehouse"))?
+                .is_some_and(|w| text(&w, "company") == args.company);
+            if own {
+                total += number(&bin, "actual_qty");
+            }
+        }
+        details.insert("company_total_stock".into(), json!(total));
+    }
+    if !args.uom.is_empty() {
+        let factor = get_conversion_factor(ctx, &args.item_code, &args.uom, false)?;
+        details.insert("conversion_factor".into(), json!(factor));
+    }
+    Ok(Value::Object(details))
+}
+
+/// `get_stock_availability`: stok nyata, yang dipegang Pick List lain, dan yang dicadangkan per (item, gudang).
+///
+/// Belum: pegangan Pick List untuk Work Order tidak mengurangi reservasinya.
+pub fn get_stock_availability(ctx: &mut Ctx<'_>, args: PickArgs) -> Result<Vec<Value>> {
+    check(ctx, "Pick List", Perm::Read, None)?;
+    let keys: BTreeSet<(String, String)> = parsed(&args.items)
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| {
+            let get = |key: &str| d.get(key).and_then(Value::as_str).filter(|v| !v.is_empty());
+            Some((get("item_code")?.to_string(), get("warehouse")?.to_string()))
+        })
+        .collect();
+    let mut rows = Vec::new();
+    for (item, warehouse) in keys {
+        let mut holders: BTreeMap<(String, String), (String, f64)> = BTreeMap::new();
+        for held in pick_list_holds(ctx, &item, &args.pick_list)? {
+            if held.warehouse != warehouse {
+                continue;
+            }
+            let entry = holders
+                .entry((held.pick_list, held.batch_no))
+                .or_insert((held.status, 0.0));
+            entry.1 += held.qty;
+        }
+        let mut reservations = Vec::new();
+        let mut reserved = 0.0;
+        if ctx.registry.has("Stock Reservation Entry") {
+            let filters = [
+                ("docstatus", Value::from(1)),
+                ("item_code", Value::from(item.as_str())),
+                ("warehouse", Value::from(warehouse.as_str())),
+            ];
+            for entry in ctx.store.find("Stock Reservation Entry", &filters)? {
+                let open = number(&entry, "reserved_qty")
+                    - number(&entry, "delivered_qty")
+                    - number(&entry, "transferred_qty")
+                    - number(&entry, "consumed_qty");
+                if number(&entry, "delivered_qty") >= number(&entry, "reserved_qty")
+                    || matches!(text(&entry, "status"), "Closed" | "Delivered")
+                    || text(&entry, "from_voucher_type") == "Pick List"
+                {
+                    continue;
+                }
+                reserved += open;
+                reservations.push(json!({
+                    "name": text(&entry, "name"),
+                    "status": text(&entry, "status"),
+                    "item_code": item,
+                    "warehouse": warehouse,
+                    "voucher_type": text(&entry, "voucher_type"),
+                    "voucher_no": text(&entry, "voucher_no"),
+                    "reserved_qty": open,
+                }));
+            }
+        }
+        let actual = bin_qty_of(ctx, &item, &warehouse)?;
+        let picked: f64 = holders.values().map(|(_, qty)| qty).sum();
+        let pick_lists: Vec<Value> = holders
+            .into_iter()
+            .map(|((pick_list, batch), (status, qty))| {
+                json!({"pick_list": pick_list, "status": status, "item_code": item, "warehouse": warehouse,
+                    "batch_no": batch, "holding_qty": qty})
+            })
+            .collect();
+        rows.push(json!({
+            "item_code": item,
+            "warehouse": warehouse,
+            "actual_qty": actual,
+            "picked_qty": picked,
+            "reserved_qty": reserved,
+            "free_qty": actual - picked - reserved,
+            "pick_lists": pick_lists,
+            "reservations": reservations,
+        }));
+    }
+    Ok(rows)
+}
+
+/// `get_pick_list_query`: Pick List pengiriman yang masih terbuka milik seorang customer.
+pub fn get_pick_list_query(ctx: &mut Ctx<'_>, args: QueryArgs) -> Result<Vec<Value>> {
+    check(ctx, "Pick List", Perm::Read, None)?;
+    let company = args.filter("company");
+    if company.is_empty() {
+        return throw("Please select a Company");
+    }
+    check_company(ctx, &company)?;
+    let (customer, sales_order) = (args.filter("customer"), args.filter("sales_order"));
+    let filters = [
+        ("docstatus", Value::from(1)),
+        ("purpose", Value::from("Delivery")),
+        ("company", Value::from(company.as_str())),
+    ];
+    let mut found = Vec::new();
+    for list in permissions::get_list(ctx, "Pick List", &filters)? {
+        let name = text(&list, "name").to_string();
+        if !matches!(text(&list, "status"), "Open" | "Partly Delivered") || !args.matches(&name) {
+            continue;
+        }
+        let mut orders: Vec<String> = Vec::new();
+        let mut wanted = false;
+        for row in rows_of(ctx, "Pick List Item", &name)? {
+            let order = text(&row, "sales_order").to_string();
+            let owner = if order.is_empty() || !ctx.registry.has("Sales Order") {
+                None
+            } else {
+                store::get(ctx.store, "Sales Order", &order)?.map(|o| text(&o, "customer").to_string())
+            };
+            let owner = owner.unwrap_or_else(|| text(&list, "customer").to_string());
+            if owner != customer || (!sales_order.is_empty() && order != sales_order) {
+                continue;
+            }
+            wanted = true;
+            if !order.is_empty() && !orders.contains(&order) {
+                orders.push(order);
+            }
+        }
+        if wanted {
+            found.push((name, orders.join("<br>")));
+        }
+    }
+    found.sort();
+    Ok(args
+        .page(found)
+        .into_iter()
+        .map(|(name, orders)| json!({"name": name, "customer": customer, "sales_order": orders}))
+        .collect())
+}
+
+// ------------------------------------------------------------------------------- Item dan Landed Cost
+
+/// Argumen endpoint Item dan `make_lcv`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(crate = "frappe_core::meta::serde")]
+pub struct ItemArgs {
+    #[serde(default)]
+    item_code: String,
+    #[serde(default)]
+    company: String,
+    #[serde(default)]
+    qty: Value,
+    #[serde(default)]
+    valuation_rate: Value,
+    #[serde(default)]
+    warehouse: String,
+    #[serde(default)]
+    doctype: String,
+    #[serde(default)]
+    docname: String,
+}
+
+/// `item.get_item_details`: dokumen Item, ditimpa Item Default milik `company`.
+pub fn item_document(ctx: &mut Ctx<'_>, args: ItemArgs) -> Result<Value> {
+    let item = check_named(ctx, "Item", &args.item_code, Perm::Read)?;
+    let mut out = Row::new();
+    if !args.company.is_empty() {
+        check_company(ctx, &args.company)?;
+        let defaults = rows_of(ctx, "Item Default", &args.item_code)?;
+        if let Some(found) = defaults.into_iter().find(|d| text(d, "company") == args.company) {
+            out = found;
+            out.remove("name");
+        }
+    }
+    out.extend(item);
+    Ok(Value::Object(out))
+}
+
+/// `make_opening_stock_entry`: Stock Reconciliation `Opening Stock` satu baris, langsung submit.
+pub fn make_opening_stock_entry(ctx: &mut Ctx<'_>, args: ItemArgs) -> Result<String> {
+    let item = check_named(ctx, "Item", &args.item_code, Perm::Write)?;
+    if !flag(&item, "is_stock_item") {
+        return throw("Opening Stock can only be set for stock items.");
+    }
+    if flag(&item, "has_serial_no") || flag(&item, "has_batch_no") {
+        return throw(
+            "Opening Stock for serialised or batch items must be set via the Stock Reconciliation form.",
+        );
+    }
+    let ledger = [
+        ("item_code", Value::from(args.item_code.as_str())),
+        ("is_cancelled", Value::from(0)),
+    ];
+    if !ctx.store.find("Stock Ledger Entry", &ledger)?.is_empty() {
+        return throw(format!(
+            "Opening Stock cannot be created as stock transactions already exist for item {}.",
+            args.item_code
+        ));
+    }
+    let decimal = |value: &Value| -> f64 { flt(value).to_string().parse().unwrap_or(0.0) };
+    let (qty, rate) = (decimal(&args.qty), decimal(&args.valuation_rate));
+    if qty <= 0.0 {
+        return throw("Quantity must be greater than zero.");
+    }
+    if rate < 0.0 {
+        return throw("Valuation Rate cannot be negative.");
+    }
+    if !args.warehouse.is_empty() {
+        let own = store::get(ctx.store, "Warehouse", &args.warehouse)?
+            .is_some_and(|w| text(&w, "company") == args.company);
+        if !own {
+            return throw(format!(
+                "Warehouse {} does not belong to Company {}.",
+                args.warehouse, args.company
+            ));
+        }
+    }
+    let warehouse = opening_warehouse(ctx, &args)?;
+    let filters = [
+        ("company", Value::from(args.company.as_str())),
+        ("account_type", Value::from("Temporary")),
+        ("is_group", Value::from(0)),
+    ];
+    let account = ctx
+        .store
+        .find("Account", &filters)?
+        .first()
+        .map(|a| text(a, "name").to_string());
+    let Some(account) = account else {
+        return throw(format!(
+            "Please set a Temporary Opening account for company {} to create an Opening Stock reconciliation.",
+            args.company
+        ));
+    };
+    let mut reco: StockReconciliation = serde_json::from_value(json!({
+        "purpose": "Opening Stock",
+        "company": args.company,
+        "expense_account": account,
+        "naming_series": "MAT-RECO-.YYYY.-",
+        "items": [{"item_code": args.item_code, "warehouse": warehouse, "qty": qty, "valuation_rate": rate,
+            "allow_zero_valuation_rate": i32::from(rate == 0.0)}],
+    }))?;
+    document::insert(ctx, &mut reco)?;
+    document::submit(ctx, &mut reco)?;
+    Ok(reco.base.name)
+}
+
+/// `get_default_warehouse_for_opening_stock`.
+fn opening_warehouse(ctx: &mut Ctx<'_>, args: &ItemArgs) -> Result<String> {
+    if !args.warehouse.is_empty() {
+        return Ok(args.warehouse.clone());
+    }
+    for default in rows_of(ctx, "Item Default", &args.item_code)? {
+        let warehouse = text(&default, "default_warehouse");
+        if text(&default, "company") == args.company && !warehouse.is_empty() {
+            return Ok(warehouse.to_string());
+        }
+    }
+    let company = store::get(ctx.store, "Company", &args.company)?.unwrap_or_default();
+    if !text(&company, "default_warehouse").is_empty() {
+        return Ok(text(&company, "default_warehouse").to_string());
+    }
+    let stores = [
+        ("warehouse_name", Value::from("Stores")),
+        ("company", Value::from(args.company.as_str())),
+    ];
+    match ctx.store.find("Warehouse", &stores)?.first() {
+        Some(warehouse) => Ok(text(warehouse, "name").to_string()),
+        None => throw(format!(
+            "No warehouse found for company {}. Please set a Default Warehouse in Item Defaults or Company.",
+            args.company
+        )),
+    }
+}
+
+/// `make_lcv`: draft Landed Cost Voucher dari satu Purchase Receipt atau Purchase Invoice.
+pub fn make_lcv(ctx: &mut Ctx<'_>, args: ItemArgs) -> Result<Value> {
+    if !matches!(args.doctype.as_str(), "Purchase Receipt" | "Purchase Invoice") {
+        return Err(Error::PermissionDenied("Invalid document type".into()));
+    }
+    let source = check_named(ctx, &args.doctype, &args.docname, Perm::Read)?;
+    let mut voucher: LandedCostVoucher = serde_json::from_value(json!({
+        "company": text(&source, "company"),
+        "purchase_receipts": [{
+            "receipt_document_type": args.doctype,
+            "receipt_document": args.docname,
+            "grand_total": source.get("base_grand_total"),
+            "supplier": text(&source, "supplier"),
+        }],
+    }))?;
+    voucher.get_items_from_purchase_receipts(ctx)?;
+    Ok(serde_json::to_value(&voucher)?)
+}
+
 /// Mendaftarkan endpoint di berkas ini.
 pub fn register(reg: &mut Registry) -> &mut Registry {
     macro_rules! endpoint {
@@ -866,6 +1223,12 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
         "stock_entry.stock_entry.get_warehouse_details" => get_warehouse_details,
         "quality_inspection.quality_inspection.item_query" => inspection_item_query,
         "quality_inspection.quality_inspection.quality_inspection_query" => inspection_query,
+        "pick_list.pick_list.get_item_details" => pick_item_details,
+        "pick_list.pick_list.get_stock_availability" => get_stock_availability,
+        "pick_list.pick_list.get_pick_list_query" => get_pick_list_query,
+        "item.item.get_item_details" => item_document,
+        "item.item.make_opening_stock_entry" => make_opening_stock_entry,
+        "purchase_receipt.purchase_receipt.make_lcv" => make_lcv,
     );
     reg
 }
