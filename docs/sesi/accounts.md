@@ -3,7 +3,7 @@
 Pekerjaan modul Accounts. Status di bawah untuk dipindahkan sesi utama ke `docs/rencana-kerja/status.json`;
 file bersama tidak diubah di sesi ini.
 
-Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51477354632 (Bisect dan alat bantu).
+Commit kode terakhir yang lulus CI (memori + PostgreSQL): run 51492670049 (endpoint form).
 
 Tes PostgreSQL sempat gagal "out of shared memory / max_locks_per_transaction" (runner 4 core). Perbaikannya
 dibuat sesi trx-engine dan, atas izin sesi induk, di-cherry-pick apa adanya ke branch ini: `6a14536` menjadi
@@ -46,6 +46,11 @@ ambil versi barunya.
 | `9ee1801`, `7666bb3` | Deferred revenue/expense: ACC-05-022, ACC-04-007, ACC-04-045, ACC-08-008 (tanpa savepoint per posting dan surel; retur belum ada) | dikerjakan |
 | Advance Payment Ledger | ACC-05-002: entri uang muka dari alokasi order di Payment Entry, dilepas saat batal (Journal Entry belum membuat entri uang muka) | dikerjakan |
 | Alat bantu | ACC-03-004 Bisect Accounting Statements, ACC-03-006 Currency Exchange Settings (tanpa cek penyedia lewat HTTP), ACC-03-009 POS Settings | dikerjakan |
+| Purchase Invoice | `is_paid` (GL pembayaran) dan write off; ACC-05-026 | dikerjakan |
+| Retur | Credit note dan debit note tanpa stok (`return_against`, batas qty, `update_outstanding_for_self`, status Return/Credit Note Issued/Debit Note Issued), `make_sales_return`, `make_debit_note`. Belum: POS, baris tangguhan, Loyalty, nilai tertagih order | dikerjakan |
+| Form Payment Entry | `get_outstanding_reference_documents`, `get_reference_details`, `get_party_details`, `get_party_balance`, `get_company_defaults`, `get_account_details`, `get_linked_bank_transactions`, `allocate_amount_to_references`, `set_matched_payment_requests`; bagian ACC-09-037 | dikerjakan |
+| Record Payment | ACC-04-020 dan ACC-09-038 (satu mata uang, tanpa diskon dan surel) | dikerjakan |
+| Endpoint form lain | Sales Invoice (mode pembayaran, loyalitas, antar company, diskonto), `get_fiscal_year_filter_field`, `get_account_balances(_coa)`, Payment Request (pesan bawaan, langganan, jadwal, pencarian), `get_plan_dimensions`, `make_inter_company_journal_entry`; bagian ACC-09-041, 055, 056, 059 | dikerjakan |
 
 Laporan-laporan ini belum punya golden test terhadap Python.
 
@@ -138,11 +143,12 @@ Catatan untuk tugas di atas:
 
 ## Belum dikerjakan
 
-- Laporan: Consolidated Trial Balance/Financial Statement, Custom Financial Statement, Sales Payment Summary,
-  Gross Profit, Calculated Discount Mismatch (menunggu Version), tren invoice, deferred, pajak potong, aset.
-- Endpoint ACC-09 sisa: chart of accounts, party.py, default accounts, sales/purchase invoice dan mapper-nya,
-  payment order, PCV, POS, tools.
-- Job terjadwal ACC-08 (fiscal year otomatis, revaluasi otomatis, ledger health).
+- Laporan: Consolidated Trial Balance/Financial Statement, Custom Financial Statement, Gross Profit,
+  Calculated Discount Mismatch (menunggu Version), Asset Depreciation (menunggu modul aset).
+- Endpoint yang tertahan sarana yang belum ada: impor rekening koran dan bagan akun (pembacaan berkas), surel
+  dan PDF (Payment Request, Process Statement Of Accounts, Cheque Print), alamat (render Address Template).
+- POS Invoice dan Merge Log, Payment Entry multi mata uang, Payment Reconciliation untuk nota dan selisih kurs.
+- ACC-10 (UI) dan ACC-11-001 (uji banding dengan server Python).
 
 ## Catatan teknis
 
