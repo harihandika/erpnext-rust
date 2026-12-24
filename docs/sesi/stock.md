@@ -3,7 +3,7 @@
 Branch `claude/stock-d33655`. Crate `erp_stock_core` dan `erp_stock`. Commit CI lulus penuh (memori dan
 PostgreSQL): `b1a76ab` (run 51236529716).
 
-**Keadaan CI sekarang (run 51478359963, commit `03fd83f`):** Format, Clippy, semua tes memori, dan semua tes
+**Keadaan CI sekarang (run 51482302682, commit `fab54dd`):** Format, Clippy, semua tes memori, dan semua tes
 Stock di PostgreSQL lulus. Satu-satunya yang gagal adalah `erp_accounts/tests/banking.rs` di PostgreSQL (`out of
 shared memory` / `max_locks_per_transaction`), modul lain. Perbaikannya ada di `frappe_core` pada commit `6a14536`
 (branch `claude/trx-engine-881cf6`), belum ada di `main`. Karena run belum hijau penuh, tugas yang dikerjakan
@@ -40,6 +40,7 @@ sesudah `b1a76ab` tetap `dikerjakan`.
 | STK-07-010, STK-07-030 | dikerjakan | Delivery Note Trends dan Purchase Receipt Trends (`reports::trends`: based on, group by, periode, baris total, chart top 10). Tes `tests/trade.rs`. Belum: golden vs Python. |
 | STK-09-007, 008, 017, 018, 024, 026, 039, 041 | dikerjakan | `erp_stock::voucher_api`: tutup/buka DN dan PR, supplier default dan PO per supplier, Material Request menurut supplier, transit entry, `get_items`/`get_stock_balance_for`/`get_difference_account` rekonsiliasi, `get_uom_details`/`get_warehouse_details`, pencarian Quality Inspection, `company_query`. Tes `tests/voucher_api.rs` (PO per supplier hanya jalur penolakan: controller Purchase Order ada di `erp_buying`). |
 | STK-09-012, 022, 024 | dikerjakan | `voucher_api`: `item.get_item_details`, `make_opening_stock_entry`, Pick List `get_item_details`/`get_stock_availability`/`get_pick_list_query`, `make_lcv`. Belum: `get_asset_naming_series` (modul aset), `get_pending_work_orders` (Work Order), mapper Pick List (STK-09-021). |
+| STK-09-046 | dikerjakan | `erp_stock::item_api`: `get_item_details`, `get_item_tax_template`/`map`/`info`, `get_conversion_factor`, `get_projected_qty`, `get_bin_details`, `get_batch_qty`, `get_valuation_rate`, `get_serial_no` (mesin di `erp_transactions`). Belum: `get_pos_profile`, `apply_price_list`, `get_batch_based_item_price`, `calculate_service_end_date`, `get_default_bom`, `get_blanket_order_details`. |
 
 ## Sambungan ke mesin transaksi
 
