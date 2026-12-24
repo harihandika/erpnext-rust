@@ -53,7 +53,7 @@ fn require_document(ctx: &mut Ctx<'_>, doctype: &str, name: &str, ptype: Perm) -
 }
 
 /// `check_warehouse_company`: Company gudang harus termasuk yang diizinkan User Permission.
-fn check_warehouse_company(ctx: &mut Ctx<'_>, warehouse: &str) -> Result<()> {
+pub(crate) fn check_warehouse_company(ctx: &mut Ctx<'_>, warehouse: &str) -> Result<()> {
     if warehouse.is_empty() {
         return Ok(());
     }
@@ -63,7 +63,7 @@ fn check_warehouse_company(ctx: &mut Ctx<'_>, warehouse: &str) -> Result<()> {
     check_company(ctx, &company)
 }
 
-fn check_company(ctx: &mut Ctx<'_>, company: &str) -> Result<()> {
+pub(crate) fn check_company(ctx: &mut Ctx<'_>, company: &str) -> Result<()> {
     if company.is_empty() {
         return Ok(());
     }
@@ -184,7 +184,7 @@ pub fn get_latest_stock_qty(ctx: &mut Ctx<'_>, args: ItemWarehouse) -> Result<Va
 #[derive(Debug, Default, Deserialize)]
 #[serde(crate = "frappe_core::meta::serde")]
 pub struct IncomingArgs {
-    args: Value,
+    pub(crate) args: Value,
 }
 
 /// `stock.utils.get_incoming_rate` untuk barang tanpa serial/batch bundle: rate antrean (FIFO/LIFO) atau rate

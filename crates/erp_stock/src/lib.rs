@@ -34,6 +34,7 @@ pub mod stock_reconciliation;
 pub mod stock_reservation;
 mod tracking;
 pub mod trade;
+pub mod voucher_api;
 
 mod settings;
 
@@ -73,6 +74,7 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reposting::register(reg);
     stock_reservation::register(reg);
     quick_stock_balance::register(reg);
+    voucher_api::register(reg);
     reports::register(reg);
     Ok(reg)
 }
