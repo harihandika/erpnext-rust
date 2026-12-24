@@ -415,3 +415,167 @@ impl Controller for PosInvoiceMergeLog {
         Ok(())
     }
 }
+
+/// `update_payments`: tambah pembayaran pada POS Invoice tersubmit yang belum lunas dan belum digabung.
+fn update_payments(ctx: &mut Ctx<'_>, name: &str, payments: &[Value]) -> Result<()> {
+    let doc: PosInvoice = document::get(ctx, name)?;
+    let invoice: SalesInvoice = convert(&doc)?;
+    if set(&doc.consolidated_invoice).is_some() {
+        return throw("Create Payment Entry for Consolidated POS Invoices.");
+    }
+    if invoice.base.docstatus != DocStatus::Submitted {
+        return throw("Payments can only be added to a submitted POS Invoice");
+    }
+    let profile = s(&invoice.pos_profile).to_string();
+    let allowed = crate::payment_mapper::child_rows(ctx, "POS Payment Method", &profile, "payments")?;
+    let money = Money::of(ctx);
+    let gross = if invoice.rounded_total.is_zero() {
+        invoice.grand_total
+    } else {
+        invoice.rounded_total
+    };
+    let total = money.flt(float(gross) - float(invoice.write_off_amount));
+    let mut paid = money.flt(float(invoice.paid_amount));
+    if paid >= total {
+        return throw("This invoice has already been paid.");
+    }
+    let rate = float(invoice.conversion_rate);
+    let company = s(&invoice.company).to_string();
+    let mut idx = invoice.payments.len();
+    for payment in payments {
+        let mode = payment
+            .get("mode_of_payment")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let value = payment
+            .get("amount")
+            .map_or(0.0, |v| float(frappe_core::num::flt(v)));
+        if value <= 0.0 {
+            return throw("Payment amount must be greater than 0.");
+        }
+        if !allowed.iter().any(|r| text(r, "mode_of_payment") == mode) {
+            return throw(format!(
+                "Mode of Payment {mode} is not allowed in POS Profile {profile}."
+            ));
+        }
+        let filters = [
+            ("parent", Value::from(mode)),
+            ("company", Value::from(company.as_str())),
+        ];
+        let account = ctx
+            .store
+            .find("Mode of Payment Account", &filters)?
+            .first()
+            .map(|r| text(r, "default_account").to_string())
+            .unwrap_or_default();
+        if account.is_empty() {
+            return throw(format!("Please set a default account for Mode of Payment {mode}"));
+        }
+        let kind = text(&row_of(ctx, "Mode of Payment", mode)?, "type").to_string();
+        idx += 1;
+        let row = json!({"name": format!("{name}-pay-{idx}"), "parent": name, "parenttype": INVOICE,
+            "parentfield": "payments", "idx": idx, "docstatus": 1, "mode_of_payment": mode,
+            "account": account, "type": kind, "amount": crate::common::json(value),
+            "base_amount": crate::common::json(money.flt(value * rate))});
+        ctx.store
+            .insert("Sales Invoice Payment", serde_json::from_value(row)?)?;
+        paid = money.flt(paid + value);
+    }
+    let change = money.flt((paid - total).max(0.0));
+    let values = [
+        ("paid_amount", crate::common::json(paid)),
+        ("base_paid_amount", crate::common::json(money.flt(paid * rate))),
+        (
+            "outstanding_amount",
+            crate::common::json(money.flt((total - paid).max(0.0))),
+        ),
+        ("change_amount", crate::common::json(change)),
+        (
+            "base_change_amount",
+            crate::common::json(money.flt(change * rate)),
+        ),
+    ];
+    store::set_value(ctx.store, INVOICE, name, &values)?;
+    let doc: PosInvoice = document::get(ctx, name)?;
+    let invoice: SalesInvoice = convert(&doc)?;
+    let status = status_of(ctx, &invoice, false);
+    store::set_value(ctx.store, INVOICE, name, &[("status", Value::from(status))])
+}
+
+/// `set_missing_values` POS Invoice untuk form: isi dari POS Profile, pihak, dan item.
+fn filled(ctx: &mut Ctx<'_>, doc: Row) -> Result<Value> {
+    let doc: PosInvoice = serde_json::from_value(Value::Object(doc))?;
+    let mut invoice: SalesInvoice = convert(&doc)?;
+    invoice.fill_missing(ctx)?;
+    let out: PosInvoice = convert(&invoice)?;
+    Ok(serde_json::to_value(out)?)
+}
+
+/// `make_merge_log`: draft Merge Log dari POS Invoice yang dipilih.
+fn make_merge_log(ctx: &mut Ctx<'_>, args: &Row) -> Result<Value> {
+    let invoices = match args.get("invoices") {
+        Some(Value::String(text)) => serde_json::from_str::<Vec<Value>>(text)?,
+        Some(Value::Array(rows)) => rows.clone(),
+        _ => Vec::new(),
+    };
+    if invoices.is_empty() {
+        return throw("At least one invoice has to be selected.");
+    }
+    let mut lines = Vec::new();
+    let mut customer = String::new();
+    for entry in &invoices {
+        let name = entry.get("name").and_then(Value::as_str).unwrap_or("");
+        require(ctx, INVOICE, Perm::Read, name)?;
+        let row = row_of(ctx, INVOICE, name)?;
+        customer = text(&row, "customer").to_string();
+        lines.push(json!({"pos_invoice": name, "customer": row.get("customer"),
+            "posting_date": row.get("posting_date"), "grand_total": row.get("grand_total")}));
+    }
+    let log: PosInvoiceMergeLog = serde_json::from_value(json!({
+        "posting_date": ctx.now().date().to_string(), "merge_invoices_based_on": "Customer",
+        "customer": customer, "pos_invoices": lines,
+    }))?;
+    Ok(serde_json::to_value(log)?)
+}
+
+pub fn register(reg: &mut Registry) {
+    const PATH: &str = "erpnext.accounts.doctype.pos_invoice.pos_invoice";
+    reg.whitelist(
+        &format!("{PATH}.update_payments"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let doc = doc_arg(&args)?;
+            let name = text(&doc, "name").to_string();
+            require(ctx, INVOICE, Perm::Write, &name)?;
+            let payments = match args.get("payments") {
+                Some(Value::String(text)) => serde_json::from_str::<Vec<Value>>(text)?,
+                Some(Value::Array(rows)) => rows.clone(),
+                _ => Vec::new(),
+            };
+            update_payments(ctx, &name, &payments)?;
+            Ok(Value::Null)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{PATH}.set_missing_values"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, INVOICE, Perm::Create, "")?;
+            filled(ctx, doc_arg(&args)?)
+        })
+        .methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{PATH}.make_merge_log"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| make_merge_log(ctx, &args)).methods(&["POST"]),
+    );
+    reg.whitelist(
+        "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_missing_values",
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            require(ctx, "Sales Invoice", Perm::Create, "")?;
+            let mut invoice: SalesInvoice = serde_json::from_value(Value::Object(doc_arg(&args)?))?;
+            invoice.fill_missing(ctx)?;
+            Ok(serde_json::to_value(invoice)?)
+        })
+        .methods(&["POST"]),
+    );
+}

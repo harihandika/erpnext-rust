@@ -1630,3 +1630,17 @@ fn pos_invoices_are_merged_on_closing() -> Result<()> {
     assert!(released.consolidated_invoice.unwrap_or_default().is_empty());
     Ok(())
 }
+
+#[test]
+fn pos_form_endpoints_check_input() -> Result<()> {
+    setup!(ctx);
+    let path = "erpnext.accounts.doctype.pos_invoice.pos_invoice.make_merge_log";
+    let out = frappe_core::method::execute(&mut ctx, path, "POST", row(json!({"invoices": []}))?);
+    assert!(message(out).contains("At least one invoice"));
+    let path = "erpnext.accounts.doctype.sales_invoice.sales_invoice.set_missing_values";
+    let doc = json!({"doc": {"company": "_C", "customer": "Budi",
+        "items": [{"item_name": "Jasa", "qty": 1, "rate": 100}]}});
+    let filled = frappe_core::method::execute(&mut ctx, path, "POST", row(doc)?)?;
+    assert_eq!(filled.get("debit_to"), Some(&json!("Piutang - C")));
+    Ok(())
+}

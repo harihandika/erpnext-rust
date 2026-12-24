@@ -11,6 +11,7 @@ pub mod doctypes {
 
 #[macro_use]
 mod common;
+pub mod address;
 mod advances;
 pub mod bank;
 pub mod bank_reconciliation;
@@ -123,6 +124,8 @@ pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     pricing_api::register(reg);
     dashboard::register(reg);
     statements::register(reg);
+    address::register(reg);
+    pos_invoice::register(reg);
     bank_rules::register(reg);
     process_reconciliation::register(reg);
     master_api::register(reg);
