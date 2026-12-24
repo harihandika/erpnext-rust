@@ -50,7 +50,12 @@ fn fixtures(ctx: &mut Ctx<'_>) -> Result<()> {
         ctx,
         "Item",
         json!({"name": "A", "item_code": "A", "item_name": "Barang A", "stock_uom": "Nos",
-            "is_stock_item": 1, "has_variants": 0, "disabled": 0, "valuation_method": "FIFO"}),
+            "is_stock_item": 1, "item_group": "Semua", "has_variants": 0, "disabled": 0, "valuation_method": "FIFO"}),
+    )?;
+    insert(
+        ctx,
+        "Item Group",
+        json!({"name": "Semua", "item_group_name": "Semua", "is_group": 1, "lft": 1, "rgt": 2}),
     )?;
     insert(
         ctx,
