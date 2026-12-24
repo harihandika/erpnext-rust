@@ -160,31 +160,32 @@ impl Database for PgDatabase {
     }
 }
 
-/// Registri semua modul yang sudah diport: DocType inti Frappe, Quality, dan endpoint mesin transaksi.
+/// Registri semua modul yang sudah diport: DocType inti Frappe, Quality, Accounts, Stock, Selling, Buying, dan
+/// mesin transaksi. CRUD DocType yang punya controller di sini dilayani Rust, bukan Python.
 pub fn registry() -> Result<Registry> {
     let mut reg = Registry::default();
     reg.load_json(frappe_core::CORE_DOCTYPE_JSON)?;
     // Custom Field dan Property Setter site ikut berlaku untuk DocType yang dilayani Rust.
     reg.load_json(frappe_core::custom::DOCTYPE_JSON)?;
-    erp_quality::register(&mut reg)?;
     // Hanya metadata (tanpa controller): CRUD DocType ini tetap dilayani Python, sedangkan endpoint dan link
-    // search mesin transaksi, yang membaca metadata ini, dilayani Rust.
+    // search, yang membaca metadata ini, dilayani Rust.
     for json in [
         erp_setup::DOCTYPE_JSON,
-        erp_accounts_core::DOCTYPE_JSON,
-        erp_stock_core::DOCTYPE_JSON,
         erp_party::DOCTYPE_JSON,
-        erp_accounts::DOCTYPE_JSON,
-        erp_stock::DOCTYPE_JSON,
-        erp_selling::DOCTYPE_JSON,
-        erp_buying::DOCTYPE_JSON,
         erp_manufacturing::DOCTYPE_JSON,
         erp_projects::DOCTYPE_JSON,
         erp_crm::DOCTYPE_JSON,
     ] {
         reg.load_json(json)?;
     }
-    erp_transactions::register(&mut reg);
+    erp_quality::register(&mut reg)?;
+    erp_accounts_core::register(&mut reg)?;
+    erp_stock_core::register(&mut reg)?;
+    erp_stock::register(&mut reg)?;
+    // Sekaligus mendaftarkan mesin transaksi (`erp_transactions`).
+    erp_accounts::register(&mut reg)?;
+    erp_selling::register(&mut reg)?;
+    erp_buying::register(&mut reg)?;
     frappe_core::method::register(&mut reg);
     Ok(reg)
 }
@@ -376,9 +377,23 @@ mod tests {
         assert!(reg.get("System Settings").is_ok());
         assert!(reg.method("erpnext.controllers.queries.item_query").is_some());
         assert!(reg.method("run_doc_method").is_some());
+        for doctype in [
+            "Account",
+            "Sales Invoice",
+            "Purchase Invoice",
+            "Payment Entry",
+            "Item",
+            "Stock Entry",
+            "Delivery Note",
+            "Purchase Receipt",
+            "Sales Order",
+            "Purchase Order",
+        ] {
+            assert!(reg.resource(doctype).is_some(), "{doctype}");
+        }
         assert!(
-            reg.resource("Sales Invoice").is_none(),
-            "CRUD Sales Invoice tetap di Python"
+            reg.resource("Company").is_none(),
+            "Setup belum didaftarkan: CRUD Company tetap di Python"
         );
         Ok(())
     }

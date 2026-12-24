@@ -31,8 +31,10 @@ Sisa yang dicatat tiap sesi:
   penomoran `autoincrement` (dan update dokumen bernama bigint di `PgStore`).
 
 Belum tersambung:
-- `erpnext_server::registry()` hanya mendaftarkan `erp_quality`, `erp_transactions`, dan method inti. Controller dan
-  endpoint modul lain (termasuk Accounts dan Stock) **belum dilayani server**.
+- `erpnext_server::registry()` kini mendaftarkan Quality, Accounts, Stock, Selling, Buying, dan mesin transaksi.
+  CRUD DocType yang punya controller dilayani Rust, bukan Python; port-nya masih sebagian, jadi **jalankan hanya di
+  salinan database**. Setup, CRM, Projects, Support, Maintenance belum didaftarkan. Server belum pernah dijalankan
+  terhadap database ERPNext dengan modul-modul ini.
 - Sales Order dan Purchase Order belum memanggil `set_missing_values` dan `accounts_controller::validate`.
 - Buying belum memanggil `budget_controller::validate_document` saat submit.
 - Controller subkontrak belum dipanggil dari hook dokumen Stock/Subcontracting.
@@ -245,9 +247,8 @@ Aturan:
 Usul: selesaikan dulu satu alur yang benar-benar dipakai (beli, terima barang, jual, bayar) sampai bisa dicoba dari
 ujung ke ujung, sebelum mengejar modul lain.
 
-1. Daftarkan `register` modul Accounts, Stock, Selling, Buying di `erpnext_server::registry()`.
-2. Sambungkan Sales/Purchase Order ke controller `erp_transactions`.
-3. Uji alur itu lewat server di salinan database ERPNext, bandingkan GL, SLE, dan outstanding dengan Python (FRM-11-001).
-4. Fitur inti yang ditunggu: `run_doc_method`, `msgprint`, Communication/Email Template.
-5. Sisa Accounts dan Stock, lalu Selling, Buying, Manufacturing, Subcontracting.
-6. Keputusan frontend (FRM-01-003).
+1. Sambungkan Sales/Purchase Order ke controller `erp_transactions`.
+2. Uji alur itu lewat server di salinan database ERPNext, bandingkan GL, SLE, dan outstanding dengan Python (FRM-11-001).
+3. Fitur inti yang ditunggu: `run_doc_method`, `msgprint`, Communication/Email Template.
+4. Sisa Accounts dan Stock, lalu Selling, Buying, Manufacturing, Subcontracting.
+5. Keputusan frontend (FRM-01-003).
