@@ -11,6 +11,7 @@ use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 
 pub mod accounting;
 pub mod ageing;
+pub mod analytics;
 pub mod integrity;
 pub mod inventory;
 pub mod lists;
@@ -42,6 +43,7 @@ pub fn register(reg: &mut Registry) -> &mut Registry {
     }
     let groups = [
         &accounting::REPORTS[..],
+        &analytics::REPORTS[..],
         &inventory::REPORTS[..],
         &movement::REPORTS[..],
         &orders::REPORTS[..],

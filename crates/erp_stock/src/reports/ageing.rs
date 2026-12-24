@@ -1011,7 +1011,7 @@ fn upper(values: Vec<String>) -> Vec<String> {
     values.into_iter().map(|v| v.to_uppercase()).collect()
 }
 
-fn warehouse_scope(ctx: &mut Ctx<'_>, filters: &Row) -> Result<Option<Vec<String>>> {
+pub(super) fn warehouse_scope(ctx: &mut Ctx<'_>, filters: &Row) -> Result<Option<Vec<String>>> {
     let names = list(filters, "warehouse");
     let mut scope = if !names.is_empty() {
         let all = ctx.store.find("Warehouse", &[])?;
@@ -1173,6 +1173,21 @@ fn source(ctx: &mut Ctx<'_>, filters: &Row, to_date: NaiveDate) -> Result<Source
         moving_average,
         reco_resets,
     })
+}
+
+/// Antrean per item (gudang digabung) sampai `to_date`, untuk laporan umur dan nilai.
+pub(super) fn item_queues(ctx: &mut Ctx<'_>, filters: &Row, to_date: NaiveDate) -> Result<Vec<Queue>> {
+    let precision = ctx.numbers.float_precision.filter(|p| *p > 0).unwrap_or(3);
+    let rounding = ctx.numbers.rounding;
+    let data = source(ctx, filters, to_date)?;
+    Ok(FifoSlots::new(
+        precision,
+        rounding,
+        data.lifo,
+        data.moving_average,
+        data.reco_resets,
+    )
+    .generate(&data.entries, false))
 }
 
 /// Antrean FIFO/LIFO per (item, gudang) sampai `to_date` untuk Stock Closing Balance
