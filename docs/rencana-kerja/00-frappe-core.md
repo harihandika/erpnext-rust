@@ -3,7 +3,7 @@
 Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dikerjakan di fase 0. Latar belakang ada di [../00-frappe-framework.md](../00-frappe-framework.md).
 
 **Jumlah tugas:** 46  
-**Selesai:** 28 tugas, 115 dari 217 poin  
+**Selesai:** 29 tugas, 116 dari 217 poin  
 **Total poin relatif:** 217  
 **Sebaran ukuran:** S 4, M 27, L 14, XL 1
 
@@ -27,7 +27,7 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 |---|---|---|---|---|---|---|---|
 | FRM-01-001 | selesai | Workspace Cargo, CI (fmt, clippy, test), konvensi error dan logging | M | 0 | `frappe_core` | - | Workspace (edition 2024, lint workspace), rust-toolchain, rustfmt, CI GitHub Actions (fmt, clippy -D warnings, test), frappe_core::Error dan frappe_core::log... |
 | FRM-01-002 | selesai | Konfigurasi site/tenant (satu site = satu database), secrets, environment | M | 0 | `frappe_core` | FRM-01-001 | frappe_core::conf: SiteConfig (common_site_config + site_config), DbConfig dengan override FRAPPE_DB_* seperti Python, encryption_key untuk secret; satu site... |
-| FRM-01-003 | menunggu | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | S | 0 | `frappe_core` | - | Database diputuskan (docs/keputusan/ADR-001-database.md): DB bersama dulu, skema baru menyusul. Frontend (API Frappe vs UI baru) belum diputuskan. |
+| FRM-01-003 | selesai | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | S | 0 | `frappe_core` | - | Database: ADR-001. Frontend: diganti UI baru (ADR-005). Teknologi UI belum dipilih. |
 
 ## FRM-02 Metadata dan model
 
@@ -118,6 +118,6 @@ Pengganti framework Frappe. Semua modul ERP bergantung pada paket ini, jadi dike
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| FRM-11-001 | dikerjakan | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | L | 0 | `frappe_core` | FRM-03-002 | tools/golden/frappe_stub.py menjalankan fungsi Python Frappe/ERPNext asli (lewat AST, frappe tiruan) untuk membuat golden test; dipakai money.py. Belum: perb... |
+| FRM-11-001 | dikerjakan | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | L | 0 | `frappe_core` | FRM-03-002 | tools/bench/flow.py + langkah bench.yml: uji banding alur beli-jual Rust vs Python. Run pertama 51685529634: 18 beda, belum diperbaiki. Belum: pajak, termin,... |
 | FRM-11-002 | - | Data uji dan fixture standar (Company, Item, Customer, Supplier) untuk semua modul | M | 0 | `frappe_core` | FRM-11-001 | - |
 | FRM-11-003 | - | Migrasi data dari database ERPNext yang ada (bila memilih skema baru) atau verifikasi kompatibilitas skema | L | 0 | `frappe_core` | FRM-03-002 | - |

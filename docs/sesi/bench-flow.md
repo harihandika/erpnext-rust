@@ -148,7 +148,7 @@ dijalankan; menunggu run bench.yml pertama dan pemilahan bedanya. Belum: pajak, 
 multi mata uang."
 
 ## Status CI
-- Run 51608200505 gagal di Clippy: unnecessary_lazy_evaluations di crates/erp_transactions/src/returns.rs:794 (	hen(|| ...)).
-- Perbaikan: merge origin/order-controller (memakai 	hen_some). Tidak ada perubahan pada flow.py atau bench.yml.
+- Run 51608200505 gagal di Clippy: unnecessary_lazy_evaluations di crates/erp_transactions/src/returns.rs:794 (`then(|| ...)`).
+- Perbaikan: merge origin/order-controller (memakai `then_some`). Tidak ada perubahan pada flow.py atau bench.yml.
 - Run 51612447777 (commit 409021d) hijau: fmt, clippy, tes memori, tes PostgreSQL.
-- bench.yml belum dijalankan.
+- bench.yml pertama di `main` (run 51685529634): 18 beda.

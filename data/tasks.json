@@ -49,9 +49,9 @@
   "bergantung_pada": "",
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
-  "status": "menunggu keputusan",
-  "status_tanggal": "2026-12-21",
-  "status_catatan": "Database diputuskan (docs/keputusan/ADR-001-database.md): DB bersama dulu, skema baru menyusul. Frontend (API Frappe vs UI baru) belum diputuskan."
+  "status": "selesai",
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "Database: ADR-001. Frontend: diganti UI baru (ADR-005). Teknologi UI belum dipilih."
  },
  {
   "id": "FRM-02-001",
@@ -788,8 +788,8 @@
   "catatan": "",
   "kriteria_selesai": "Fitur berjalan dengan tes otomatis; dipakai minimal oleh modul pilot Quality Management.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "tools/golden/frappe_stub.py menjalankan fungsi Python Frappe/ERPNext asli (lewat AST, frappe tiruan) untuk membuat golden test; dipakai money.py. Belum: perbandingan GL/SLE ujung ke ujung dengan ERPNext berjalan."
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "tools/bench/flow.py + langkah bench.yml: uji banding alur beli-jual Rust vs Python. Run pertama 51685529634: 18 beda, belum diperbaiki. Belum: pajak, termin, uang muka, retur, multi mata uang."
  },
  {
   "id": "FRM-11-002",
@@ -15403,9 +15403,9 @@
   "bergantung_pada": "SEL-01-002, TRX-04-001",
   "catatan": "1262 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "Bagian make_delivery_note dan make_sales_invoice dari mapper.py ada di erp_selling::mappers."
  },
  {
   "id": "SEL-04-002",
@@ -15853,9 +15853,9 @@
   "bergantung_pada": "FRM-04-002, SEL-05-005",
   "catatan": "Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "make_delivery_note diport (erp_selling::mappers, tes so_mappers.rs, CI hijau). Ditolak: target_doc, for_reserved_stock dengan reservasi terbuka, Product Bundle."
  },
  {
   "id": "SEL-06-011",
@@ -15961,9 +15961,9 @@
   "bergantung_pada": "FRM-04-002, SEL-05-005, ACC-05-029",
   "catatan": "Crate ditentukan oleh DocType tujuan",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "make_sales_invoice diport (sisa tagihan, kelonggaran, debit_to, uang muka, termin; CI hijau). Ditolak: target_doc, Product Bundle, SO subkontrak."
  },
  {
   "id": "SEL-07-001",
@@ -17275,9 +17275,9 @@
   "bergantung_pada": "FRM-04-002, BUY-05-001",
   "catatan": "Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "dikerjakan",
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "make_purchase_invoice PO -> PI diport, CI hijau. Subkontrak ditolak; PI dari PO yang sudah diterima ditolak controller PI (FIFO belum)."
  },
  {
   "id": "BUY-06-003",
@@ -17311,9 +17311,9 @@
   "bergantung_pada": "FRM-04-002, BUY-05-001, STK-05-008",
   "catatan": "Crate ditentukan oleh DocType tujuan",
   "kriteria_selesai": "Pemetaan berbasis metadata (dokumen generik), tanpa dependensi crate ke modul sumber; hasil sama dengan `get_mapped_doc` Python untuk data uji.",
-  "status": "belum",
-  "status_tanggal": "",
-  "status_catatan": ""
+  "status": "selesai",
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "make_purchase_receipt PO -> PR di erp_buying::mappers, tes po_mappers.rs, CI hijau. Order subkontrak ditolak (SUB-06-001)."
  },
  {
   "id": "BUY-06-005",

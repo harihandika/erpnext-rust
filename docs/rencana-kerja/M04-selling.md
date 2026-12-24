@@ -59,7 +59,7 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
-| SEL-04-001 | - | Port `selling/doctype/sales_order/mapper.py` | L | 3 | `erp_selling` | SEL-01-002, TRX-04-001 | 1262 baris Python |
+| SEL-04-001 | dikerjakan | Port `selling/doctype/sales_order/mapper.py` | L | 3 | `erp_selling` | SEL-01-002, TRX-04-001 | Bagian make_delivery_note dan make_sales_invoice dari mapper.py ada di erp_selling::mappers. |
 | SEL-04-002 | - | Port `selling/page/point_of_sale/point_of_sale.py` | L | 3 | `erp_selling` | SEL-01-002, TRX-04-001 | 753 baris Python |
 | SEL-04-003 | - | Port `selling/doctype/customer/customer_overview.py` | M | 2 | `erp_party` | SEL-01-001 | 529 baris Python |
 | SEL-04-004 | - | Port `selling/doctype/quotation/mapper.py` | M | 3 | `erp_selling` | SEL-01-002, TRX-04-001 | 351 baris Python |
@@ -98,13 +98,13 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | SEL-06-007 | - | `make_revision`: Quotation -> Quotation | S | 3 | `erp_selling` | FRM-04-002, SEL-05-004 | Crate ditentukan oleh DocType tujuan |
 | SEL-06-008 | - | `create_pick_list`: Sales Order -> Pick List | S | 3 | `erp_stock` | FRM-04-002, SEL-05-005, STK-05-007 | Crate ditentukan oleh DocType tujuan |
 | SEL-06-009 | - | `get_mapped_subcontracting_inward_order`: Sales Order -> Subcontracting Inward Order | S | 4 | `erp_subcontracting` | FRM-04-002, SEL-05-005, SUB-05-001 | Crate ditentukan oleh DocType tujuan |
-| SEL-06-010 | - | `make_delivery_note`: Sales Order -> ? | S | 3 | `erp_selling` | FRM-04-002, SEL-05-005 | Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya |
+| SEL-06-010 | dikerjakan | `make_delivery_note`: Sales Order -> ? | S | 3 | `erp_selling` | FRM-04-002, SEL-05-005 | make_delivery_note diport (erp_selling::mappers, tes so_mappers.rs, CI hijau). Ditolak: target_doc, for_reserved_stock dengan reservasi terbuka, Product Bundle. |
 | SEL-06-011 | - | `make_maintenance_schedule`: Sales Order -> Maintenance Schedule | S | 5 | `erp_maintenance` | FRM-04-002, SEL-05-005, MNT-05-001 | Crate ditentukan oleh DocType tujuan |
 | SEL-06-012 | - | `make_maintenance_visit`: Sales Order -> Maintenance Visit | S | 5 | `erp_maintenance` | FRM-04-002, SEL-05-005, MNT-05-002 | Crate ditentukan oleh DocType tujuan |
 | SEL-06-013 | - | `make_material_request`: Sales Order -> Material Request | S | 3 | `erp_stock` | FRM-04-002, SEL-05-005, STK-05-005 | Crate ditentukan oleh DocType tujuan |
 | SEL-06-014 | - | `make_project`: Sales Order -> Project | S | 4 | `erp_projects` | FRM-04-002, SEL-05-005, PRJ-02-003 | Crate ditentukan oleh DocType tujuan |
 | SEL-06-015 | - | `make_purchase_order`: Sales Order -> Purchase Order | S | 3 | `erp_buying` | FRM-04-002, SEL-05-005, BUY-05-001 | Crate ditentukan oleh DocType tujuan |
-| SEL-06-016 | - | `make_sales_invoice`: Sales Order -> Sales Invoice | S | 3 | `erp_accounts` | FRM-04-002, SEL-05-005, ACC-05-029 | Crate ditentukan oleh DocType tujuan |
+| SEL-06-016 | dikerjakan | `make_sales_invoice`: Sales Order -> Sales Invoice | S | 3 | `erp_accounts` | FRM-04-002, SEL-05-005, ACC-05-029 | make_sales_invoice diport (sisa tagihan, kelonggaran, debit_to, uang muka, termin; CI hijau). Ditolak: target_doc, Product Bundle, SO subkontrak. |
 
 ## SEL-07 Laporan
 

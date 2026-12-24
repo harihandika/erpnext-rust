@@ -37,13 +37,13 @@ Fase (0-5)
 
 | Fase | Crate | Tugas | Selesai | Poin | Poin selesai |
 |---|---|---|---|---|---|
-| 0 | `erp_quality`, `frappe_core` | 68 | 40 | 243 | 129 |
+| 0 | `erp_quality`, `frappe_core` | 68 | 41 | 243 | 130 |
 | 1 | `erp_accounts_core`, `erp_setup`, `erp_stock_core` | 321 | 55 | 873 | 97 |
 | 2 | `erp_crm`, `erp_party`, `erp_transactions` | 130 | 42 | 424 | 90 |
-| 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 41 | 1889 | 130 |
+| 3 | `erp_accounts`, `erp_buying`, `erp_selling`, `erp_stock` | 559 | 42 | 1889 | 131 |
 | 4 | `erp_assets`, `erp_manufacturing`, `erp_projects`, `erp_subcontracting` | 301 | 23 | 972 | 36 |
 | 5 | `erp_bulk_transaction`, `erp_communication`, `erp_edi`, `erp_integrations`, `erp_maintenance`, `erp_portal`, `erp_regional`, `erp_support`, `erp_telephony`, `erp_utilities` | 138 | 27 | 253 | 31 |
-| **Total** | | **1517** | **228** | **4654** | **513** |
+| **Total** | | **1517** | **230** | **4654** | **515** |
 
 ## Progres
 
@@ -275,6 +275,8 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | BUY-02-004 | selesai | 2026-12-22 | Master: Supplier Scorecard Standing | Tanpa logika tulis di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_buying/tests/plain.rs (memory+PG). |
 | BUY-03-001 | dikerjakan | 2026-12-22 | Settings: Buying Settings | Validasi: crates/erp_buying/src/settings.rs, tests/settings.rs (memory+PG). Belum: property setter naming series Supplier. |
 | BUY-05-001 | dikerjakan | 2026-12-22 | Transaksi: Purchase Order | erp_buying::purchase_order: validasi, total/pajak, status; received_qty/per_received dari Purchase Receipt dan per_billed dari Purchase Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). 24 Des 2026 (`8d88f49`, belum lulus CI): validasi memanggil set_missing_values (harga Item Price, nilai bawaan Supplier) dan accounts_controller::validate (supplier ditahan, jadwal pembayaran, Pricing Rule transaksi); anggaran (budget_controller) diperiksa saat submit, pengendali anggaran lama ditolak. Belum: Material Request/Supplier Quotation, Bin ordered_qty, subkontrak, tutup/tahan, differential test. |
+| BUY-06-002 | dikerjakan | 2026-12-25 | `get_mapped_purchase_invoice`: Purchase Order -> ? | make_purchase_invoice PO -> PI diport, CI hijau. Subkontrak ditolak; PI dari PO yang sudah diterima ditolak controller PI (FIFO belum). |
+| BUY-06-004 | selesai | 2026-12-25 | `make_purchase_receipt`: Purchase Order -> Purchase Receipt | make_purchase_receipt PO -> PR di erp_buying::mappers, tes po_mappers.rs, CI hijau. Order subkontrak ditolak (SUB-06-001). |
 | COM-01-001 | selesai | 2026-12-22 | Model 2 DocType (1 child table) untuk `erp_communication` | Struct dibangkitkan di crates/erp_communication/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | COM-02-001 | selesai | 2026-12-22 | Master: Communication Medium | Logika controller Python diport penuh: crates/erp_communication/src/masters.rs; test tests/masters.rs (memory+PG). |
 | CRM-01-001 | selesai | 2026-12-22 | Model 28 DocType (13 child table) untuk `erp_crm` | Struct dibangkitkan di crates/erp_crm/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
@@ -318,7 +320,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | EDI-02-002 | dikerjakan | 2026-12-22 | Master: Common Code | Validasi tautan unik: crates/erp_edi/src/common_code.rs, tests/common_code.rs (memory+PG). Belum: impor genericode. |
 | FRM-01-001 | selesai | 2026-12-21 | Workspace Cargo, CI (fmt, clippy, test), konvensi error dan logging | Workspace (edition 2024, lint workspace), rust-toolchain, rustfmt, CI GitHub Actions (fmt, clippy -D warnings, test), frappe_core::Error dan frappe_core::logging. |
 | FRM-01-002 | selesai | 2026-12-22 | Konfigurasi site/tenant (satu site = satu database), secrets, environment | frappe_core::conf: SiteConfig (common_site_config + site_config), DbConfig dengan override FRAPPE_DB_* seperti Python, encryption_key untuk secret; satu site per proses (erpnext-server). Teruji di tes unit dan bench CI. |
-| FRM-01-003 | menunggu keputusan | 2026-12-21 | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | Database diputuskan (docs/keputusan/ADR-001-database.md): DB bersama dulu, skema baru menyusul. Frontend (API Frappe vs UI baru) belum diputuskan. |
+| FRM-01-003 | selesai | 2026-12-25 | Keputusan arsitektur tertulis: strategi migrasi, codegen vs runtime, frontend (lihat README) | Database: ADR-001. Frontend: diganti UI baru (ADR-005). Teknologi UI belum dipilih. |
 | FRM-02-001 | selesai | 2026-12-21 | Parser JSON DocType: field, tipe, opsi, permission, flag (istable, issingle, is_tree, is_submittable) | frappe_meta::DocType/DocField/DocPerm; diuji terhadap 537 DocType ERPNext asli. |
 | FRM-02-002 | selesai | 2026-12-21 | Codegen struct Rust + child table dari JSON DocType (build script) | frappe_meta::codegen + run_build_script; kode untuk 537 DocType lolos parse syn. Struct punya field `extra` (custom field) dan konstanta DOCTYPE_JSON. |
 | FRM-02-003 | selesai | 2026-12-21 | Tipe field: Data, Link, Dynamic Link, Select, Currency, Float, Int, Check, Date, Datetime, Text, JSON, Table, Attach | frappe_meta::FieldType (46 tipe, dicocokkan dengan frappe/model/__init__.py) dan serde helper nilai gaya Frappe. |
@@ -354,7 +356,7 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | FRM-10-001 | selesai | 2026-12-22 | DocType bawaan: Currency, Country, Language, Gender, Salutation | frappe_core::doctypes (codegen dari JSON frappe/frappe) + builtin::register: Currency, Country (kode ISO alpha-2), Language (regex, default pengguna), Gender, Salutation. Belum: impor data negara/mata uang/bahasa bawaan. Tes builtin. |
 | FRM-10-002 | selesai | 2026-12-22 | DocType bawaan: Address, Contact, Dynamic Link (relasi ke Customer/Supplier/Lead) | Address (autoname, link dari kontak pemilik, alamat utama/pengiriman tunggal), Contact (nama lengkap, email/telepon utama, tautan User, kontak utama tunggal), Dynamic Link (link_title, dedup). Belum: template alamat Jinja, API get_default_address/address_query. |
 | FRM-10-003 | selesai | 2026-12-22 | DocType bawaan: UTM Campaign/Source/Medium, Module Def, Error Log, Event | UTM Campaign/Source/Medium, Module Def, Error Log, Event (validate). Belum: komunikasi/pengulangan/sinkron Google Event, validate_placement Module Def. |
-| FRM-11-001 | dikerjakan | 2026-12-22 | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | tools/golden/frappe_stub.py menjalankan fungsi Python Frappe/ERPNext asli (lewat AST, frappe tiruan) untuk membuat golden test; dipakai money.py. Belum: perbandingan GL/SLE ujung ke ujung dengan ERPNext berjalan. |
+| FRM-11-001 | dikerjakan | 2026-12-25 | Harness differential test: jalankan skenario yang sama di ERPNext Python dan Rust, bandingkan GL/SLE/total | tools/bench/flow.py + langkah bench.yml: uji banding alur beli-jual Rust vs Python. Run pertama 51685529634: 18 beda, belum diperbaiki. Belum: pajak, termin, uang muka, retur, multi mata uang. |
 | INT-01-001 | selesai | 2026-12-22 | Model 1 DocType (0 child table) untuk `erp_integrations` | Struct dibangkitkan di crates/erp_integrations/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | MFG-01-001 | selesai | 2026-12-22 | Model 53 DocType (34 child table) untuk `erp_manufacturing` | Struct dibangkitkan di crates/erp_manufacturing/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | MFG-02-001 | selesai | 2026-12-22 | Master: Downtime Entry | Logika controller diport penuh: crates/erp_manufacturing/src/downtime.rs, tests/downtime.rs (memory+PG). |
@@ -411,7 +413,10 @@ Status tugas dicatat di [`status.json`](status.json) (nilai: `selesai`, `dikerja
 | SEL-02-004 | dikerjakan | 2026-12-22 | Master: Party Specific Item | Validasi unik: crates/erp_selling/src/settings.rs, tests/settings.rs (memory+PG). Belum: fungsi pencarian item per pihak. |
 | SEL-02-005 | selesai | 2026-12-22 | Master: Sales Partner Type | Tanpa logika di Python; penamaan, field wajib, baca, hapus diuji: crates/erp_selling/tests/plain.rs (memory+PG). |
 | SEL-03-002 | dikerjakan | 2026-12-22 | Settings: Selling Settings | Default global: crates/erp_selling/src/settings.rs, tests/settings.rs (memory+PG). Belum: property setter on_update dan peringatan price list. |
+| SEL-04-001 | dikerjakan | 2026-12-25 | Port `selling/doctype/sales_order/mapper.py` | Bagian make_delivery_note dan make_sales_invoice dari mapper.py ada di erp_selling::mappers. |
 | SEL-05-005 | dikerjakan | 2026-12-22 | Transaksi: Sales Order | erp_selling::sales_order: validasi, total/pajak, status; delivered_qty/per_delivered dari Delivery Note dan billed_amt/per_billed dari Sales Invoice, batas kelebihan: erp_accounts/tests/buy_sell_cycle.rs (memory+PG). 24 Des 2026 (`8d88f49`, belum lulus CI): validasi memanggil set_missing_values (harga Item Price, nilai bawaan Customer), accounts_controller::validate (jadwal pembayaran, Pricing Rule transaksi), komisi/tim sales, dan selling_controller::validate. Belum: Quotation, reservasi, Bin reserved_qty, batas kredit, tutup/tahan, differential test. |
+| SEL-06-010 | dikerjakan | 2026-12-25 | `make_delivery_note`: Sales Order -> ? | make_delivery_note diport (erp_selling::mappers, tes so_mappers.rs, CI hijau). Ditolak: target_doc, for_reserved_stock dengan reservasi terbuka, Product Bundle. |
+| SEL-06-016 | dikerjakan | 2026-12-25 | `make_sales_invoice`: Sales Order -> Sales Invoice | make_sales_invoice diport (sisa tagihan, kelonggaran, debit_to, uang muka, termin; CI hijau). Ditolak: target_doc, Product Bundle, SO subkontrak. |
 | SET-01-001 | selesai | 2026-12-22 | Model 39 DocType (11 child table) untuk `erp_setup` | erp_setup: struct 40 DocType dibangkitkan dari JSON ERPNext; tabel PostgreSQL dibuat dari metadata dan round-trip semua DocType non-Single lulus. |
 | SET-01-002 | selesai | 2026-12-22 | Model 1 DocType (1 child table) untuk `erp_selling` | Struct dibangkitkan di crates/erp_selling/doctypes (tools/sync_models.py); round-trip tests/models.rs (memory+PG). |
 | SET-02-001 | dikerjakan | 2026-12-22 | Master: Authorization Rule | erp_setup::controllers: validate_rule, duplikat, master_name diuji. Belum: tes Python lengkap. |

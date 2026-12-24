@@ -5,7 +5,7 @@ Crate: `erp_party` (fase 2), `erp_accounts` (fase 3), `erp_buying` (fase 3), `er
 Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_setup`, `erp_stock_core`, `erp_crm`, `erp_transactions`, `erp_manufacturing`.
 
 **Jumlah tugas:** 64  
-**Selesai:** 4 tugas, 11 dari 155 poin  
+**Selesai:** 5 tugas, 12 dari 155 poin  
 **Total poin relatif:** 155  
 **Sebaran ukuran:** S 37, M 22, L 4, XL 1
 
@@ -87,9 +87,9 @@ Butuh crate lain selesai lebih dulu: `frappe_core`, `erp_accounts_core`, `erp_se
 | ID | Status | Tugas | Ukuran | Fase | Crate | Bergantung pada | Catatan |
 |---|---|---|---|---|---|---|---|
 | BUY-06-001 | - | `get_item_from_material_requests_based_on_supplier`: Material Request -> Request for Quotation | S | 3 | `erp_buying` | FRM-04-002, STK-05-005, BUY-05-002 | Crate ditentukan oleh DocType tujuan |
-| BUY-06-002 | - | `get_mapped_purchase_invoice`: Purchase Order -> ? | S | 3 | `erp_buying` | FRM-04-002, BUY-05-001 | Crate ditentukan oleh DocType tujuan; DocType tujuan tidak terbaca otomatis, cek kodenya |
+| BUY-06-002 | dikerjakan | `get_mapped_purchase_invoice`: Purchase Order -> ? | S | 3 | `erp_buying` | FRM-04-002, BUY-05-001 | make_purchase_invoice PO -> PI diport, CI hijau. Subkontrak ditolak; PI dari PO yang sudah diterima ditolak controller PI (FIFO belum). |
 | BUY-06-003 | - | `get_mapped_subcontracting_order`: Purchase Order -> Subcontracting Order | S | 4 | `erp_subcontracting` | FRM-04-002, BUY-05-001, SUB-05-002 | Crate ditentukan oleh DocType tujuan |
-| BUY-06-004 | - | `make_purchase_receipt`: Purchase Order -> Purchase Receipt | S | 3 | `erp_stock` | FRM-04-002, BUY-05-001, STK-05-008 | Crate ditentukan oleh DocType tujuan |
+| BUY-06-004 | selesai | `make_purchase_receipt`: Purchase Order -> Purchase Receipt | S | 3 | `erp_stock` | FRM-04-002, BUY-05-001, STK-05-008 | make_purchase_receipt PO -> PR di erp_buying::mappers, tes po_mappers.rs, CI hijau. Order subkontrak ditolak (SUB-06-001). |
 | BUY-06-005 | - | `make_supplier_quotation_from_rfq`: Request for Quotation -> Supplier Quotation | S | 3 | `erp_buying` | FRM-04-002, BUY-05-002, BUY-05-003 | Crate ditentukan oleh DocType tujuan |
 | BUY-06-006 | - | `make_purchase_invoice`: Supplier Quotation -> Purchase Invoice | S | 3 | `erp_accounts` | FRM-04-002, BUY-05-003, ACC-05-026 | Crate ditentukan oleh DocType tujuan |
 | BUY-06-007 | - | `make_purchase_order`: Supplier Quotation -> Purchase Order | S | 3 | `erp_buying` | FRM-04-002, BUY-05-003, BUY-05-001 | Crate ditentukan oleh DocType tujuan |
