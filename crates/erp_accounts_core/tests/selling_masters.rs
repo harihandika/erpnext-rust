@@ -26,7 +26,7 @@ fn pricing_rule_keeps_only_selected_fields() -> Result<()> {
     let rule = |extra: Value| -> Result<PricingRule> {
         let mut doc = json!({"title": "Diskon", "apply_on": "Item Group",
             "price_or_product_discount": "Price", "rate_or_discount": "Discount Percentage",
-            "discount_percentage": 10, "rate": 5000, "selling": 1, "naming_series": "PRLE-.####",
+            "discount_percentage": 10, "rate": 5000, "selling": 1, "naming_series": "PRLE-.####", "currency": "IDR",
             "item_groups": [{"item_group": "Jasa"}]});
         for (key, value) in extra.as_object().into_iter().flatten() {
             doc[key] = value.clone();
