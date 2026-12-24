@@ -255,6 +255,81 @@ impl Billing {
         }))
     }
 
+    /// `get_billing_heatmap`: satu sel per hari selama 12 bulan sejak bulan pertama langganan.
+    pub fn billing_heatmap(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Value>> {
+        let today = ctx.now().date();
+        let filters = [("subscription", Value::from(self.0.base.name.as_str()))];
+        let mut invoices = ctx.store.find(self.invoice_doctype(), &filters)?;
+        invoices.sort_by_key(|r| date(r, "from_date"));
+        let docstatus = |r: &Row| r.get("docstatus").map_or(0, |v| frappe_core::num::cint(v, 0));
+        let credited: Vec<String> = invoices
+            .iter()
+            .filter(|r| flag(r, "is_return") && docstatus(r) == 1)
+            .map(|r| text(r, "return_against").to_string())
+            .collect();
+        // (awal, akhir, invoice, nilai, status)
+        let mut periods: Vec<(NaiveDate, NaiveDate, Option<String>, f64, &str)> = Vec::new();
+        for invoice in &invoices {
+            let (Some(from), Some(to)) = (date(invoice, "from_date"), date(invoice, "to_date")) else {
+                continue;
+            };
+            if flag(invoice, "is_return") {
+                continue;
+            }
+            let name = text(invoice, "name").to_string();
+            let status = if docstatus(invoice) == 2 {
+                "cancelled"
+            } else if credited.contains(&name) {
+                "refunded"
+            } else if text(invoice, "status") == "Paid" {
+                "paid"
+            } else if date(invoice, "due_date").is_some_and(|d| d < today) {
+                "overdue"
+            } else {
+                "unpaid"
+            };
+            periods.push((from, to, Some(name), num(invoice, "grand_total"), status));
+        }
+        // periode berjalan dan sesudahnya yang belum ditagih
+        let open = self
+            .0
+            .next_billing_period_start
+            .zip(self.0.next_billing_period_end);
+        let ends = self.0.end_date;
+        if let Some((start, end)) = open.filter(|(start, _)| ends.is_none_or(|limit| *start <= limit)) {
+            let mut upcoming = vec![(start, end)];
+            let after = plus_days(end, 1);
+            if ends.is_none_or(|limit| after <= limit) {
+                upcoming.push((after, self.period_end(ctx, after)?));
+            }
+            for (from, to) in upcoming {
+                if !periods.iter().any(|p| p.0 == from && p.1 == to) {
+                    periods.push((from, to, None, 0.0, "planned"));
+                }
+            }
+        }
+        let first = self.0.start_date.unwrap_or(today);
+        let start = first.with_day(1).unwrap_or(first);
+        let end = last_day(plus_months(start, 11));
+        let mut cells = Vec::new();
+        let mut day = start;
+        while day <= end {
+            let cell = match periods.iter().find(|p| p.0 <= day && day <= p.1) {
+                Some((from, to, invoice, amount, status)) => json!({
+                    "date": day.to_string(), "period_start": from.to_string(), "period_end": to.to_string(),
+                    "invoice": invoice, "amount": crate::common::json(*amount), "status": status,
+                }),
+                None => json!({
+                    "date": day.to_string(), "status": "planned", "invoice": null, "amount": 0.0,
+                    "period_start": null, "period_end": null,
+                }),
+            };
+            cells.push(cell);
+            day = plus_days(day, 1);
+        }
+        Ok(cells)
+    }
+
     /// Invoice tersubmit yang belum `Paid`.
     fn outstanding(&self, ctx: &mut Ctx<'_>) -> Result<Vec<Row>> {
         Ok(self
@@ -815,6 +890,15 @@ pub fn register(reg: &mut Registry) {
         Method::new(|ctx: &mut Ctx<'_>, args: Row| {
             load(ctx, &args)?.force_fetch(ctx)?;
             Ok(Value::Null)
+        }),
+    );
+    reg.whitelist(
+        "erpnext.accounts.doctype.subscription.subscription.get_billing_heatmap",
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| {
+            let name = args.get("name").and_then(Value::as_str).unwrap_or("");
+            require(ctx, Subscription::DOCTYPE, Perm::Read, name)?;
+            let subscription: Billing = document::get(ctx, name)?;
+            Ok(Value::from(subscription.billing_heatmap(ctx)?))
         }),
     );
     reg.scheduler_event(

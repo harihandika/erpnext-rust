@@ -627,6 +627,84 @@ fn with_doc(ctx: &mut Ctx<'_>, args: &Row, action: Action) -> Result<Value> {
     Ok(serde_json::to_value(&doc)?)
 }
 
+/// Baris pertama argumen daftar (objek JSON atau teks JSON).
+fn first_of(args: &Row, key: &str) -> Result<Row> {
+    let value = match args.get(key) {
+        Some(Value::String(text)) => serde_json::from_str::<Value>(text)?,
+        Some(other) => other.clone(),
+        None => Value::Null,
+    };
+    Ok(value
+        .as_array()
+        .and_then(|rows| rows.first())
+        .and_then(Value::as_object)
+        .map(|row| row.clone().into_iter().collect())
+        .unwrap_or_default())
+}
+
+/// `calculate_difference_on_allocation_change`: selisih kurs antara pembayaran dan faktur atas jumlah yang
+/// dialokasikan. Nol bila akun pihak bermata uang company.
+fn difference_on_allocation(ctx: &mut Ctx<'_>, args: &Row) -> Result<Value> {
+    require(ctx, "Payment Reconciliation", Perm::Write, "")?;
+    let doc: Row = doc_arg(args)?;
+    let (payment, invoice) = (first_of(args, "payment_entry")?, first_of(args, "invoice")?);
+    let account = row_of(ctx, "Account", text(&doc, "receivable_payable_account"))?;
+    let company = row_of(ctx, "Company", text(&doc, "company"))?;
+    if text(&account, "account_currency") == text(&company, "default_currency") {
+        return Ok(number(0.0));
+    }
+    let value = |row: &Row, key: &str| row.get(key).map_or(0.0, |v| float(frappe_core::num::flt(v)));
+    let kind = text(&invoice, "invoice_type").to_string();
+    let invoice_rate = value(
+        &row_of(ctx, &kind, text(&invoice, "invoice_number"))?,
+        "conversion_rate",
+    );
+    let reference = text(&payment, "reference_type").to_string();
+    let payment_rate = if matches!(reference.as_str(), "Sales Invoice" | "Purchase Invoice") {
+        value(
+            &row_of(ctx, &reference, text(&payment, "reference_name"))?,
+            "conversion_rate",
+        )
+    } else {
+        match value(&payment, "exchange_rate") {
+            0.0 => 1.0,
+            rate => rate,
+        }
+    };
+    let allocated = value(args, "allocated_amount");
+    let money = crate::common::Money::of(ctx);
+    Ok(number(money.flt((payment_rate - invoice_rate) * allocated)))
+}
+
+/// `get_queries_for_dimension_filters`: filter pencarian tiap Accounting Dimension.
+fn dimension_queries(ctx: &mut Ctx<'_>, args: &Row) -> Result<Value> {
+    require(ctx, "Payment Reconciliation", Perm::Read, "")?;
+    if !ctx.registry.has("Accounting Dimension") {
+        return Ok(Value::from(Vec::<Value>::new()));
+    }
+    let company = text(args, "company");
+    let mut out = Vec::new();
+    for dimension in ctx
+        .store
+        .find("Accounting Dimension", &[("disabled", Value::from(0))])?
+    {
+        let doctype = text(&dimension, "document_type");
+        if !ctx.registry.has(doctype) {
+            continue;
+        }
+        let meta = ctx.doctype(doctype)?;
+        let mut filters = serde_json::Map::new();
+        if !company.is_empty() && meta.fields.iter().any(|f| f.fieldname == "company") {
+            filters.insert("company".into(), Value::from(company));
+        }
+        if meta.is_tree {
+            filters.insert("is_group".into(), Value::from(0));
+        }
+        out.push(serde_json::json!({"fieldname": dimension.get("fieldname"), "filters": filters}));
+    }
+    Ok(Value::from(out))
+}
+
 /// Endpoint Payment Reconciliation.
 pub fn register(reg: &mut Registry) {
     reg.whitelist(
@@ -641,6 +719,14 @@ pub fn register(reg: &mut Registry) {
     reg.whitelist(
         &format!("{PATH}.reconcile"),
         Method::new(|ctx: &mut Ctx<'_>, args: Row| with_doc(ctx, &args, reconcile)).methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{PATH}.calculate_difference_on_allocation_change"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| difference_on_allocation(ctx, &args)).methods(&["POST"]),
+    );
+    reg.whitelist(
+        &format!("{PATH}.get_queries_for_dimension_filters"),
+        Method::new(|ctx: &mut Ctx<'_>, args: Row| dimension_queries(ctx, &args)),
     );
     reg.whitelist(
         &format!("{PATH}.is_auto_process_enabled"),
