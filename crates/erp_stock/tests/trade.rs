@@ -712,7 +712,10 @@ fn partial_purchase_return_takes_back_its_share_of_valuation_charges() -> Result
     let mut back: PurchaseReceipt = draft_return(draft, -5)?;
     document::insert(&mut ctx, &mut back)?;
     document::submit(&mut ctx, &mut back)?;
-    assert_eq!(back.taxes[0].tax_amount, Decimal::from(-250));
+    assert_eq!(
+        frappe_core::num::flt(&back.taxes[0]["tax_amount"]),
+        Decimal::from(-250)
+    );
     assert_eq!(
         balances(&mut ctx)?,
         [("Persediaan", 5250), ("Belum Ditagih", -5000), ("Ongkos", -250)]
