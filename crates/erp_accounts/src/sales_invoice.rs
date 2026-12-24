@@ -144,6 +144,18 @@ impl SalesInvoice {
         Ok(())
     }
 
+    /// `set_missing_values` untuk form: POS Profile, item dan pihak, lalu akun piutang dari Company.
+    pub(crate) fn fill_missing(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        self.set_posting_date(ctx);
+        pos::apply_profile(ctx, self)?;
+        through_json(self, |doc| {
+            clear_unset_prices(doc);
+            set_missing_values(ctx, Self::DOCTYPE, doc, true)
+        })?;
+        self.set_defaults(ctx)?;
+        pos::set_payment_accounts(ctx, self)
+    }
+
     fn reject_unsupported(&self) -> Result<()> {
         for (used, what) in [
             (self.update_stock, "Update Stock"),
