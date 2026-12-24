@@ -343,7 +343,7 @@ fn get_items_from_order() -> Result<()> {
     let po: PurchaseOrder = submit(&mut ctx, order(&[("A", 1, 1000), ("B", 2, 500)]))?;
     let (one, two) = (po.items[0].base.name.clone(), po.items[1].base.name.clone());
 
-    let picked = make_purchase_receipt(&mut ctx, &po.base.name, None, &[two.clone()])?;
+    let picked = make_purchase_receipt(&mut ctx, &po.base.name, None, std::slice::from_ref(&two))?;
     assert_eq!(qtys(&picked), [Decimal::from(2)]);
     // baris yang sudah ada di draf tidak dipetakan dua kali
     let merged = make_purchase_receipt(&mut ctx, &po.base.name, Some(picked), &[])?;
@@ -362,7 +362,7 @@ fn get_items_from_order() -> Result<()> {
     assert_eq!(qtys(&via_api), [Decimal::from(1)]);
 
     // qty baris pertama tertagih penuh dengan rate lebih rendah
-    let invoice = get_mapped_purchase_invoice(&mut ctx, &po.base.name, None, &[one.clone()])?;
+    let invoice = get_mapped_purchase_invoice(&mut ctx, &po.base.name, None, std::slice::from_ref(&one))?;
     assert_eq!(qtys(&invoice), [Decimal::from(1)]);
     save::<PurchaseInvoice>(&mut ctx, with_value(invoice, 0, "rate", 400))?;
     // nilainya belum tertagih penuh, jadi barisnya tetap ikut dengan qty 0
