@@ -201,7 +201,7 @@ impl PurchaseInvoice {
             if item.qty.is_zero() {
                 return throw(format!("Row #{}: Quantity cannot be zero", i + 1));
             }
-            if item.qty.is_sign_negative() {
+            if item.qty.is_sign_negative() && !self.is_return {
                 return throw(format!("Row #{}: Quantity must be positive", i + 1));
             }
             // `set_expense_account`: item stok pada perpetual inventory selalu ke Stock Received But Not Billed,

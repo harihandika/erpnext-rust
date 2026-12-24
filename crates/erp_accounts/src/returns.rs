@@ -113,7 +113,7 @@ pub(crate) fn validate(ctx: &mut Ctx<'_>, doc: &Return<'_>, lines: &[Line]) -> R
         if *qty < 0.0 {
             any_negative = true;
         }
-        if code.is_empty() || *qty > 0.0 {
+        if code.is_empty() {
             continue;
         }
         let matches = |row: &Row, key: &str| {
@@ -127,6 +127,9 @@ pub(crate) fn validate(ctx: &mut Ctx<'_>, doc: &Return<'_>, lines: &[Line]) -> R
             return throw(format!(
                 "Row # {idx}: Returned Item {code} does not exist in {doctype} {against}"
             ));
+        }
+        if *qty > 0.0 {
+            return throw(format!("Row # {idx}: Qty must be negative in return document"));
         }
         let billed: f64 = found.iter().map(|r| num(r, "qty") * factor(r)).sum();
         let mut done: f64 = returned

@@ -198,7 +198,7 @@ impl SalesInvoice {
             if item.qty.is_zero() {
                 return throw(format!("Row #{}: Quantity cannot be zero", i + 1));
             }
-            if item.qty.is_sign_negative() {
+            if item.qty.is_sign_negative() && !self.is_return {
                 return throw(format!("Row #{}: Quantity must be positive", i + 1));
             }
             if set(&item.income_account).is_none() {
