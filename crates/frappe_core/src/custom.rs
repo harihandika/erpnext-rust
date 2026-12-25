@@ -223,7 +223,20 @@ fn bump() {
 /// Property Setter lalu menyalin registri (profil bench 25 Des: 31 dari 45 ms per permintaan).
 #[derive(Default)]
 pub struct Cache {
-    slot: Mutex<Option<(Instant, u64, Option<Arc<Registry>>)>>,
+    slot: Mutex<Option<Cached>>,
+}
+
+/// Satu hasil [`apply`] beserta kapan dan pada [`EPOCH`] berapa dibuat.
+struct Cached {
+    at: Instant,
+    epoch: u64,
+    found: Option<Arc<Registry>>,
+}
+
+impl std::fmt::Debug for Cache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cache").finish_non_exhaustive()
+    }
 }
 
 impl Cache {
@@ -236,14 +249,17 @@ impl Cache {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
-            .filter(|(at, seen, _)| *seen == epoch && at.elapsed() < CACHE_TTL)
-            .map(|(_, _, found)| found.clone());
+            .filter(|c| c.epoch == epoch && c.at.elapsed() < CACHE_TTL)
+            .map(|c| c.found.clone());
         if let Some(found) = cached {
             return Ok(found);
         }
         let found = apply(store, registry)?.map(Arc::new);
-        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((Instant::now(), epoch, found.clone()));
+        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(Cached {
+            at: Instant::now(),
+            epoch,
+            found: found.clone(),
+        });
         Ok(found)
     }
 }
