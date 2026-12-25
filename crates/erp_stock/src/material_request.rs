@@ -3,15 +3,20 @@
 //!
 //! Status mengikuti `status_map`; submit/cancel/stop memperbarui `indented_qty` Bin dan `requested_qty` Sales Order;
 //! Stock Entry (Transfer/Issue) memperbarui `ordered_qty` dan `per_ordered` lewat [`update_from_stock_entry`].
+//! Saat submit, anggaran permintaan Purchase diperiksa (`BudgetValidation`).
 //!
-//! Belum: Production Plan, Work Order, Job Card, Budget, syarat `validate_with_previous_doc` Sales Order, harga dari
-//! Price List (`price_list_rate`), jadwal reorder otomatis, dan fungsi pembuatan dokumen turunan.
+//! Belum: Production Plan, Work Order, Job Card, pengendali anggaran lama (`use_legacy_budget_controller`, ditolak
+//! bila company punya anggaran), `expense_account`/`cost_center` baris dari default item, syarat
+//! `validate_with_previous_doc` Sales Order, harga dari Price List (`price_list_rate`), jadwal reorder otomatis, dan
+//! fungsi pembuatan dokumen turunan.
 
 use erp_setup::controllers::validate_uoms_are_enabled;
 use erp_stock_core::ledger::get_or_make_bin;
 use erp_stock_core::putaway::py_float;
+use erp_transactions::budget_controller;
 use erp_transactions::status_updater::{UpdateRule, get_status, set_status, update_qty};
 use erp_transactions::uom::conversion_factor;
+use erp_transactions::value::setting_flag;
 use frappe_core::document::Controller;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::rust_decimal::prelude::ToPrimitive;
@@ -139,6 +144,33 @@ fn status_of(doc: &MaterialRequest, ctx: &Ctx<'_>) -> Result<String> {
 fn price_list_usable(ctx: &mut Ctx<'_>, name: &str) -> Result<bool> {
     let row = row_of(ctx, "Price List", name)?;
     Ok(flag(&row, "enabled") && flag(&row, "buying"))
+}
+
+/// `on_submit`: `validate_budget` (`BuyingController`) untuk permintaan Purchase bila ada Budget tersubmit yang
+/// berlaku untuk Material Request. Pengendali anggaran lama belum diport, jadi bila Accounts Settings memilihnya dan
+/// company punya anggaran, submit ditolak (seperti Purchase Order).
+fn validate_budget(ctx: &mut Ctx<'_>, doc: &MaterialRequest) -> Result<()> {
+    if doc.kind() != "Purchase" || !ctx.registry.has("Budget") {
+        return Ok(());
+    }
+    let applicable = [
+        ("applicable_on_material_request", Value::from(1)),
+        ("docstatus", Value::from(1)),
+    ];
+    if ctx.store.find("Budget", &applicable)?.is_empty() {
+        return Ok(());
+    }
+    if setting_flag(ctx, "Accounts Settings", "use_legacy_budget_controller")? {
+        let filters = [
+            ("company", Value::from(s(&doc.company))),
+            ("docstatus", Value::from(1)),
+        ];
+        if ctx.store.find("Budget", &filters)?.is_empty() {
+            return Ok(());
+        }
+        return throw("Use Legacy Budget Controller (Accounts Settings) is not supported yet");
+    }
+    budget_controller::validate_document(ctx, MaterialRequest::DOCTYPE, &serde_json::to_value(doc)?)
 }
 
 impl MaterialRequest {
@@ -537,7 +569,8 @@ impl Controller for MaterialRequest {
 
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         update_requested_qty(ctx, &self.pairs())?;
-        self.update_sales_order(ctx)
+        self.update_sales_order(ctx)?;
+        validate_budget(ctx, self)
     }
 
     fn before_cancel(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {

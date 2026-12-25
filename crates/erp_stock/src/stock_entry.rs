@@ -10,9 +10,7 @@
 
 use std::collections::HashMap;
 
-use erp_accounts_core::general_ledger::{
-    Posting, PostingOptions, make_gl_entries, process_gl_map, reverse_gl_entries,
-};
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, process_gl_map, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::balance::ValuationMethod;
 use erp_stock_core::ledger::{
@@ -31,6 +29,7 @@ use frappe_core::num::flt;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
+use crate::budget::{make_gl_entries, make_stock_gl_entries};
 use crate::common::{Precision, decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::material_request::update_from_stock_entry;
 use crate::pick_list::{self, TransferLine, check_stock_entry};
@@ -846,7 +845,7 @@ impl StockEntry {
             extra.extend(self.variance_entries(ctx)?);
         }
         if extra.is_empty() {
-            return stock_gl::make_gl_entries(ctx, "Stock Entry", &doc, &options);
+            return make_stock_gl_entries(ctx, "Stock Entry", &doc, &options);
         }
         let accounts = stock_gl::get_inventory_account_map(ctx, &doc)?;
         let mut entries = stock_gl::compose(ctx, "Stock Entry", &doc, accounts, &options)?;

@@ -5,9 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use erp_accounts_core::general_ledger::{
-    Posting, PostingOptions, make_gl_entries, repost_payment_ledger, reverse_gl_entries,
-};
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, repost_payment_ledger};
 use erp_accounts_core::{GlEntry, PaymentLedgerEntry};
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
@@ -17,6 +15,7 @@ use frappe_core::method::Method;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Perm, Registry, Result};
 
+use crate::budget::{make_gl_entries, reverse_gl_entries};
 use crate::common::{doc_arg, flag, require, s, text, throw};
 use crate::{
     JournalEntry, PaymentEntry, PurchaseInvoice, RepostAccountingLedger, RepostPaymentLedger,

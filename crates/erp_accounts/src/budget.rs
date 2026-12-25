@@ -1,18 +1,24 @@
 //! Budget (ACC-05-005) dan Cost Center Allocation (ACC-05-007). Port validasi `budget.py` dan
 //! `cost_center_allocation.py`; pemecahan GL per alokasi ada di `erp_accounts_core::general_ledger`.
 //!
-//! Belum: pemeriksaan anggaran saat posting GL, Material Request, dan Purchase Order (`BudgetValidation` di
-//! `controllers/budget_controller.py` dan `validate_expense_against_budget`), `revise_budget`, dan laporan Budget
-//! Variance.
+//! Voucher akuntansi memposting GL lewat `make_gl_entries` dan `reverse_gl_entries` di sini, yang menambahkan cek
+//! anggaran `general_ledger.py`: `BudgetValidation` (`erp_transactions::budget_controller`) sebelum posting dan
+//! `validate_expense_against_budget` untuk tiap GL Entry yang dibuat.
+//!
+//! Belum: `validate_expense_against_budget` untuk Material Request dan Purchase Order (pengendali anggaran lama),
+//! cek cost center utama sebelum GL dipecah Cost Center Allocation (`distribute_gl_based_on_cost_center_allocation`),
+//! dan rincian pengeluaran pada pesan.
 
-use erp_accounts_core::general_ledger::dimension_fields;
+use erp_accounts_core::general_ledger::{self, Posting, PostingOptions, dimension_fields};
 use erp_accounts_core::{Account, GlEntry};
+use erp_transactions::budget_controller;
+use erp_transactions::value::setting_flag;
 use frappe_core::document::{self, Controller};
 use frappe_core::float::rounded;
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::{Datelike, Months, NaiveDate};
 use frappe_core::meta::rust_decimal::Decimal;
-use frappe_core::meta::serde_json::Value;
+use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::{cint, flt};
 use frappe_core::query::{self, Filter, ListQuery};
 use frappe_core::store::Row;
@@ -614,45 +620,128 @@ impl Controller for CostCenterAllocation {
     }
 }
 
-/// `validate_expense_against_budget` untuk baris GL voucher yang baru diposting: baris debit akun Expense
-/// diperiksa terhadap anggaran tersubmit tiap dimensinya (project, cost center, Accounting Dimension).
-///
-/// Belum: hitungan Purchase Order dan Material Request (`BudgetValidation`), rincian pengeluaran pada pesan, dan
-/// peringatan untuk aksi Warn (framework belum punya `msgprint`).
-pub(crate) fn validate_posted_expenses(
-    ctx: &mut Ctx<'_>,
-    voucher_type: &str,
-    voucher_no: &str,
-) -> Result<()> {
+const PCV: &str = "Period Closing Voucher";
+
+/// Ada Budget tersubmit (`frappe.db.count("Budget")`); tanpa itu tidak ada yang diperiksa.
+fn has_budget(ctx: &mut Ctx<'_>) -> Result<bool> {
     if !ctx.registry.has("Budget") {
-        return Ok(());
+        return Ok(false);
     }
     let submitted = [("docstatus", Value::from(1))];
-    if ctx.store.find("Budget", &submitted)?.is_empty() {
-        return Ok(());
-    }
+    Ok(!ctx.store.find("Budget", &submitted)?.is_empty())
+}
+
+/// GL Entry voucher yang belum dibatalkan.
+fn posted(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<Vec<Row>> {
     let filters = [
         ("voucher_type", Value::from(voucher_type)),
         ("voucher_no", Value::from(voucher_no)),
         ("is_cancelled", Value::from(0)),
     ];
+    ctx.store.find(GlEntry::DOCTYPE, &filters)
+}
+
+/// `make_gl_entries` (`general_ledger.py`) beserta cek anggarannya: `BudgetValidation(gl_map)` sebelum posting,
+/// kecuali Accounts Settings memilih pengendali anggaran lama (`use_legacy_budget_controller`), lalu
+/// `validate_expense_against_budget` untuk tiap GL Entry yang dibuat (`make_entry`, apa pun setting-nya). Period
+/// Closing Voucher tidak diperiksa.
+pub(crate) fn make_gl_entries(
+    ctx: &mut Ctx<'_>,
+    gl_map: Vec<Posting>,
+    options: PostingOptions,
+) -> Result<()> {
+    if gl_map.is_empty() {
+        return Ok(());
+    }
+    let voucher_type = s(&gl_map[0].entry.voucher_type).to_string();
+    let voucher_no = s(&gl_map[0].entry.voucher_no).to_string();
+    if voucher_type == PCV {
+        return general_ledger::make_gl_entries(ctx, gl_map, options);
+    }
+    if !setting_flag(ctx, "Accounts Settings", "use_legacy_budget_controller")? {
+        let mut rows = Vec::with_capacity(gl_map.len());
+        for posting in &gl_map {
+            rows.push(serde_json::to_value(&posting.entry)?);
+        }
+        budget_controller::validate_gl_map(ctx, &rows)?;
+    }
+    if !has_budget(ctx)? {
+        return general_ledger::make_gl_entries(ctx, gl_map, options);
+    }
+    // hanya entri yang dibuat posting ini, seperti `make_entry`
+    let before: Vec<String> = posted(ctx, &voucher_type, &voucher_no)?
+        .iter()
+        .map(|r| text(r, "name").to_string())
+        .collect();
+    general_ledger::make_gl_entries(ctx, gl_map, options)?;
+    let created: Vec<Row> = posted(ctx, &voucher_type, &voucher_no)?
+        .into_iter()
+        .filter(|r| !before.iter().any(|name| name == text(r, "name")))
+        .collect();
+    validate_expenses(ctx, &created)
+}
+
+/// `make_reverse_gl_entries` beserta `validate_expense_against_budget` dari `make_entry`. Entri pembalik ditandai
+/// `is_cancelled`, jadi hanya pembalik Journal Entry yang diperiksa: baris kredit beban yang dibalik menjadi debit
+/// menambah beban.
+pub(crate) fn reverse_gl_entries(
+    ctx: &mut Ctx<'_>,
+    voucher_type: &str,
+    voucher_no: &str,
+    options: PostingOptions,
+) -> Result<()> {
+    let mut reversed = Vec::new();
+    if voucher_type == "Journal Entry" && has_budget(ctx)? {
+        for mut entry in posted(ctx, voucher_type, voucher_no)? {
+            // baris bernilai nol tidak dibalik
+            let zero = [
+                "debit",
+                "credit",
+                "debit_in_account_currency",
+                "credit_in_account_currency",
+            ]
+            .into_iter()
+            .all(|key| entry.get(key).is_none_or(|v| flt(v).is_zero()));
+            if zero {
+                continue;
+            }
+            let (debit, credit) = (entry.get("debit").cloned(), entry.get("credit").cloned());
+            entry.insert("debit".into(), credit.unwrap_or(Value::Null));
+            entry.insert("credit".into(), debit.unwrap_or(Value::Null));
+            reversed.push(entry);
+        }
+    }
+    general_ledger::reverse_gl_entries(ctx, voucher_type, voucher_no, options)?;
+    validate_expenses(ctx, &reversed)
+}
+
+/// `validate_expense_against_budget` untuk baris GL: baris debit akun Expense diperiksa terhadap anggaran tersubmit
+/// tiap dimensinya (project, cost center, Accounting Dimension). Kredit yang melebihi debit mengurangi beban, jadi
+/// dilewati.
+///
+/// Belum: hitungan Purchase Order dan Material Request, rincian pengeluaran pada pesan, dan peringatan untuk aksi
+/// Warn.
+fn validate_expenses(ctx: &mut Ctx<'_>, entries: &[Row]) -> Result<()> {
+    if entries.is_empty() {
+        return Ok(());
+    }
     let mut dimensions = vec!["project".to_string(), "cost_center".to_string()];
     dimensions.extend(dimension_fields(ctx)?);
-    for entry in ctx.store.find(GlEntry::DOCTYPE, &filters)? {
+    for entry in entries {
         let number = |key: &str| entry.get(key).map_or(0.0, |v| float(flt(v)));
         if number("credit") > number("debit") {
             continue;
         }
-        let account = text(&entry, "account").to_string();
+        let account = text(entry, "account").to_string();
         if text(&row_of(ctx, "Account", &account)?, "root_type") != "Expense" {
             continue;
         }
-        let company = text(&entry, "company").to_string();
-        let Some(posting) = date_of(&entry, "posting_date") else {
+        let company = text(entry, "company").to_string();
+        let Some(posting) = date_of(entry, "posting_date") else {
             continue;
         };
         for field in &dimensions {
-            let value = text(&entry, field).to_string();
+            let value = text(entry, field).to_string();
             if !value.is_empty() {
                 validate_dimension(ctx, &company, &account, posting, field, &value)?;
             }

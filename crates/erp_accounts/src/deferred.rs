@@ -5,9 +5,7 @@
 //! dan retur belum ada sehingga tidak mengurangi nilai yang diakui.
 
 use erp_accounts_core::GlEntry;
-use erp_accounts_core::general_ledger::{
-    Posting, PostingOptions, make_gl_entries, reverse_gl_entries_against,
-};
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, reverse_gl_entries_against};
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocTypeInfo;
 use frappe_core::meta::chrono::{Datelike, Days, Months, NaiveDate};
@@ -16,6 +14,7 @@ use frappe_core::scheduler::Frequency;
 use frappe_core::store::Row;
 use frappe_core::{Ctx, Registry, Result, single};
 
+use crate::budget::make_gl_entries;
 use crate::common::{Money, decimal, flag, float, json as number, row_of, s, set, text, throw};
 use crate::{JournalEntry, ProcessDeferredAccounting};
 

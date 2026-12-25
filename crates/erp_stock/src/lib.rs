@@ -11,6 +11,7 @@ pub mod doctypes {
 
 pub mod action_api;
 pub mod bin_qty;
+mod budget;
 pub mod closing;
 mod common;
 pub mod company_restriction;
