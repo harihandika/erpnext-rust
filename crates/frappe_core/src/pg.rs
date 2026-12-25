@@ -40,6 +40,11 @@ pub struct PgStore {
     columns: HashMap<String, Columns>,
     /// Kapan cache `columns` terakhir dikosongkan; dipakai pool untuk membatasi umur cache.
     columns_since: Instant,
+    /// Ada transaksi terbuka (antara `begin` dan `commit`/`rollback`); cache baris hanya dipakai di sini.
+    in_txn: bool,
+    /// Hasil `find` dengan satu filter `name`, per `(doctype, name)`, selama satu transaksi. Dibuang saat tulis ke
+    /// DocType itu, SQL mentah, `begin`, `commit`, `rollback`, dan saat koneksi diambil dari pool.
+    rows: HashMap<(String, String), Vec<Row>>,
     temp_schema: Option<String>,
 }
 
@@ -241,6 +246,8 @@ impl PgStore {
             client,
             columns: HashMap::new(),
             columns_since: Instant::now(),
+            in_txn: false,
+            rows: HashMap::new(),
             temp_schema: None,
         }
     }
@@ -286,7 +293,15 @@ impl PgStore {
     /// Jalankan SQL mentah (DDL, fixture). Bukan untuk kode modul (ADR-001).
     pub fn execute(&mut self, sql: &str) -> Result<()> {
         self.columns.clear();
+        self.rows.clear();
         self.client.batch_execute(sql).map_err(db)
+    }
+
+    /// Buang baris DocType `doctype` dari cache baris.
+    fn forget(&mut self, doctype: &str) {
+        if !self.rows.is_empty() {
+            self.rows.retain(|(dt, _), _| dt != doctype);
+        }
     }
 
     /// Kolom tabel `table` di skema aktif, seperti `get_table_columns_description` Postgres Frappe, ditambah nama
@@ -377,6 +392,7 @@ impl PgStore {
             self.client.batch_execute(statement).map_err(db)?;
         }
         self.columns.remove(&dt.name);
+        self.rows.clear();
         Ok(sql)
     }
 
@@ -555,6 +571,8 @@ impl PgPool {
                     store.columns.clear();
                     store.columns_since = Instant::now();
                 }
+                store.rows.clear();
+                store.in_txn = false;
                 return Ok(self.lend(store));
             }
             if state.open < self.max_open {
@@ -840,6 +858,7 @@ impl Store for PgStore {
     }
 
     fn rename(&mut self, doctype: &str, old: &str, new: &str) -> Result<()> {
+        self.forget(doctype);
         let sql = format!(
             "update {} set \"name\" = $1::text where \"name\" = $2::text",
             table(doctype)
@@ -856,23 +875,43 @@ impl Store for PgStore {
     }
 
     fn sync_doctype(&mut self, dt: &frappe_meta::DocType) -> Result<()> {
+        self.rows.clear();
         self.sync_table(dt).map(drop)
     }
 
     fn begin(&mut self) -> Result<()> {
+        self.rows.clear();
+        self.in_txn = true;
         self.client.batch_execute("begin").map_err(db)
     }
 
     fn commit(&mut self) -> Result<()> {
+        self.rows.clear();
+        self.in_txn = false;
         self.client.batch_execute("commit").map_err(db)
     }
 
     fn rollback(&mut self) -> Result<()> {
+        self.rows.clear();
+        self.in_txn = false;
         self.client.batch_execute("rollback").map_err(db)
     }
 
+    /// Di dalam transaksi, `find` dengan satu filter `name` dibaca sekali per dokumen: isolasi `REPEATABLE READ`
+    /// membuat hasilnya sama sampai transaksi sendiri menulis DocType itu.
     fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
-        self.select(doctype, filters, "")
+        let key = match filters {
+            [("name", Value::String(name))] if self.in_txn => Some((doctype.to_string(), name.clone())),
+            _ => None,
+        };
+        if let Some(found) = key.as_ref().and_then(|k| self.rows.get(k)) {
+            return Ok(found.clone());
+        }
+        let found = self.select(doctype, filters, "")?;
+        if let Some(key) = key {
+            self.rows.insert(key, found.clone());
+        }
+        Ok(found)
     }
 
     fn find_for_update(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
@@ -949,6 +988,7 @@ impl Store for PgStore {
     }
 
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
+        self.forget(doctype);
         let cols = self.columns(doctype)?;
         let (names, params) = Self::values(&cols, &row);
         let sql = format!(
@@ -976,6 +1016,7 @@ impl Store for PgStore {
             Some(Value::String(s)) if !s.is_empty() => s.clone(),
             _ => return Err(Error::validation(format!("{doctype}: row without name"))),
         };
+        self.forget(doctype);
         let cols = self.columns(doctype)?;
         let (names, mut params): (Vec<_>, Vec<_>) = {
             let (n, p) = Self::values(&cols, &row);
@@ -1008,6 +1049,7 @@ impl Store for PgStore {
     }
 
     fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize> {
+        self.forget(doctype);
         let cols = self.columns(doctype)?;
         let mut params = Vec::new();
         let filter = where_clause(&cols, filters, &mut params);
