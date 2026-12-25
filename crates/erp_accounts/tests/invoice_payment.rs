@@ -1270,6 +1270,8 @@ fn paid_purchase_invoice_with_write_off() -> Result<()> {
     draft["is_paid"] = json!(1);
     draft["cash_bank_account"] = json!("Kas - C");
     draft["paid_amount"] = json!(99_000);
+    // seperti Python: entri beban write off memakai cost center header atau write off cost center
+    draft["write_off_cost_center"] = json!("Utama - C");
     let mut pi: PurchaseInvoice = serde_json::from_value(draft.clone())?;
     pi.write_off_amount = dec("5000");
     pi.write_off_account = Some("Beban - C".into());
