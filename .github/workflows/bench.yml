@@ -212,7 +212,7 @@ jobs:
           for _ in $(seq 1 60); do curl -sf "http://$SITE:8000/api/method/ping" > /dev/null && break; sleep 1; done
           nproc
           server="$GITHUB_WORKSPACE/rust/target/release/erpnext-server"
-          "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 > ../rust-load.log 2>&1 &
+          FRAPPE_HTTP_TIMING=1 "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 > ../rust-load.log 2>&1 &
           pid=$!
           for _ in $(seq 1 30); do curl -s -o /dev/null "http://$SITE:8001/api/method/ping" && break; sleep 1; done
           load=0

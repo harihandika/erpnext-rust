@@ -78,6 +78,17 @@ class Monitor:
         return {"cpu_s": spent, "rss_mib": self.peak_rss / 1024, "procs": self.count}
 
 
+def machine_cpu():
+    """Detik CPU terpakai seluruh mesin (user+system+irq, tanpa idle dan iowait) dari /proc/stat; None tanpa /proc."""
+    try:
+        with open("/proc/stat") as f:
+            values = [int(v) for v in f.readline().split()[1:]]
+    except (OSError, ValueError):
+        return None
+    busy = sum(values) - values[3] - (values[4] if len(values) > 4 else 0)
+    return busy / os.sysconf("SC_CLK_TCK")
+
+
 def percentile(sorted_values, q):
     if not sorted_values:
         return None
@@ -127,12 +138,14 @@ def run_level(side, base, template, users, seconds):
     workers = [Worker(base, template, deadline) for _ in range(users)]
     for monitor in monitors.values():
         monitor.start()
+    machine0 = machine_cpu()
     start = time.perf_counter()
     for worker in workers:
         worker.start()
     for worker in workers:
         worker.join()
     wall = time.perf_counter() - start
+    machine1 = machine_cpu()
     usage = {name: monitor.finish() for name, monitor in monitors.items()}
     times, errors, samples = defaultdict(list), defaultdict(int), []
     for worker in workers:
@@ -143,7 +156,8 @@ def run_level(side, base, template, users, seconds):
         samples += worker.samples
     return {"side": side, "users": users, "wall": wall, "cycles": sum(w.cycles for w in workers),
             "times": times, "errors": errors, "samples": samples[:3], "usage": usage,
-            "proxied": sum(w.proxied for w in workers)}
+            "proxied": sum(w.proxied for w in workers),
+            "machine_cpu": None if machine0 is None or machine1 is None else machine1 - machine0}
 
 
 def report(result):
@@ -164,6 +178,8 @@ def report(result):
     for sample in result["samples"]:
         print("  contoh error " + sample)
     usage = result["usage"]
+    if result["machine_cpu"] is not None:
+        print(f"mesin: CPU terpakai {result['machine_cpu']:.1f} s dari {wall * (os.cpu_count() or 1):.0f} s tersedia")
     print("proses: " + "; ".join(f"{name} {u['procs']} proses, CPU {u['cpu_s']:.1f} s, RSS puncak {u['rss_mib']:.0f} MiB"
                                  for name, u in usage.items()))
 
