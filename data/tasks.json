@@ -1076,8 +1076,8 @@
   "catatan": "486 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-24",
-  "status_catatan": "24 Des 2026 (sesi trx-engine): budget_controller`. 24 Des 2026 (`8d88f49`, belum lulus CI): dipanggil saat submit Purchase Order. Belum dipanggil Material Request dan posting GL."
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "24 Des 2026 (sesi trx-engine): `budget_controller`. 24 Des 2026 (`8d88f49`): dipanggil saat submit Purchase Order. 25 Des 2026 (sesi budget-wiring): dipanggil saat submit Material Request dan posting GL. Belum: golden test."
  },
  {
   "id": "TRX-04-015",
@@ -4424,8 +4424,8 @@
   "catatan": "785 baris Python",
   "kriteria_selesai": "Fungsi publik diport dengan unit test; untuk perhitungan uang/stok ada golden test yang dibandingkan dengan output Python.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-22",
-  "status_catatan": "general_ledger.rs: proses peta GL, gabung, balik negatif, round off, cek akun nonaktif/periode/beku/PCV, pembalikan, Payment Ledger, controller GL Entry/PLE; tests/ledger.rs (memory+PG). Belum: anggaran, alokasi cost center, entri penyeimbang/filter dimensi, immutable ledger, partial cancel, advance ledger, outstanding diuji bersama Sales/Purchase Invoice.  Proses peta GL dan penyeimbangan identik dengan Python pada 30.000 kasus acak (tests/gl_golden.rs); bug pemilihan baris round off diperbaiki."
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "general_ledger.rs: proses peta GL, gabung, balik negatif, round off, cek akun nonaktif/periode/beku/PCV, pembalikan, Payment Ledger, controller GL Entry/PLE; tests/ledger.rs (memory+PG). Belum: entri penyeimbang/filter dimensi, immutable ledger, partial cancel, advance ledger, outstanding diuji bersama Sales/Purchase Invoice.  Proses peta GL dan penyeimbangan identik dengan Python pada 30.000 kasus acak (tests/gl_golden.rs); bug pemilihan baris round off diperbaiki. 25 Des 2026 (sesi budget-wiring): cek anggaran saat posting ada di `erp_accounts::budget` dan `erp_stock::budget`; alokasi cost center di `process_gl_map` (ACC-05-007)."
  },
  {
   "id": "ACC-04-009",
@@ -5216,8 +5216,8 @@
   "catatan": "973 baris controller, 1118 baris tes; child: Budget Distribution",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
   "status": "selesai",
-  "status_tanggal": "2026-12-24",
-  "status_catatan": "24 Des 2026 (sesi accounts): Validasi (budget against, jumlah, tahun buku/company, tanggal, duplikat, akun, applicable_for, pengeluaran yang sudah ada), alokasi distribusi bulanan, commitment version saat update-after-submit/cancel, `get_actual_expense` (pohon lft/rgt). Cek saat posting (`validate_expense_against_budget`, `489f6c3`, belum lulus CI): aksi Stop tahunan dan akumulasi bulanan, pohon dimensi, role pengecualian. **Belum:** hitungan Purchase Order/Material Request (`BudgetValidation`), peringatan Warn, rincian pengeluaran pada pesan. Tes: `tests/budget.rs`."
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "24 Des 2026 (sesi accounts): Validasi (budget against, jumlah, tahun buku/company, tanggal, duplikat, akun, applicable_for, pengeluaran yang sudah ada), alokasi distribusi bulanan, commitment version saat update-after-submit/cancel, `get_actual_expense` (pohon lft/rgt). Cek saat posting (`validate_expense_against_budget`, `489f6c3`): aksi Stop tahunan dan akumulasi bulanan, pohon dimensi, role pengecualian. 25 Des 2026 (sesi budget-wiring): `BudgetValidation` juga dipanggil saat posting GL. **Belum:** pengendali lama untuk Material Request/Purchase Order (submit ditolak), cek per GL Entry untuk GL dokumen stok, cek cost center utama sebelum Cost Center Allocation, peringatan Warn dan rincian pengeluaran pada pesan pengendali lama. Tes: `tests/budget.rs`, `tests/buy_sell_cycle.rs`."
  },
  {
   "id": "ACC-05-006",
@@ -11786,8 +11786,8 @@
   "catatan": "836 baris controller, 2388 baris tes; update status dokumen sumber; child: Material Request Item",
   "kriteria_selesai": "Siklus Draft -> Submit -> Cancel -> Amend berjalan; posting GL/stok (bila ada) identik dengan Python pada data uji (differential test); status dokumen sumber ikut ter-update; tes Python diport dan lulus.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-23",
-  "status_catatan": "23 Des 2026 (sesi stock): Validasi, status, stop/lanjut, `indented_qty` Bin, `requested_qty` Sales Order, `ordered_qty`/`per_ordered` dari Stock Entry dengan `mr_qty_allowance`. Commit `b25e0d2` (run 51233959061). Belum: Production Plan, Work Order, Job Card, Budget, `validate_with_previous_doc` Sales Order, harga dari Price List, mapper (`make_purchase_order` dkk), reorder otomatis."
+  "status_tanggal": "2026-12-25",
+  "status_catatan": "23 Des 2026 (sesi stock): Validasi, status, stop/lanjut, `indented_qty` Bin, `requested_qty` Sales Order, `ordered_qty`/`per_ordered` dari Stock Entry dengan `mr_qty_allowance`. Commit `b25e0d2` (run 51233959061). 25 Des 2026 (sesi budget-wiring): anggaran permintaan Purchase diperiksa saat submit. Belum: Production Plan, Work Order, Job Card, pengendali anggaran lama (submit ditolak), `expense_account`/`cost_center` baris dari default item, `validate_with_previous_doc` Sales Order, harga dari Price List, mapper (`make_purchase_order` dkk), reorder otomatis."
  },
  {
   "id": "STK-05-006",
