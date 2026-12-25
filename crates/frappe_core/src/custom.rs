@@ -2,13 +2,16 @@
 //! `frappe/model/meta.py` (`add_custom_fields`, `apply_property_setters`, `sort_fields`) dan controller kedua
 //! DocType itu.
 //!
-//! [`apply`] menghasilkan salinan [`Registry`] yang metadatanya sudah disesuaikan; dipanggil sekali per permintaan
-//! HTTP dan per tick scheduler, jadi perubahan dari Python langsung terlihat. Nilai custom field ada di `extra`
-//! struct hasil codegen.
+//! [`apply`] menghasilkan salinan [`Registry`] yang metadatanya sudah disesuaikan; dipanggil per tick scheduler dan,
+//! lewat [`Cache`], per permintaan HTTP (paling lambat [`CACHE_TTL`] untuk perubahan dari Python). Nilai
+//! custom field ada di `extra` struct hasil codegen.
 //!
 //! Belum: Custom DocPerm, DocType Link/Action/State, DocType Layout, dan app yang dinonaktifkan.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use frappe_meta::serde_json::{self, Value};
 use frappe_meta::{DocField, DocType, DocTypeInfo};
@@ -205,8 +208,51 @@ pub fn apply(store: &mut dyn Store, registry: &Registry) -> Result<Option<Regist
     Ok(Some(out))
 }
 
+/// Penyesuaian sudah berubah lewat Rust sejak cache terakhir dibuat bila angka ini berbeda.
+static EPOCH: AtomicU64 = AtomicU64::new(0);
+
+/// Umur [`Cache`]. Perubahan dari luar proses (Python, `bench migrate`) terlihat paling lambat sebesar ini;
+/// perubahan lewat Rust terlihat segera setelah commit.
+pub const CACHE_TTL: Duration = Duration::from_secs(10);
+
+fn bump() {
+    EPOCH.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Hasil [`apply`] yang dipakai ulang antarpermintaan. Tanpa cache, tiap permintaan membaca seluruh Custom Field dan
+/// Property Setter lalu menyalin registri (profil bench 25 Des: 31 dari 45 ms per permintaan).
+#[derive(Default)]
+pub struct Cache {
+    slot: Mutex<Option<(Instant, u64, Option<Arc<Registry>>)>>,
+}
+
+impl Cache {
+    /// [`apply`] dengan hasil yang disimpan [`CACHE_TTL`] dan dibuang saat Custom Field atau Property Setter
+    /// berubah lewat Rust.
+    pub fn get(&self, store: &mut dyn Store, registry: &Registry) -> Result<Option<Arc<Registry>>> {
+        let epoch = EPOCH.load(Ordering::SeqCst);
+        let cached = self
+            .slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .filter(|(at, seen, _)| *seen == epoch && at.elapsed() < CACHE_TTL)
+            .map(|(_, _, found)| found.clone());
+        if let Some(found) = cached {
+            return Ok(found);
+        }
+        let found = apply(store, registry)?.map(Arc::new);
+        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((Instant::now(), epoch, found.clone()));
+        Ok(found)
+    }
+}
+
 /// `frappe.db.updatedb(doctype)`: kolom tabel mengikuti metadata terbaru.
 fn update_db(ctx: &mut Ctx<'_>, doctype: &str) -> Result<()> {
+    // Sebelum dan sesudah commit: permintaan lain tidak boleh menyimpan hasil lama dengan nomor baru.
+    bump();
+    ctx.after_commit(bump);
     let Ok(base) = ctx.registry.get(doctype) else {
         return Ok(());
     };
@@ -352,6 +398,8 @@ impl Controller for CustomField {
             ),
         ];
         ctx.store.delete(PropertySetter::DOCTYPE, &filters)?;
+        bump();
+        ctx.after_commit(bump);
         Ok(())
     }
 }

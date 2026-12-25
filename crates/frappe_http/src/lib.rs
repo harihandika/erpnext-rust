@@ -55,6 +55,8 @@ struct Inner {
     db: Box<dyn Database>,
     proxy: Option<Proxy>,
     logins: LoginTracker,
+    /// Registri dengan Custom Field dan Property Setter, dipakai ulang antarpermintaan.
+    custom: custom::Cache,
 }
 
 /// State server: registri app, site config (untuk `encryption_key`), dan database.
@@ -76,6 +78,7 @@ impl App {
             db: Box::new(db),
             proxy: None,
             logins: LoginTracker::default(),
+            custom: custom::Cache::default(),
         }))
     }
 
@@ -93,6 +96,7 @@ impl App {
             db: Box::new(db),
             proxy: Some(Proxy::new(upstream)?),
             logins: LoginTracker::default(),
+            custom: custom::Cache::default(),
         })))
     }
 
@@ -356,14 +360,15 @@ fn check_csrf(conf: &SiteConfig, req: &Req, token: Option<&str>) -> Result<()> {
 fn identify(
     store: &mut dyn Store,
     registry: &Registry,
+    cache: &custom::Cache,
     conf: &SiteConfig,
     req: &Req,
-) -> Result<(String, Option<Registry>)> {
-    // Custom Field dan Property Setter dibaca setiap permintaan, seperti meta Frappe setelah cache dibuang.
+) -> Result<(String, Option<Arc<Registry>>)> {
+    // Custom Field dan Property Setter: cache `custom::CACHE_TTL`, dibuang saat berubah lewat Rust.
     let t = timing::start();
-    let custom = custom::apply(store, registry)?;
+    let custom = cache.get(store, registry)?;
     timing::add("custom_apply", t);
-    let mut ctx = Ctx::new(store, custom.as_ref().unwrap_or(registry), GUEST);
+    let mut ctx = Ctx::new(store, custom.as_deref().unwrap_or(registry), GUEST);
     if req.authorization.is_some() {
         let t = timing::start();
         let user = auth::validate_auth(
@@ -526,16 +531,20 @@ where
     let req = read_request(request).await?;
     let task = tokio::task::spawn_blocking(move || {
         let Inner {
-            registry, conf, db, ..
+            registry,
+            conf,
+            db,
+            custom: cache,
+            ..
         } = &*app.0;
         let total = timing::start();
         let t = timing::start();
         let mut store = db.connect()?;
         timing::add("connect", t);
         let t = timing::start();
-        let (user, custom) = identify(&mut *store, registry, conf, &req)?;
+        let (user, custom) = identify(&mut *store, registry, cache, conf, &req)?;
         timing::add("identify", t);
-        let mut ctx = Ctx::new(&mut *store, custom.as_ref().unwrap_or(registry), user);
+        let mut ctx = Ctx::new(&mut *store, custom.as_deref().unwrap_or(registry), user);
         let t = timing::start();
         site::apply_system_settings(&mut ctx)?;
         timing::add("settings", t);

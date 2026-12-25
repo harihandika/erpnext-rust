@@ -80,3 +80,40 @@ fn custom_fields_and_property_setters_change_meta_and_schema() -> Result<()> {
     assert_eq!(after.get("Gender")?.fields.len(), 1);
     Ok(())
 }
+
+/// `custom::Cache`: hasil dipakai ulang selama tidak ada perubahan lewat Rust, dan dibuang segera setelah Custom
+/// Field atau Property Setter ditulis atau dihapus.
+#[test]
+fn custom_cache_is_reused_until_a_rust_write() -> Result<()> {
+    use std::sync::Arc;
+
+    let mut reg = Registry::default();
+    reg.load_json(CORE_DOCTYPE_JSON)?;
+    builtin::register(&mut reg)?;
+    let mut store = test_store(&reg)?;
+    let cache = custom::Cache::default();
+    assert!(cache.get(&mut *store, &reg)?.is_none());
+
+    let mut field: CustomField = doc(json!({"dt": "Gender", "label": "Kode", "fieldtype": "Data"}))?;
+    {
+        let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+        document::insert(&mut ctx, &mut field)?;
+    }
+    let first = cache
+        .get(&mut *store, &reg)?
+        .expect("penyesuaian terlihat setelah ditulis");
+    assert_eq!(first.get("Gender")?.fields.len(), 2);
+    let again = cache.get(&mut *store, &reg)?.expect("dari cache");
+    assert!(Arc::ptr_eq(&first, &again), "tanpa perubahan, objek yang sama");
+
+    {
+        let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+        document::delete::<CustomField>(&mut ctx, &field.base.name)?;
+    }
+    let after = cache.get(&mut *store, &reg)?;
+    assert!(
+        after.is_none_or(|r| r.get("Gender").is_ok_and(|m| m.fields.len() == 1)),
+        "penghapusan terlihat segera"
+    );
+    Ok(())
+}
