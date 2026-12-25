@@ -10,37 +10,34 @@
 skala menengah dan besar; dikerjakan tim bersama AI. Posisi sekarang: **fase 0 GRAND-PLAN** (fondasi tim dan bukti
 kecepatan).
 
-**Checkout lokal ada di branch `bench-fixes`.** HANDOVER dan GRAND-PLAN versi ini hanya ada di branch itu sampai
-digabung ke `main`.
+**Status `main`** (`9d9a5ed`, CI hijau): semua branch sesi sudah tergabung, termasuk `bench-fixes` dan
+`budget-wiring`; branch remote lama sudah dihapus. Bench di `main` (run 51777677750): 145 ok, 0 GAGAL, 1 catatan
+(`old_parent`: Python `""`, Rust tidak mengirim). Tugas: 1.517; **230 selesai, 370 dikerjakan, 917 belum**.
+Catatan sesi anggaran: [sesi/budget-wiring.md](sesi/budget-wiring.md).
 
-**Status `main`** (`74d34cc`, CI hijau run 51686945377): `order-controller`, `so-mappers`, `po-mappers`, dan
-`bench-flow` sudah tergabung. Tugas: 1.517; **230 selesai, 370 dikerjakan, 917 belum**.
+**Pengukuran kinerja (fase 0 butir 4), baru dimulai.** `tools/bench/flow.py` mencetak tabel waktu tiap POST/PUT
+(buat, submit, batal) Python vs Rust; `FLOW_TIMING_ROUNDS=5` di `bench.yml` memberi median 5 putaran. Build bench
+sekarang `--release` dan PostgreSQL berjalan dengan `fsync` menyala. Satu request per kali, satu pengguna.
+- Sebelum perbaikan (run 51778458667, branch `bench-timing`): Rust 0,6x Python (total 5.658 ms vs 3.330 ms).
+- Profil SQL (branch `bench-profile`, sementara, jangan digabung; run 51780255985): `PgPool::get` mengosongkan cache
+  kolom tiap permintaan, sehingga ada 2.778 query `information_schema` (5,6 dari 7,9 detik waktu SQL Rust). Python
+  menjalankan 23.191 statement dalam 4,7 detik.
+- Sesudah perbaikan (branch `column-cache`, run 51784792442, CI hijau): Rust 1,5x Python (total 1.179 ms vs 1.783 ms),
+  155 ok, 0 GAGAL. Cache kolom sekarang hidup 10 detik per koneksi (`COLUMNS_TTL` di `pg.rs`); kolom baru dari
+  `bench migrate` atau custom field terlihat paling lambat 10 detik kemudian.
+- Angka mutlak berubah antar-run (runner GitHub); bandingkan hanya rasionya. Target GRAND-PLAN bagian 4 (throughput
+  3x Python, p95 di bawah 300 ms) **belum tercapai dan belum diukur**: ini baru latensi sekuensial.
 
 **Langkah berikutnya (urut):**
-1. Gabungkan ke `main` dengan `git merge --no-ff`, berurutan: `bench-fixes`, lalu `budget-wiring`. Keduanya perlu,
-   karena `budget-wiring` hanya memuat `bench-fixes` sampai `fc7641a`, tanpa commit dokumen sesudahnya. Konflik tidak
-   diperkirakan: `budget-wiring` tidak mengubah `docs/`. **Minta izin pemilik dulu.** Kiro menolak merge ke `main` dari
-   sub-agent; dari sesi utama merge berjalan setelah pemilik mengizinkan. Push biasa tanpa force, lalu tunggu CI
-   `main` hijau.
-2. Jalankan bench di `main`: `gh workflow run bench.yml --repo harihandika/erpnext-rust --ref main`. Hasilnya harus
-   0 GAGAL.
-3. Tulis `docs/sesi/budget-wiring.md` (isi, beda dengan Python, usulan status). Perbarui `status.json` untuk tugas
-   anggaran: TRX-04-014 (`budget_controller`), STK-05-005 (Material Request), dan ACC-04-008 (`general_ledger`). Lalu jalankan
-   `python -I tools\gen_plan.py`.
-4. Dengan persetujuan pemilik: hapus branch remote yang sudah tergabung (`so-mappers`, `po-mappers`, `bench-flow`,
-   `order-controller`, `claude/*`, lalu `bench-fixes` dan `budget-wiring` setelah langkah 1) dan worktree
-   `.claude/worktrees/budget`.
-5. Fase 0 butir 4 GRAND-PLAN, pengukuran kinerja Rust vs Python. Mulai dari pencatatan waktu per langkah di
-   `tools/bench/flow.py` (tabel Rust vs Python di akhir run), lalu pembangkit data besar dan skenario uji beban.
-6. Tanyakan ke pemilik, jangan diputuskan sendiri: proteksi branch `main`, lingkungan dev tim, ADR-004 (saran opsi
+1. Gabungkan `column-cache` ke `main` (`git merge --no-ff`, **minta izin pemilik**; branch ini sudah memuat
+   `bench-timing`). Hapus `bench-timing` dan `bench-profile` dari remote sesudahnya.
+2. Kurangi sisa selisih dengan profil yang sama: Rust masih membaca dokumen berulang (608 query `tabCompany`, 412
+   `tabItem`, 642 `tabAccount` dalam satu run bench); cache per transaksi di `Ctx` adalah kandidat. Ulangi profil
+   (workflow di `bench-profile` bisa dipakai ulang) sebelum dan sesudah.
+3. Lanjutkan fase 0 butir 4: pembangkit data besar (mis. 1 juta baris Stock Ledger) dan uji beban banyak pengguna
+   (k6 atau Locust): throughput, p95, CPU, memori, koneksi database; lalu repost stok dan job terjadwal.
+4. Tanyakan ke pemilik, jangan diputuskan sendiri: proteksi branch `main`, lingkungan dev tim, ADR-004 (saran opsi
    E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
-
-**Dua branch hijau yang belum digabung:**
-
-| Branch | Isi | CI |
-|---|---|---|
-| `bench-fixes` | Perbaikan 18 beda Rust vs Python dari bench pertama; tes `parity_prices_outstanding_and_cancel` (`buy_sell_cycle.rs`); GRAND-PLAN dan HANDOVER ini | Kode sampai `fc7641a`: CI run 51693024582 hijau. Bench run 51689155501 (commit `68058a7`) lulus: 145 ok, 0 GAGAL, 1 catatan (`old_parent`: Python `""`, Rust tidak mengirim). Commit sesudahnya hanya tes dan dokumen |
-| `budget-wiring` (`0ef6e62`) | Cek anggaran saat submit Material Request dan saat posting GL (`BudgetValidation`, `use_legacy_budget_controller`); `crates/erp_stock/src/budget.rs` baru; tes `crates/erp_accounts/tests/budget.rs` | CI run 51694689963 hijau. Bench belum dijalankan untuk branch ini |
 
 **Perbaikan dari bench (`bench-fixes`; semua di kode Rust, `flow.py` tidak berubah):**
 - PR/DN: `price_list_rate` 0 dikosongkan sebelum `set_missing_values` (`erp_stock/src/trade.rs`, `clear_unset_prices`).

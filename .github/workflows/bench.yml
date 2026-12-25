@@ -44,9 +44,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
+      # Release karena waktu alur beli-jual diukur; binary debug jauh lebih lambat.
       - name: Build erpnext-server
         working-directory: rust
-        run: cargo build -p erpnext-server
+        run: cargo build --release -p erpnext-server
 
       - uses: actions/setup-python@v6
         with:
@@ -134,7 +135,7 @@ jobs:
       - name: API lewat erpnext-server
         working-directory: ${{ env.BENCH }}/sites
         run: |
-          server="$GITHUB_WORKSPACE/rust/target/debug/erpnext-server"
+          server="$GITHUB_WORKSPACE/rust/target/release/erpnext-server"
           "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 > ../rust.log 2>&1 &
           pid=$!
           for _ in $(seq 1 30); do curl -s -o /dev/null "http://$SITE:8001/api/method/ping" && break; sleep 1; done
@@ -156,7 +157,7 @@ jobs:
           printf '#!/bin/bash\ncd sites && exec ../env/bin/python -m frappe.utils.bench_helper frappe "$@"\n' \
             > "$RUNNER_TEMP/bin/bench"
           chmod +x "$RUNNER_TEMP/bin/bench"
-          server="$GITHUB_WORKSPACE/rust/target/debug/erpnext-server"
+          server="$GITHUB_WORKSPACE/rust/target/release/erpnext-server"
           PATH="$RUNNER_TEMP/bin:$PATH" "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 \
             --scheduler > ../rust-scheduler.log 2>&1 &
           pid=$!
@@ -168,11 +169,19 @@ jobs:
 
       # Uji banding alur beli-terima-jual-kirim-tagih-bayar (FRM-11-001, docs/sesi/bench-flow.md): skenario yang
       # sama lewat Python (:8000) lalu lewat Rust (:8001), hasilnya dibaca lewat Python dan dibandingkan.
+      # Sesudahnya skenario diulang untuk tabel waktu. PostgreSQL dimulai ulang dengan fsync menyala seperti
+      # produksi supaya biaya commit ikut terukur.
       - name: Alur beli-jual Rust vs Python
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         working-directory: ${{ env.BENCH }}/sites
+        env:
+          FLOW_TIMING_ROUNDS: "5"
         run: |
-          server="$GITHUB_WORKSPACE/rust/target/debug/erpnext-server"
+          PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
+          "$PG_BIN/pg_ctl" -D "$HOME/pgdata" -w -m fast -l "$HOME/postgres.log" \
+            -o "-p 5432 -c listen_addresses=127.0.0.1 -c unix_socket_directories=$HOME/pgdata" restart
+          echo "fsync: $("$PG_BIN/psql" -h "$HOME/pgdata" -U postgres -tAc 'show fsync')"
+          server="$GITHUB_WORKSPACE/rust/target/release/erpnext-server"
           "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 > ../rust-flow.log 2>&1 &
           pid=$!
           for _ in $(seq 1 30); do curl -s -o /dev/null "http://$SITE:8001/api/method/ping" && break; sleep 1; done
