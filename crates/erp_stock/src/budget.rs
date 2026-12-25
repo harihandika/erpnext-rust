@@ -26,7 +26,11 @@ fn validate_gl_map(ctx: &mut Ctx<'_>, gl_map: &[Posting]) -> Result<()> {
 }
 
 /// `make_gl_entries` dengan cek anggaran lebih dulu.
-pub(crate) fn make_gl_entries(ctx: &mut Ctx<'_>, gl_map: Vec<Posting>, options: PostingOptions) -> Result<()> {
+pub(crate) fn make_gl_entries(
+    ctx: &mut Ctx<'_>,
+    gl_map: Vec<Posting>,
+    options: PostingOptions,
+) -> Result<()> {
     validate_gl_map(ctx, &gl_map)?;
     general_ledger::make_gl_entries(ctx, gl_map, options)
 }

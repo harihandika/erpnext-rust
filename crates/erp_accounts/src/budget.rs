@@ -645,7 +645,11 @@ fn posted(ctx: &mut Ctx<'_>, voucher_type: &str, voucher_no: &str) -> Result<Vec
 /// kecuali Accounts Settings memilih pengendali anggaran lama (`use_legacy_budget_controller`), lalu
 /// `validate_expense_against_budget` untuk tiap GL Entry yang dibuat (`make_entry`, apa pun setting-nya). Period
 /// Closing Voucher tidak diperiksa.
-pub(crate) fn make_gl_entries(ctx: &mut Ctx<'_>, gl_map: Vec<Posting>, options: PostingOptions) -> Result<()> {
+pub(crate) fn make_gl_entries(
+    ctx: &mut Ctx<'_>,
+    gl_map: Vec<Posting>,
+    options: PostingOptions,
+) -> Result<()> {
     if gl_map.is_empty() {
         return Ok(());
     }

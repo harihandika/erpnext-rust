@@ -7,9 +7,7 @@
 //! Payment Ledger (`advance_paid` order dihitung dari referensi Payment Entry), referensi Journal Entry.
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
-use erp_accounts_core::general_ledger::{
-    Posting, PostingOptions, delink_payment_ledger, reverse_gl_entries,
-};
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, delink_payment_ledger, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
 use erp_transactions::accounts_controller::ensure_supplier_is_not_blocked;
 use erp_transactions::party::{find_party_account, validate_party_frozen_disabled};
