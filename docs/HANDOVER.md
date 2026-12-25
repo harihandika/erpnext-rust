@@ -15,27 +15,60 @@ kecepatan).
 (`old_parent`: Python `""`, Rust tidak mengirim). Tugas: 1.517; **230 selesai, 370 dikerjakan, 917 belum**.
 Catatan sesi anggaran: [sesi/budget-wiring.md](sesi/budget-wiring.md).
 
-**Pengukuran kinerja (fase 0 butir 4), baru dimulai.** `tools/bench/flow.py` mencetak tabel waktu tiap POST/PUT
-(buat, submit, batal) Python vs Rust; `FLOW_TIMING_ROUNDS=5` di `bench.yml` memberi median 5 putaran. Build bench
-sekarang `--release` dan PostgreSQL berjalan dengan `fsync` menyala. Satu request per kali, satu pengguna.
-- Sebelum perbaikan (run 51778458667, branch `bench-timing`): Rust 0,6x Python (total 5.658 ms vs 3.330 ms).
-- Profil SQL (branch `bench-profile`, sementara, jangan digabung; run 51780255985): `PgPool::get` mengosongkan cache
-  kolom tiap permintaan, sehingga ada 2.778 query `information_schema` (5,6 dari 7,9 detik waktu SQL Rust). Python
-  menjalankan 23.191 statement dalam 4,7 detik.
-- Sesudah perbaikan (branch `column-cache`, run 51784792442, CI hijau): Rust 1,5x Python (total 1.179 ms vs 1.783 ms),
-  155 ok, 0 GAGAL. Cache kolom sekarang hidup 10 detik per koneksi (`COLUMNS_TTL` di `pg.rs`); kolom baru dari
-  `bench migrate` atau custom field terlihat paling lambat 10 detik kemudian.
-- Angka mutlak berubah antar-run (runner GitHub); bandingkan hanya rasionya. Target GRAND-PLAN bagian 4 (throughput
-  3x Python, p95 di bawah 300 ms) **belum tercapai dan belum diukur**: ini baru latensi sekuensial.
+
+**Pengukuran kinerja (fase 0 butir 4), sudah berjalan.** Dua alat di `tools/bench/`:
+- `flow.py` mencetak tabel waktu tiap POST/PUT (buat, submit, batal) Python vs Rust; `FLOW_TIMING_ROUNDS=5` di
+  `bench.yml` memberi median 5 putaran. Build bench `--release`, PostgreSQL dengan `fsync` menyala.
+- `load.py` (uji beban): tiap pengguna virtual mengulang siklus Journal Entry (buat, submit, baca, daftar), Python
+  dengan 4 worker gunicorn lawan Rust, pada 4 dan 16 pengguna selama 20 detik, dengan CPU dan memori proses. Jalan
+  manual: `gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch> -f load=true`. Server Rust bisa
+  mencetak waktu per fase permintaan (rata-rata mikrodetik tiap 400 permintaan ke stderr) bila `FRAPPE_HTTP_TIMING`
+  diset.
+
+Riwayat (rasio Python/Rust pada alur beli-jual satu pengguna; angka mutlak berubah antar-run, bandingkan rasionya):
+| Langkah | Rasio |
+|---|---|
+| Awal (run 51778458667) | Rust 0,6x Python |
+| Cache kolom `PgPool` 10 detik (`COLUMNS_TTL`; kolom baru dari `bench migrate` terlihat paling lambat 10 detik) | 1,5x |
+| Cache baris per transaksi di `PgStore::find` (dibuang saat tulis, commit, rollback) | 1,7x |
+
+**Uji beban dengan cache registri Custom Field (run 51800067331, commit `e9de773`).** Profil fase menunjukkan
+`custom::apply` (baca seluruh Custom Field dan Property Setter, lalu salin `Registry`) memakan 31 dari 45 ms rata-rata
+per permintaan, termasuk untuk GET biasa. `custom::Cache` (di `custom.rs`, dipakai `frappe_http`) menyimpannya 10 detik
+(`CACHE_TTL`) dan dibuang segera setelah commit tulisan Custom Field atau Property Setter lewat Rust; perubahan dari
+Python terlihat paling lambat 10 detik. Hasil, mesin 4 vCPU dengan klien di mesin yang sama:
+
+| Pengguna | Sisi | Siklus/s | p95 submit | p95 daftar | CPU server | RSS server |
+|---|---|---|---|---|---|---|
+| 4 | Python | 15,0 | 123 ms | 34 ms | 42 s | 672 MiB |
+| 4 | Rust | 85,4 (**5,7x**) | 29 ms | 8 ms | 25 s | 60 MiB |
+| 16 | Python | 15,8 | 287 ms | 217 ms | 43 s | 677 MiB |
+| 16 | Rust | 36,0 (**2,3x**) | 124 ms | 31 ms | 24 s | 118 MiB |
+
+Target GRAND-PLAN bagian 4: p95 submit di bawah 300 ms tercapai di kedua tingkat; throughput 3x Python tercapai di 4
+pengguna, belum di 16 (2,3x). Yang membatasi di 16 pengguna bukan CPU Rust (24 dari 80 detik CPU mesin) tetapi error
+serialisasi, lihat di bawah. Sebelum cache registri, run yang sama memberi 1,75x (4 pengguna) dan 1,26x (16).
+Keterbatasan: satu jenis beban (Journal Entry), klien dan PostgreSQL berbagi 4 vCPU dengan server, satu run per
+konfigurasi (belum ada ulangan), belum ada beban baca-berat, repost stok, dan data besar.
+
+**Temuan: `POST` dokumen baru sering gagal `could not serialize access due to concurrent update`** (HTTP 508/500,
+`QueryDeadlockError`) di kedua sisi, karena penomoran dokumen menaikkan satu baris `tabSeries` di isolasi
+`REPEATABLE READ`. Python: 257-450 error per run; Rust di 16 pengguna: 6.175 (gagal cepat, jadi klien tanpa retry
+mengulang lebih sering). Pengguna nyata akan melihatnya saat banyak orang menyimpan dokumen sejenis bersamaan.
+Pilihan (butuh keputusan pemilik): (a) tetap seperti Frappe, klien mengulang; (b) Rust mengulang transaksi permintaan
+HTTP bila `Error::Deadlock` sebelum commit (`Ctx::transaction_with_retry` sudah ada, tetapi `run` memakai closure
+`FnOnce`); (c) ambil nomor seri di transaksi terpisah, yang menimbulkan celah nomor bila transaksi utama batal.
 
 **Langkah berikutnya (urut):**
-1. Gabungkan `column-cache` ke `main` (`git merge --no-ff`, **minta izin pemilik**; branch ini sudah memuat
-   `bench-timing`). Hapus `bench-timing` dan `bench-profile` dari remote sesudahnya.
-2. Kurangi sisa selisih dengan profil yang sama: Rust masih membaca dokumen berulang (608 query `tabCompany`, 412
-   `tabItem`, 642 `tabAccount` dalam satu run bench); cache per transaksi di `Ctx` adalah kandidat. Ulangi profil
-   (workflow di `bench-profile` bisa dipakai ulang) sebelum dan sesudah.
-3. Lanjutkan fase 0 butir 4: pembangkit data besar (mis. 1 juta baris Stock Ledger) dan uji beban banyak pengguna
-   (k6 atau Locust): throughput, p95, CPU, memori, koneksi database; lalu repost stok dan job terjadwal.
+1. Gabungkan branch `phase-timing` ke `main` (`git merge --no-ff`, **minta izin pemilik**): berisi `load.py`, langkah
+   uji beban di `bench.yml`, pencatat waktu fase (mati kecuali `FRAPPE_HTTP_TIMING`), dan `custom::Cache`. CI hijau
+   (run 51810022261); bench alur beli-jual belum dijalankan untuk commit terakhir (hanya perubahan struktur tipe sejak
+   run 51800067331). Jalankan `bench.yml` di `main` sesudahnya: harus 0 GAGAL. Hapus branch `load-test` dan
+   `phase-timing` dari remote.
+2. Putuskan penanganan error serialisasi di atas (a, b, atau c), lalu ukur ulang `load.py`.
+3. Ulangi `load.py` 3 kali per konfigurasi dan tambah skenario: baca-berat (daftar dan laporan), transaksi stok yang
+   berebut satu item (Bin), dan data besar (pembangkit 1 juta baris Stock Ledger, 100 ribu invoice). Ukur juga repost
+   stok dan job terjadwal.
 4. Tanyakan ke pemilik, jangan diputuskan sendiri: proteksi branch `main`, lingkungan dev tim, ADR-004 (saran opsi
    E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
 
