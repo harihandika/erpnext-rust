@@ -13,13 +13,13 @@
 
 use std::collections::HashMap;
 
-use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{make_sl_entries, posting_datetime};
 use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::order_links::{DN_SO, PR_PO, apply, to_rows, validate};
 use erp_transactions::set_missing::set_missing_values;
-use erp_transactions::stock_gl::{self, GlOptions};
+use erp_transactions::stock_gl::GlOptions;
 use erp_transactions::uom::conversion_factor;
 use erp_transactions::value::{put, record, rows_mut};
 use erp_transactions::{accounts_controller, buying_controller, selling_controller, stock_controller};
@@ -33,6 +33,7 @@ use frappe_core::single;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
+use crate::budget::{make_gl_entries, make_stock_gl_entries};
 use crate::common::{decimal, flag, float, number, row_of, s, set, text, throw};
 use crate::repost::repost;
 use crate::tracking::attach_bundles;
@@ -614,7 +615,7 @@ impl DeliveryNote {
             enforce_pl_expense_account: false,
             ..GlOptions::default()
         };
-        stock_gl::make_gl_entries(ctx, "Delivery Note", &serde_json::to_value(self)?, &options)
+        make_stock_gl_entries(ctx, "Delivery Note", &serde_json::to_value(self)?, &options)
     }
 }
 

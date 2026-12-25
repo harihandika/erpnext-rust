@@ -9,7 +9,7 @@
 //! otomatis, payment schedule.
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
-use erp_accounts_core::general_ledger::{Posting, PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, reverse_gl_entries};
 use erp_accounts_core::masters::validate_account_head;
 use erp_transactions::accounts_controller;
 use erp_transactions::order_links::{
@@ -27,7 +27,7 @@ use frappe_core::{Ctx, Result, single, store};
 
 use crate::PurchaseInvoice;
 use crate::bank::remove_from_bank_transaction;
-use crate::budget::validate_posted_expenses;
+use crate::budget::make_gl_entries;
 use crate::common::{
     Money, Side, Voucher, clear_unset_prices, decimal, flag, float, json, row_of, s, set, text, through_json,
     throw,
@@ -834,7 +834,6 @@ impl Controller for PurchaseInvoice {
     fn on_submit(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
-        validate_posted_expenses(ctx, "Purchase Invoice", &self.base.name)?;
         self.apply_advances(ctx)?;
         refresh_status(ctx, "Purchase Invoice", &self.base.name)?;
         if self.is_return {

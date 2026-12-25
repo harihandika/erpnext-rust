@@ -15,9 +15,7 @@ mod api;
 use erp_accounts_core::GlEntry;
 use erp_accounts_core::controllers::get_fiscal_year;
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
-use erp_accounts_core::general_ledger::{
-    Posting, PostingOptions, delink_payment_ledger, make_gl_entries, reverse_gl_entries,
-};
+use erp_accounts_core::general_ledger::{Posting, PostingOptions, delink_payment_ledger};
 use erp_accounts_core::masters::validate_account_head;
 use frappe_core::document::{self, Controller};
 use frappe_core::float::rounded;
@@ -33,7 +31,7 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Perm, Registry, Result, single};
 
 use crate::bank::remove_from_bank_transaction;
-use crate::budget::validate_posted_expenses;
+use crate::budget::{make_gl_entries, reverse_gl_entries};
 use crate::common::{exchange_rate, require, set_advance_paid};
 use crate::dunning::{outstanding_snapshot, refresh_changed};
 use crate::sales_invoice::refresh_status;
@@ -766,7 +764,6 @@ impl Controller for JournalEntry {
         let gl_map = self.gl_map(ctx)?;
         let before = outstanding_snapshot(ctx, &self.referenced("Sales Invoice"))?;
         make_gl_entries(ctx, gl_map, options)?;
-        validate_posted_expenses(ctx, "Journal Entry", &self.base.name)?;
         refresh_changed(ctx, &before)?;
         crate::invoice_discounting::update_from_journal(ctx, self)?;
         self.update_references(ctx)

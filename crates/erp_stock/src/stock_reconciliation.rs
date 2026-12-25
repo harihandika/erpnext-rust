@@ -16,7 +16,7 @@ use erp_stock_core::ledger::{
 };
 use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::order_links::to_rows;
-use erp_transactions::stock_gl::{self, GlOptions};
+use erp_transactions::stock_gl::GlOptions;
 use erp_transactions::value::put;
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::DocStatus;
@@ -25,6 +25,7 @@ use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::store;
 use frappe_core::{Ctx, Error, Result};
 
+use crate::budget::make_stock_gl_entries;
 use crate::common::{Precision, decimal, flag, float, row_of, s, set, text, throw};
 use crate::repost::repost;
 use crate::{ItemStandardCost, StockReconciliation, standard_cost};
@@ -300,7 +301,7 @@ impl StockReconciliation {
             enforce_pl_expense_account: false,
             book_expenses_added_to_stock: true,
         };
-        stock_gl::make_gl_entries(ctx, "Stock Reconciliation", &doc, &options)
+        make_stock_gl_entries(ctx, "Stock Reconciliation", &doc, &options)
     }
 
     fn entries(&self) -> Vec<StockLedgerEntry> {

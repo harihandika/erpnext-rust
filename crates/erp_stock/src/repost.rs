@@ -5,10 +5,11 @@
 //! Reconciliation. Rate gudang tujuan sebuah transfer sudah diperbarui oleh Stock Ledger. Voucher lain (mis.
 //! Sales/Purchase Invoice) belum, jadi seluruh transaksi ditolak.
 
-use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries};
+use erp_accounts_core::general_ledger::PostingOptions;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::{Ctx, Result, document};
 
+use crate::budget::make_gl_entries;
 use crate::common::{flag, row_of, s, text, throw};
 use crate::{DeliveryNote, PurchaseReceipt, StockEntry, StockReconciliation, purchase_receipt_gl};
 

@@ -2,7 +2,7 @@
 //! Journal Entry (`update_invoice_discounting`).
 
 use erp_accounts_core::GlEntry;
-use erp_accounts_core::general_ledger::{PostingOptions, make_gl_entries, reverse_gl_entries};
+use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use frappe_core::document::{self, Controller};
 use frappe_core::meta::chrono::{Days, NaiveDate};
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -11,6 +11,7 @@ use frappe_core::method::Method;
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Perm, Registry, Result};
 
+use crate::budget::make_gl_entries;
 use crate::common::{
     Money, decimal, doc_arg, flag, float, json as number, object_arg, require, row_of, s, text, throw,
 };

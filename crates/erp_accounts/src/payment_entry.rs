@@ -8,7 +8,7 @@
 
 use erp_accounts_core::general_ledger::validate_accounting_period_on_doc_save;
 use erp_accounts_core::general_ledger::{
-    Posting, PostingOptions, delink_payment_ledger, make_gl_entries, reverse_gl_entries,
+    Posting, PostingOptions, delink_payment_ledger, reverse_gl_entries,
 };
 use erp_accounts_core::masters::validate_account_head;
 use erp_transactions::accounts_controller::ensure_supplier_is_not_blocked;
@@ -24,7 +24,7 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result};
 
 use crate::bank::remove_from_bank_transaction;
-use crate::budget::validate_posted_expenses;
+use crate::budget::make_gl_entries;
 use crate::common::{
     Money, Side, Voucher, decimal, exchange_rate, float, json, row_of, s, set, set_advance_paid, text,
     through_json, throw,
@@ -974,7 +974,6 @@ impl Controller for PaymentEntry {
         let before = outstanding_snapshot(ctx, &self.sales_invoices())?;
         let gl_map = self.gl_map(ctx)?;
         make_gl_entries(ctx, gl_map, PostingOptions::default())?;
-        validate_posted_expenses(ctx, "Payment Entry", &self.base.name)?;
         self.book_exchange_gain_loss(ctx)?;
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
