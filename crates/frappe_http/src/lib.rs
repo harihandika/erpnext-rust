@@ -507,12 +507,13 @@ mod timing {
         let entry = totals.entry(phase).or_insert((0, 0));
         entry.0 += 1;
         entry.1 += since.elapsed().as_nanos();
-        if phase == "total" && entry.0 % 400 == 0 {
+        let count = entry.0;
+        if phase == "total" && count % 400 == 0 {
             let line: Vec<String> = totals
                 .iter()
                 .map(|(name, (n, nanos))| format!("{name}={:.0}us", *nanos as f64 / *n as f64 / 1000.0))
                 .collect();
-            eprintln!("timing n={} {}", entry.0, line.join(" "));
+            eprintln!("timing n={count} {}", line.join(" "));
         }
     }
 }
