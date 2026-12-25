@@ -571,3 +571,74 @@ fn orders_use_shared_transaction_controller() -> Result<()> {
     );
     Ok(())
 }
+
+/// Beda dari uji banding dengan Python (bench.yml): harga price list di PR/DN, cost center header invoice,
+/// sisa tagihan di referensi pembayaran, dan ledger invoice yang dibatalkan.
+#[test]
+fn parity_prices_outstanding_and_cancel() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.clock = clock;
+    fixtures(&mut ctx)?;
+    ctx.flags.ignore_links = true;
+    for (name, list, side, rate) in [
+        ("IP-S", "Standard Selling", "selling", 2000),
+        ("IP-B", "Standard Buying", "buying", 1200),
+    ] {
+        ctx.store.insert(
+            "Item Price",
+            row(
+                json!({"name": name, "item_code": "A", "price_list": list, "price_list_rate": rate,
+                side: 1, "currency": "IDR", "docstatus": 0}),
+            )?,
+        )?;
+    }
+    frappe_core::single::set_value(
+        &mut ctx,
+        "Accounts Settings",
+        &[("unlink_payment_on_cancellation_of_invoice", Value::from(1))],
+    )?;
+    let pr: PurchaseReceipt = submit(
+        &mut ctx,
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "MAT-PRE-.YYYY.-",
+            "set_warehouse": "Gudang - C", "buying_price_list": "Standard Buying",
+            "items": [{"item_code": "A", "qty": 10, "rate": 1300}]}),
+    )?;
+    assert_eq!(pr.items[0].price_list_rate.normalize(), Decimal::from(1200));
+    assert_eq!(pr.items[0].rate.normalize(), Decimal::from(1300));
+    let dn: DeliveryNote = submit(
+        &mut ctx,
+        json!({"company": "_C", "customer": "Budi", "naming_series": "MAT-DN-.YYYY.-",
+            "set_warehouse": "Gudang - C", "selling_price_list": "Standard Selling",
+            "items": [{"item_code": "A", "qty": 1, "rate": 2000}]}),
+    )?;
+    assert_eq!(dn.items[0].price_list_rate.normalize(), Decimal::from(2000));
+
+    let pi: PurchaseInvoice = submit(
+        &mut ctx,
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "ACC-PINV-.YYYY.-",
+            "buying_price_list": "Standard Buying", "items": [{"item_code": "A", "qty": 2, "rate": 1200}]}),
+    )?;
+    assert!(pi.cost_center.is_none());
+    assert_eq!(pi.items[0].cost_center.as_deref(), Some("Utama - C"));
+    let paid: PaymentEntry = submit(&mut ctx, payment("Pay", "Purchase Invoice", &pi.base.name, 2400))?;
+    let mut paid: PaymentEntry = document::get(&mut ctx, &paid.base.name)?;
+    assert!(paid.references[0].outstanding_amount.is_zero());
+    document::cancel(&mut ctx, &mut paid)?;
+    let mut current: PurchaseInvoice = document::get(&mut ctx, &pi.base.name)?;
+    document::cancel(&mut ctx, &mut current)?;
+    let cancelled: PurchaseInvoice = document::get(&mut ctx, &pi.base.name)?;
+    assert_eq!(cancelled.outstanding_amount.normalize(), Decimal::from(2400));
+    let entries = ctx
+        .store
+        .find("GL Entry", &[("voucher_no", Value::from(pi.base.name.as_str()))])?;
+    assert!(!entries.is_empty());
+    assert!(entries.iter().all(|e| {
+        e.get("against_voucher")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .is_empty()
+    }));
+    Ok(())
+}

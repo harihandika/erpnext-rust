@@ -919,6 +919,36 @@ impl PaymentEntry {
             .collect()
     }
 
+    /// `update_outstanding_amounts` (`set_missing_ref_details(force=True)`): sisa tagihan tiap referensi dibaca
+    /// ulang setelah ledger berubah, saat submit dan batal.
+    fn update_reference_outstanding(&mut self, ctx: &mut Ctx<'_>) -> Result<()> {
+        let money = Money::of(ctx);
+        let order = self.order_doctype();
+        for row in &mut self.references {
+            if row.allocated_amount.is_zero() {
+                continue;
+            }
+            let kind = s(&row.reference_doctype);
+            let Some(document) = store::get(ctx.store, kind, s(&row.reference_name))? else {
+                continue;
+            };
+            let number = |key: &str| document.get(key).map_or(0.0, |v| float(flt(v)));
+            let outstanding = money.flt(if kind == order {
+                float(row.total_amount) - number("advance_paid")
+            } else {
+                number("outstanding_amount")
+            });
+            row.outstanding_amount = decimal(outstanding);
+            store::set_value(
+                ctx.store,
+                "Payment Entry Reference",
+                &row.base.name,
+                &[("outstanding_amount", json(outstanding))],
+            )?;
+        }
+        Ok(())
+    }
+
     fn refresh_references(&self, ctx: &mut Ctx<'_>) -> Result<()> {
         for row in &self.references {
             if s(&row.reference_doctype) == self.invoice_doctype() {
@@ -979,6 +1009,7 @@ impl Controller for PaymentEntry {
         refresh_changed(ctx, &before)?;
         update_dunnings_linked_to_payment(ctx, &self.paid_dunnings())?;
         self.update_order_advances(ctx)?;
+        self.update_reference_outstanding(ctx)?;
         self.refresh_references(ctx)
     }
 
@@ -1000,6 +1031,7 @@ impl Controller for PaymentEntry {
             &[("status", Value::from("Cancelled"))],
         )?;
         self.update_order_advances(ctx)?;
+        self.update_reference_outstanding(ctx)?;
         self.refresh_references(ctx)
     }
 }

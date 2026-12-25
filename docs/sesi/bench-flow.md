@@ -152,3 +152,16 @@ multi mata uang."
 - Perbaikan: merge origin/order-controller (memakai `then_some`). Tidak ada perubahan pada flow.py atau bench.yml.
 - Run 51612447777 (commit 409021d) hijau: fmt, clippy, tes memori, tes PostgreSQL.
 - bench.yml pertama di `main` (run 51685529634): 18 beda.
+
+## Perbaikan atas run 51685529634 (branch bench-fixes, belum diverifikasi CI)
+Semua 18 beda berasal dari kode Rust; `flow.py` tidak diubah.
+
+| Akar masalah | Gejala | Perbaikan |
+|---|---|---|
+| PR/DN tidak mengosongkan `price_list_rate` 0 sebelum `set_missing_values` | `price_list_rate` 0 di PR/DN (juga sebagai dokumen sumber PI/SI) | `erp_stock/src/trade.rs` |
+| PI/SI mengisi `cost_center` header dari Company; Python hanya mengisi baris | `cost_center` GL baris utang/piutang, termasuk Payment Entry yang menyalin cost center SI | `purchase_invoice.rs`, `sales_invoice.rs` |
+| Payment Entry tidak membaca ulang sisa referensi setelah submit/batal | `references.outstanding_amount` masih nilai sebelum bayar | `payment_entry.rs` (`update_reference_outstanding`) |
+| Batal invoice menulis `outstanding_amount` 0 dari baris Payment Ledger yang sudah `delinked` | `outstanding_amount` invoice batal | `general_ledger.rs` |
+| Batal invoice tidak melepas `against_voucher` GL Entry milik invoice itu | `against_voucher` di GL asli dan pembalik | `unreconcile.rs` (`remove_ledger_references`) |
+
+Tes: `parity_prices_outstanding_and_cancel` di `crates/erp_accounts/tests/buy_sell_cycle.rs`.

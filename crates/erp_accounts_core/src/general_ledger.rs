@@ -1061,10 +1061,10 @@ fn update_outstanding(ctx: &mut Ctx<'_>, entries: &[GlEntry], options: PostingOp
         let rows = ctx.store.find(PaymentLedgerEntry::DOCTYPE, &filters)?;
         // Seperti `get_voucher_outstandings`: tanpa baris voucher itu sendiri di akun ini (mis. akun
         // diskonto faktur), sisa tagihan tidak diubah.
-        if !rows
-            .iter()
-            .any(|r| text(r, "voucher_type") == against.0 && text(r, "voucher_no") == against.1)
-        {
+        // Baris `delinked` tidak dihitung: saat voucher itu sendiri dibatalkan, sisa tagihannya tetap.
+        if !rows.iter().any(|r| {
+            !flag(r, "delinked") && text(r, "voucher_type") == against.0 && text(r, "voucher_no") == against.1
+        }) {
             continue;
         }
         let outstanding: Decimal = rows
