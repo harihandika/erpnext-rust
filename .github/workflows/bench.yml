@@ -5,6 +5,11 @@ name: Bench ERPNext
 # untuk database uji ini, sama dengan CI ERPNext.
 on:
   workflow_dispatch:
+    inputs:
+      load:
+        description: Jalankan uji beban (tools/bench/load.py) sesudah alur beli-jual
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -192,6 +197,30 @@ jobs:
           echo "::group::rust-flow.log"; tail -n 300 ../rust-flow.log; echo "::endgroup::"
           exit "$flow"
 
+      # Uji beban (GRAND-PLAN fase 0 butir 4): banyak pengguna virtual, Python dengan 4 worker gunicorn (satu per vCPU
+      # runner) lawan Rust. Hanya jalan bila dipicu manual dengan `-f load=true`.
+      - name: Uji beban Rust vs Python
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && inputs.load }}
+        working-directory: ${{ env.BENCH }}/sites
+        env:
+          LOAD_LEVELS: "4,16"
+          LOAD_SECONDS: "20"
+        run: |
+          pkill -f gunicorn || true
+          sleep 2
+          PGAPPNAME=python nohup ../env/bin/gunicorn -b 127.0.0.1:8000 -w 4 -t 120 frappe.app:application > ../gunicorn-load.log 2>&1 &
+          for _ in $(seq 1 60); do curl -sf "http://$SITE:8000/api/method/ping" > /dev/null && break; sleep 1; done
+          nproc
+          server="$GITHUB_WORKSPACE/rust/target/release/erpnext-server"
+          "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 > ../rust-load.log 2>&1 &
+          pid=$!
+          for _ in $(seq 1 30); do curl -s -o /dev/null "http://$SITE:8001/api/method/ping" && break; sleep 1; done
+          load=0
+          python "$GITHUB_WORKSPACE/rust/tools/bench/load.py" "$RUNNER_TEMP/keys.json" || load=$?
+          kill -TERM "$pid" 2> /dev/null || true
+          wait "$pid" || true
+          echo "::group::rust-load.log"; tail -n 100 ../rust-load.log; echo "::endgroup::"
+          exit "$load"
       - name: Log
         if: always()
         working-directory: ${{ env.BENCH }}
