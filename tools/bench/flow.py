@@ -18,6 +18,10 @@ docs/HANDOVER.md dilaporkan sebagai "diketahui" (tidak menggagalkan); beda lain 
 Fixture (company lewat setup wizard bila site belum punya company, tahun buku, gudang, item, Item Price, supplier,
 customer, akun perpetual inventory) disiapkan lewat Python dan aman dijalankan ulang. Hanya pustaka standar.
 
+Di akhir dicetak tabel waktu tiap POST (buat) dan PUT (submit, batal) Python vs Rust. Dengan FLOW_TIMING_ROUNDS=N,
+skenario diulang N kali per sisi (urutan sisi bergantian, tanpa perbandingan) dan tabel berisi mediannya; jalan
+perbandingan menjadi pemanasan. Pembacaan hasil selalu lewat Python dan tidak diukur.
+
     python flow.py <keys.json>
 
 URL bisa diganti dengan variabel lingkungan FLOW_PYTHON_URL dan FLOW_RUST_URL.
@@ -26,7 +30,9 @@ URL bisa diganti dengan variabel lingkungan FLOW_PYTHON_URL dan FLOW_RUST_URL.
 import json
 import os
 import re
+import statistics
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -47,6 +53,7 @@ BUYING, SELLING = "Standard Buying", "Standard Selling"
 # (rounded_total, akun Round Off) ikut teruji: IDR tidak punya smallest_currency_fraction_value.
 BUY_RATE, BUY_RATE_2, SELL_RATE = 1250.75, 1300.25, 2000.45
 TOL = 1e-6
+TIMING_ROUNDS = int(os.environ.get("FLOW_TIMING_ROUNDS") or 0)
 
 TOKEN = ""
 TAG = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
@@ -524,12 +531,22 @@ class Run:
     """Satu jalannya skenario lewat satu server. Nama dokumen dan baris anak diganti label (`PO`, `PO.items#1`)
     saat dibandingkan, karena nama di kedua jalan berbeda."""
 
-    def __init__(self, side, base, fx):
+    def __init__(self, side, base, fx, snapshot=True):
         self.side, self.base, self.fx = side, base, fx
+        # `snapshot`: baca hasil tiap langkah untuk dibandingkan; putaran waktu tidak membutuhkannya.
+        self.snapshot = snapshot
         self.names, self.doctypes, self.labels = {}, {}, {}
         self.submitted, self.cancelled = [], []
         self.errors, self.snapshots = {}, {}
+        self.times = {}
         self.start_bin = self.end_bin = None
+
+    def timed(self, label, operation, method, path, body):
+        """`write` dengan waktunya dicatat per (langkah, operasi)."""
+        start = time.perf_counter()
+        data = self.write(method, path, body)
+        self.times[(label, operation)] = time.perf_counter() - start
+        return data
 
     def remark(self, label):
         return f"flow {self.side} {TAG} {label}"
@@ -554,13 +571,13 @@ class Run:
         return doc
 
     def submit(self, label, doctype, body):
-        data = self.write("POST", f"/api/resource/{doctype}", body)
+        data = self.timed(label, "buat", "POST", f"/api/resource/{doctype}", body)
         name = data.get("name")
         if not name:
             raise FlowError(f"POST {doctype} tanpa name: {str(data)[:200]}")
         self.names[label], self.doctypes[label], self.labels[name] = name, doctype, label
         try:
-            self.write("PUT", f"/api/resource/{doctype}/{name}", {"docstatus": 1})
+            self.timed(label, "submit", "PUT", f"/api/resource/{doctype}/{name}", {"docstatus": 1})
         except FlowError as e:
             # Draft dibuang supaya tidak menahan pembatalan dokumen sumbernya.
             call(self.base, "DELETE", f"/api/resource/{doctype}/{name}")
@@ -568,11 +585,13 @@ class Run:
             raise FlowError(f"submit {name}: {e}")
         # Dicatat sebelum dibaca: bila Python gagal membacanya, dokumen tetap dibatalkan di akhir.
         self.submitted.append(label)
-        info(f"{self.side} {label} = {name}")
+        if self.snapshot:
+            info(f"{self.side} {label} = {name}")
         self.read(label)
 
     def cancel(self, label):
-        self.write("PUT", f"/api/resource/{self.doctypes[label]}/{self.names[label]}", {"docstatus": 2})
+        path = f"/api/resource/{self.doctypes[label]}/{self.names[label]}"
+        self.timed(label, "batal", "PUT", path, {"docstatus": 2})
         self.cancelled.append(label)
 
     def bin(self):
@@ -658,7 +677,8 @@ class Run:
                 self.errors[label] = str(e) if isinstance(e, FlowError) else f"{type(e).__name__}: {e}"
                 print(f"      {self.side} {label} gagal: {self.errors[label]}")
                 continue
-            self.take(label, label)
+            if self.snapshot:
+                self.take(label, label)
         for label, *_ in reversed(STEPS):
             if label not in self.submitted:
                 continue
@@ -669,7 +689,8 @@ class Run:
                 self.errors[step] = str(e)
                 print(f"      {self.side} {step} gagal: {e}")
                 continue
-            self.take(step, label)
+            if self.snapshot:
+                self.take(step, label)
         self.end_bin = self.bin()
 
 
@@ -820,6 +841,54 @@ def same_bin(a, b):
     return all(abs(a[f] - b[f]) <= TOL for f in BIN_FIELDS)
 
 
+# Waktu.
+
+
+def timing_rounds(fx, count):
+    """`count` putaran per sisi. Urutan sisi bergantian supaya pertumbuhan database tidak selalu membebani sisi yang
+    sama. Hasilnya `{sisi: {(langkah, operasi): [detik]}}`."""
+    samples = {"Python": defaultdict(list), "Rust": defaultdict(list)}
+    for number in range(1, count + 1):
+        sides = [("Python", PYTHON), ("Rust", RUST)]
+        for side, base in sides if number % 2 else reversed(sides):
+            run = Run(side, base, fx, snapshot=False)
+            try:
+                run.scenario()
+            except FlowError as e:
+                check(f"putaran waktu {number} {side}: baca Bin {ITEM}", False, str(e))
+                continue
+            clean = not run.errors and same_bin(run.end_bin, run.start_bin)
+            check(f"putaran waktu {number} {side}: semua langkah berhasil, Bin kembali", clean,
+                  f"{run.errors or ''} Bin awal {run.start_bin}, akhir {run.end_bin}")
+            for key, seconds in run.times.items():
+                samples[side][key].append(seconds)
+    return samples
+
+
+def timing_table(samples, title):
+    """Median tiap operasi dalam milidetik. Total hanya menjumlahkan operasi yang diukur di kedua sisi."""
+    print(f"\n== Waktu per langkah, ms ({title})")
+    print(f"{'langkah':<12}{'operasi':<9}{'Python':>9}{'Rust':>9}{'Python/Rust':>13}")
+
+    def line(label, operation, py, rs):
+        cells = ["-" if v is None else f"{v:.1f}" for v in (py, rs)]
+        ratio = f"{py / rs:.1f}x" if py is not None and rs else "-"
+        print(f"{label:<12}{operation:<9}{cells[0]:>9}{cells[1]:>9}{ratio:>13}")
+
+    totals = [0.0, 0.0]
+    for label, *_ in STEPS:
+        for operation in ("buat", "submit", "batal"):
+            values = [samples.get(side, {}).get((label, operation)) for side in ("Python", "Rust")]
+            if not any(values):
+                continue
+            py, rs = (statistics.median(v) * 1000 if v else None for v in values)
+            line(label, operation, py, rs)
+            if py is not None and rs is not None:
+                totals[0] += py
+                totals[1] += rs
+    line("total", "", *totals)
+
+
 def main(keys_path):
     global TOKEN
     with open(keys_path) as f:
@@ -846,6 +915,13 @@ def main(keys_path):
     compare(runs)
     for run in runs:
         check_cancelled(run)
+    if TIMING_ROUNDS:
+        samples = timing_rounds(fx, TIMING_ROUNDS)
+        title = f"median {TIMING_ROUNDS} putaran sesudah jalan perbandingan sebagai pemanasan"
+    else:
+        samples = {run.side: {key: [seconds] for key, seconds in run.times.items()} for run in runs}
+        title = "jalan perbandingan saja, tanpa pemanasan"
+    timing_table(samples, title)
     print()
     for note in sorted(notes):
         print("catatan " + note)
