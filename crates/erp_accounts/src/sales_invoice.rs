@@ -225,9 +225,6 @@ impl SalesInvoice {
         if set(&self.debit_to).is_none() {
             self.debit_to = default("default_receivable_account");
         }
-        if set(&self.cost_center).is_none() {
-            self.cost_center = default("cost_center");
-        }
         let Some(debit_to) = set(&self.debit_to) else {
             return throw("Debit To account is required");
         };
@@ -261,7 +258,10 @@ impl SalesInvoice {
             }
         }
         let income = default("default_income_account");
-        let cost_center = self.cost_center.clone();
+        // cost center header dibiarkan kosong seperti Python; hanya baris yang memakai bawaan Company
+        let cost_center = set(&self.cost_center)
+            .map(str::to_string)
+            .or_else(|| default("cost_center"));
         for (i, item) in self.items.iter_mut().enumerate() {
             if let Some(code) = set(&item.item_code) {
                 let Some(row) = store::get(ctx.store, "Item", code)? else {
@@ -545,7 +545,9 @@ impl SalesInvoice {
             )?;
             entry.cost_center = Some(value_text(tax, "cost_center").to_string())
                 .filter(|c| !c.is_empty())
-                .or_else(|| self.cost_center.clone());
+                .or_else(|| self.cost_center.clone())
+                // baris pajak tanpa cost center: bawaan Company (Python: default field `:Company`)
+                .or_else(|| Some(text(&company_row, "cost_center").to_string()).filter(|c| !c.is_empty()));
             gl_map.push(entry.into());
         }
         // make_item_gl_entries

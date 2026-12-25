@@ -162,9 +162,6 @@ impl PurchaseInvoice {
         if set(&self.credit_to).is_none() {
             self.credit_to = default("default_payable_account");
         }
-        if set(&self.cost_center).is_none() {
-            self.cost_center = default("cost_center");
-        }
         let Some(credit_to) = set(&self.credit_to) else {
             return throw("Credit To account is required");
         };
@@ -223,7 +220,10 @@ impl PurchaseInvoice {
         let expense = default("default_expense_account");
         let not_billed = default("stock_received_but_not_billed");
         let perpetual = flag(&company, "enable_perpetual_inventory");
-        let cost_center = self.cost_center.clone();
+        // cost center header dibiarkan kosong seperti Python; hanya baris yang memakai bawaan Company
+        let cost_center = set(&self.cost_center)
+            .map(str::to_string)
+            .or_else(|| default("cost_center"));
         for (i, item) in self.items.iter_mut().enumerate() {
             let mut stock_item = false;
             if let Some(code) = set(&item.item_code) {
@@ -536,6 +536,8 @@ impl PurchaseInvoice {
             )?;
             entry.cost_center = set(&tax.cost_center)
                 .or_else(|| set(&self.cost_center))
+                // baris pajak tanpa cost center: bawaan Company (Python: default field `:Company`)
+                .or_else(|| Some(text(&company_row, "cost_center")).filter(|c| !c.is_empty()))
                 .map(str::to_string);
             gl_map.push(entry.into());
         }

@@ -38,13 +38,29 @@ Belum tersambung:
 - Material Request (`erp_stock`) belum memanggil `budget_controller::validate_document` saat submit.
 - Controller subkontrak belum dipanggil dari hook dokumen Stock/Subcontracting.
 
-**Branch `order-controller` (commit `8d88f49`, belum di-push dan belum lulus CI):** Sales Order dan Purchase Order
+**Branch 25 Des 2026 (sudah di-push ke origin, CI berjalan: run 51608200863 po-mappers, 51608200646 order-controller, 51608200606 so-mappers, 51608200505 bench-flow; belum pernah dikompilasi sebelumnya, jadi periksa hasil CI dulu).** Cabang dari
+`order-controller`; worktree di `.claude/worktrees/`. Tinjau dan gabung berurutan setelah CI hijau:
+
+| Branch | Isi | Catatan sesi |
+|---|---|---|
+| `so-mappers` (`2ca5428`, `3420c50`) | `make_delivery_note`, `make_sales_invoice` di `erp_selling::mappers` | `docs/sesi/so-mappers.md` |
+| `po-mappers` (`6ac851f`, `3412b00`) | `make_purchase_receipt`, `make_purchase_invoice` di `erp_buying::mappers` | `docs/sesi/po-mappers.md` |
+| `bench-flow` (`9ca95ab`, `9aa5ab7`) | `tools/bench/flow.py` + langkah di `bench.yml`: uji banding alur beli-jual Rust vs Python (FRM-11-001) | `docs/sesi/bench-flow.md` |
+| `budget-wiring` | **Tidak selesai**: agen berhenti. 14 file berubah di worktree `budget`, **tanpa commit, tanpa tes, belum ditinjau** (anggaran di submit Material Request dan posting GL, `crates/erp_stock/src/budget.rs` baru). Periksa dengan `git diff` atau ulangi dari awal. | - |
+
+Hal yang perlu diketahui: tombol Create di form ERPNext memakai `make_mapped_doc`/`map_docs` yang belum ada di
+Rust, jadi mapper baru hanya melayani panggilan langsung. Invoice yang hanya menunjuk order tetap ditolak bila barang
+sudah dikirim/diterima (FIFO belum ada). `flow.py` belum pernah jalan; run bench pertama kemungkinan menampilkan beda
+nyata. Respons REST Rust mengirim angka Float/Currency sebagai string, Python sebagai angka (belum diuji klien).
+Jalankan: push `bench-flow`, lalu `gh workflow run bench.yml --repo harihandika/erpnext-rust --ref bench-flow`.
+
+**Branch `order-controller` (commit `8d88f49`, sudah di-push, hasil CI belum dicek):** Sales Order dan Purchase Order
 kini memanggil `set_missing_values` (harga dari Item Price, nilai bawaan pihak), `accounts_controller::validate`
 (price list, supplier ditahan, tahun buku, jadwal pembayaran, pihak, Pricing Rule transaksi), serta komisi, tim
 sales, dan `selling_controller::validate` (SO) atau validasi item pembelian (PO). Purchase Order memeriksa anggaran
 saat submit; bila Accounts Settings memakai pengendali anggaran lama dan company punya anggaran, submit ditolak. Tes
 baru: `orders_use_shared_transaction_controller` di `crates/erp_accounts/tests/buy_sell_cycle.rs`. Langkah
-berikutnya: push branch, tunggu CI hijau, lalu gabung ke `main`.
+berikutnya: cek CI keempat branch (`gh run list`), perbaiki error kompilasi, lalu gabung ke `main`.
 
 Branch dan worktree sesi (`.claude/worktrees/`) sudah tergabung; aman dihapus. Repo sekarang **publik**: jangan commit
 kredensial, token, atau data pribadi.

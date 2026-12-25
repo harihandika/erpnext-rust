@@ -9,6 +9,7 @@ pub mod doctypes {
     include!(concat!(env!("OUT_DIR"), "/doctypes.rs"));
 }
 
+pub mod mappers;
 pub mod purchase_order;
 
 mod plain;
@@ -18,12 +19,14 @@ pub use doctypes::*;
 
 use frappe_core::{Registry, Result};
 
-/// Mendaftarkan DocType modul ini dan controllernya. DocType Setup, akuntansi, dan stok didaftarkan terpisah.
+/// Mendaftarkan DocType modul ini, controllernya, dan mapper Purchase Order. DocType Setup, akuntansi, dan stok
+/// didaftarkan terpisah.
 pub fn register(reg: &mut Registry) -> Result<&mut Registry> {
     reg.load_json(DOCTYPE_JSON)?
         .controller::<SupplierScorecardStanding>()
         .controller::<BuyingSettings>()
         .controller::<PurchaseOrder>();
+    mappers::register(reg);
     Ok(reg)
 }
 

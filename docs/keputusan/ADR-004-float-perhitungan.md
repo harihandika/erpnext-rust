@@ -20,6 +20,25 @@ tetapi hasilnya tidak selalu sama dengan Python pada nilai seri atau pembagian b
   dan puluhan ribu dokumen acak sama di semua field.
 - Selain itu tetap `Decimal` (`frappe_core::num`).
 
+## Alternatif yang dipertimbangkan
+
+Ukuran utamanya: selama database dipakai bersama, hasil Rust harus sama dengan Python.
+
+| | Alternatif | Sama dengan Python | Ketepatan desimal | Biaya | Catatan |
+|---|---|---|---|---|---|
+| A | `f64` dengan pembulatan Python (sekarang) | Ya, diuji golden test | Sama dengan ERPNext | Tidak ada | Galat biner ikut terbawa |
+| B | `rust_decimal` di semua perhitungan sekarang | Tidak pada nilai seri dan pembagian berulang | Tinggi | Besar, mesin ditulis ulang | Selisih sen antara dokumen Rust dan Python |
+| C | Integer (satuan terkecil atau fixed point) | Tidak, alasan sama dengan B | Tinggi | Besar | Presisi berbeda per mata uang, qty, dan rate |
+| D | Tipe angka generik (trait): `f64` sekarang, `Decimal` nanti | Ya selama memakai `f64` | Bisa diganti | Sedang | Semua kode hitung jadi generik, lebih sulit dibaca |
+| E | A, ditambah pembulatan ke presisi field dan cek seimbang debit = kredit di batas GL | Ya, bila mengikuti cara Python | Galat tidak menumpuk di ledger | Kecil | Perlu diperiksa jalur mana yang belum membulatkan |
+
+**Saran:** E. Python sudah membulatkan dan menyeimbangkan peta GL, jadi bagian ini berupa pemeriksaan, bukan aturan
+baru yang mengubah angka. Pindah ke `Decimal` (B) dilakukan setelah Python dimatikan.
+
+`f64` sudah dipakai jauh di luar `taxes_and_totals`, terutama di `erp_accounts`, `erp_stock`, dan
+`erp_transactions`. Kalimat "selain itu tetap `Decimal`" di atas tidak lagi menggambarkan kode. Makin lama ditunda,
+makin mahal pindah ke `Decimal`.
+
 ## Akibat
 
 - Konversi `Decimal` <-> `f64` terjadi di batas antara dokumen dan mesin.

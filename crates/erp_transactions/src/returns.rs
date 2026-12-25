@@ -791,7 +791,7 @@ fn returned_packed_rate(ctx: &mut Ctx<'_>, args: &RateArgs<'_>, against: &str) -
             found = true;
         }
     }
-    Ok((found && total != 0.0).then(|| weighted / total))
+    Ok((found && total != 0.0).then_some(weighted / total))
 }
 
 /// `get_incoming_rate_of_return_row`: rate yang diisi di baris retur.

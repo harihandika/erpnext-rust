@@ -18,7 +18,7 @@ use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::ledger::{make_sl_entries, posting_datetime};
 use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::order_links::{DN_SO, PR_PO, apply, to_rows, validate};
-use erp_transactions::set_missing::set_missing_values;
+use erp_transactions::set_missing::{clear_unset_prices, set_missing_values};
 use erp_transactions::stock_gl::GlOptions;
 use erp_transactions::uom::conversion_factor;
 use erp_transactions::value::{put, record, rows_mut};
@@ -243,7 +243,15 @@ fn validate_transaction(
     // nilai bawaan pihak, harga price list, Pricing Rule, dan pajak template
     let party = text_of(doc, party_field).to_string();
     if record(ctx, party_type, &party)?.is_some() {
+        // field bertipe yang belum diisi bernilai 0, padahal `set_missing_values` mengisi yang kosong
+        clear_unset_prices(doc);
         set_missing_values(ctx, doctype, doc, true)?;
+        // baris tanpa harga price list kembali ke bawaan struct (NULL tidak bisa dibaca sebagai angka)
+        for row in rows_mut(doc, "items").into_iter().flatten() {
+            if let Some(row) = row.as_object_mut() {
+                row.retain(|key, value| key != "price_list_rate" || !value.is_null());
+            }
+        }
     }
     complete_rows(ctx, doctype, doc, company, at)?;
     stock_controller::validate_items_exist(ctx, doc)?;
