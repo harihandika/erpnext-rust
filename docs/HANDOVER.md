@@ -1,63 +1,91 @@
-# Serah terima: ERPNext -> Rust, fase 0
+# Serah terima: ERPNext -> Rust
 
-**Tanggal:** 24 Des 2026  
+**Tanggal:** 25 Des 2026  
 **Lokasi:** `C:\Users\danar\Project\2026\erpnext-rust`, repo GitHub publik [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust) (branch `main`). Di laptop lain: `gh repo clone harihandika/erpnext-rust`.  
 **Sumber acuan:** `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`). Kode Frappe acuan diambil dari frappe/frappe `develop`.
 
-## Lanjutkan di sini (25 Des 2026): `main` sudah memuat mapper; dua branch menunggu digabung
+## Lanjutkan di sini (25 Des 2026, akhir sesi)
+
+**Arah proyek: [GRAND-PLAN.md](GRAND-PLAN.md).** Dipakai sendiri dulu, lalu dijual atau dipakai di perusahaan baru;
+skala menengah dan besar; dikerjakan tim bersama AI. Posisi sekarang: **fase 0 GRAND-PLAN** (fondasi tim dan bukti
+kecepatan).
+
+**Checkout lokal ada di branch `bench-fixes`.** HANDOVER dan GRAND-PLAN versi ini hanya ada di branch itu sampai
+digabung ke `main`.
 
 **Status `main`** (`74d34cc`, CI hijau run 51686945377): `order-controller`, `so-mappers`, `po-mappers`, dan
-`bench-flow` sudah tergabung. Status 1.517 tugas: **228 selesai, 366 dikerjakan, 922 belum, 1 menunggu keputusan**
-(dihitung sebelum pembaruan 25 Des; `status.json` kini mencatat FRM-01-003 selesai, BUY-06-004 selesai, SEL-06-010,
-SEL-06-016, SEL-04-001, BUY-06-002, FRM-11-001 dikerjakan; jalankan `python -I tools\gen_plan.py` untuk angka baru).
+`bench-flow` sudah tergabung. Tugas: 1.517; **230 selesai, 370 dikerjakan, 917 belum**.
 
-**Dua branch hijau yang belum digabung ke `main`** (izin push ke branch feature ada, gabung ke `main` minta
-konfirmasi pemilik lagi; Kiro menolak `git merge` ke `main` dari sub-agent, dari sesi utama jalan setelah pemilik
-mengizinkan):
+**Langkah berikutnya (urut):**
+1. Gabungkan ke `main` dengan `git merge --no-ff`, berurutan: `bench-fixes`, lalu `budget-wiring`. Keduanya perlu,
+   karena `budget-wiring` hanya memuat `bench-fixes` sampai `fc7641a`, tanpa commit dokumen sesudahnya. Konflik tidak
+   diperkirakan: `budget-wiring` tidak mengubah `docs/`. **Minta izin pemilik dulu.** Kiro menolak merge ke `main` dari
+   sub-agent; dari sesi utama merge berjalan setelah pemilik mengizinkan. Push biasa tanpa force, lalu tunggu CI
+   `main` hijau.
+2. Jalankan bench di `main`: `gh workflow run bench.yml --repo harihandika/erpnext-rust --ref main`. Hasilnya harus
+   0 GAGAL.
+3. Tulis `docs/sesi/budget-wiring.md` (isi, beda dengan Python, usulan status). Perbarui `status.json` untuk tugas
+   anggaran: TRX-04-014 (`budget_controller`), STK-05-005 (Material Request), dan ACC-04-008 (`general_ledger`). Lalu jalankan
+   `python -I tools\gen_plan.py`.
+4. Dengan persetujuan pemilik: hapus branch remote yang sudah tergabung (`so-mappers`, `po-mappers`, `bench-flow`,
+   `order-controller`, `claude/*`, lalu `bench-fixes` dan `budget-wiring` setelah langkah 1) dan worktree
+   `.claude/worktrees/budget`.
+5. Fase 0 butir 4 GRAND-PLAN, pengukuran kinerja Rust vs Python. Mulai dari pencatatan waktu per langkah di
+   `tools/bench/flow.py` (tabel Rust vs Python di akhir run), lalu pembangkit data besar dan skenario uji beban.
+6. Tanyakan ke pemilik, jangan diputuskan sendiri: proteksi branch `main`, lingkungan dev tim, ADR-004 (saran opsi
+   E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
+
+**Dua branch hijau yang belum digabung:**
 
 | Branch | Isi | CI |
 |---|---|---|
-| `bench-fixes` (`fc7641a`) | Perbaikan 18 beda Rust vs Python dari bench pertama; tes `parity_prices_outstanding_and_cancel` (`buy_sell_cycle.rs`) | CI run 51693024582 hijau. Bench run 51689155501 (commit `68058a7`) lulus: 145 ok, 0 GAGAL, 1 catatan (`old_parent` Python `""`, Rust tidak mengirim). Dua commit sesudahnya hanya mengubah tes (format dan `write_off_cost_center`), bench belum diulang |
-| `budget-wiring` (`0ef6e62`) | Cek anggaran saat submit Material Request dan saat posting GL (`BudgetValidation`, `use_legacy_budget_controller`); `crates/erp_stock/src/budget.rs` baru; sudah memuat `bench-fixes` | CI run 51694689963 hijau. Catatan sesi `docs/sesi/budget-wiring.md` **belum ditulis** |
+| `bench-fixes` | Perbaikan 18 beda Rust vs Python dari bench pertama; tes `parity_prices_outstanding_and_cancel` (`buy_sell_cycle.rs`); GRAND-PLAN dan HANDOVER ini | Kode sampai `fc7641a`: CI run 51693024582 hijau. Bench run 51689155501 (commit `68058a7`) lulus: 145 ok, 0 GAGAL, 1 catatan (`old_parent`: Python `""`, Rust tidak mengirim). Commit sesudahnya hanya tes dan dokumen |
+| `budget-wiring` (`0ef6e62`) | Cek anggaran saat submit Material Request dan saat posting GL (`BudgetValidation`, `use_legacy_budget_controller`); `crates/erp_stock/src/budget.rs` baru; tes `crates/erp_accounts/tests/budget.rs` | CI run 51694689963 hijau. Bench belum dijalankan untuk branch ini |
 
-Urutan gabung yang disarankan: `bench-fixes`, lalu `budget-wiring` (sudah memuat `bench-fixes`, jadi cukup satu merge
-bila langsung `budget-wiring`). Sesudah itu: tunggu CI `main` hijau, jalankan ulang bench
-(`gh workflow run bench.yml --repo harihandika/erpnext-rust --ref main`), tulis `docs/sesi/budget-wiring.md`,
-perbarui `status.json` (tugas anggaran) dan `python -I tools\gen_plan.py`.
-
-**Perbaikan dari bench (`bench-fixes`, semua di kode Rust, `flow.py` tidak berubah):**
+**Perbaikan dari bench (`bench-fixes`; semua di kode Rust, `flow.py` tidak berubah):**
 - PR/DN: `price_list_rate` 0 dikosongkan sebelum `set_missing_values` (`erp_stock/src/trade.rs`, `clear_unset_prices`).
 - PI/SI: `cost_center` header tidak lagi diisi dari Company; hanya baris item dan pajak memakai bawaan Company
   (`purchase_invoice.rs`, `sales_invoice.rs`). Entri write off butuh `cost_center` atau `write_off_cost_center`.
 - Payment Entry membaca ulang `outstanding_amount` referensi saat submit dan batal (`update_reference_outstanding`).
-- Batal invoice: baris Payment Ledger `delinked` tidak dihitung (`erp_accounts_core/src/general_ledger.rs`) dan
+- Batal invoice: baris Payment Ledger `delinked` tidak dihitung (`erp_accounts_core/src/general_ledger.rs`), dan
   `against_voucher` GL dilepas (`unreconcile.rs`, `remove_ledger_references`).
 
 **Keputusan 25 Des:**
+- [GRAND-PLAN.md](GRAND-PLAN.md): arah pengembangan, fase dengan gerbang, tim, risiko, legal.
 - [ADR-005](keputusan/ADR-005-frontend.md): desk Frappe diganti UI baru. Teknologi UI dan jadwal belum dipilih.
-- [ADR-004](keputusan/ADR-004-float-perhitungan.md) masih **diusulkan**. Alternatif A sampai E sudah ditulis di
-  dokumennya; saran: E (tetap `f64` plus cek pembulatan dan debit = kredit di GL), pindah ke `Decimal` setelah
-  Python dimatikan. Perlu persetujuan pemilik. `f64` kini dipakai luas di `erp_accounts`, `erp_stock`,
-  `erp_transactions`, bukan hanya `taxes_and_totals`.
+- [ADR-004](keputusan/ADR-004-float-perhitungan.md) masih **diusulkan**. Alternatif A sampai E ada di dokumennya;
+  saran: E (tetap `f64`, ditambah cek pembulatan dan debit = kredit di GL), lalu pindah ke `Decimal` setelah Python
+  dimatikan. `f64` kini dipakai luas di `erp_accounts`, `erp_stock`, dan `erp_transactions`, bukan hanya
+  `taxes_and_totals`.
 
-**Pembersihan:** worktree dan branch lama (`accounts-f080c3`, `crm-projects-ccf7c8`, `trx-engine-881cf6`,
-`stock-d33655`, `so-mappers`, `po-mappers`, `bench-flow`, `order-controller`) sudah dihapus lokal. Branch remote
-`origin/so-mappers`, `po-mappers`, `bench-flow`, `order-controller`, dan `claude/*` masih ada; hapus setelah
-`budget-wiring` dan `bench-fixes` tergabung. Worktree `.claude/worktrees/budget` (branch `budget-wiring`) masih ada.
+**Pembersihan:** worktree dan branch lokal lama sudah dihapus. Tersisa worktree `.claude/worktrees/budget`. Branch
+remote lama masih ada (langkah 4).
 
-**Yang diketahui belum sama dengan Python** (dari catatan sesi, tidak berubah):
+**Yang diketahui belum sama dengan Python** (dari catatan sesi):
 - Mapper (`docs/sesi/so-mappers.md`, `po-mappers.md`): `target_doc` di Sales Order, `for_reserved_stock` dengan
-  reservasi terbuka, Product Bundle, order subkontrak ditolak. `make_mapped_doc` dan `map_docs` belum ada di Rust,
+  reservasi terbuka, Product Bundle, dan order subkontrak ditolak. `make_mapped_doc` dan `map_docs` belum ada di Rust,
   jadi tombol Create di form masih ke Python.
 - Invoice yang hanya menunjuk order tetap ditolak bila barang sudah dikirim atau diterima (pembagian FIFO belum ada).
 - Bench belum mencakup pajak, termin, uang muka, retur, multi mata uang, serial/batch (`docs/sesi/bench-flow.md`).
 - Respons REST Rust mengirim Float/Currency sebagai string, Python sebagai angka (belum diuji klien).
-- `budget-wiring`: pengendali anggaran lama hanya didukung sebagian; periksa daftar "Belum" di komentar atas
+- `budget-wiring`: pengendali anggaran lama hanya didukung sebagian; lihat daftar "Belum" di komentar atas
   `crates/erp_accounts/src/budget.rs` dan `crates/erp_stock/src/material_request.rs`.
 
-**Aturan sesi:** jangan menjalankan cargo di laptop ini (antivirus memblokir), verifikasi lewat CI. Tulis kode gaya
-rustfmt (`max_width = 110`); kegagalan CI yang paling sering: format, clippy (`then_some`, `cloned_ref_to_slice_refs`).
-Repo publik: jangan commit kredensial. Komentar dan pesan commit berbahasa Indonesia. Jangan force-push.
+**Aturan sesi:** jangan menjalankan cargo di laptop ini (antivirus memblokir); verifikasi lewat CI. Tulis kode gaya
+rustfmt (`max_width = 110`). Kegagalan CI yang paling sering: format, dan clippy (`then_some`,
+`cloned_ref_to_slice_refs`). Repo publik: jangan commit kredensial. Komentar dan pesan commit berbahasa Indonesia.
+Jangan force-push.
+
+**Tips lingkungan (PowerShell 5.1 di laptop ini):**
+- `gh run list` tanpa `--json` terpotong di terminal ini; pakai
+  `--json databaseId,headBranch,workflowName,status,conclusion`.
+- `git push` menulis ke stderr, jadi PowerShell menampilkannya sebagai error walau berhasil. Cek dengan
+  `git ls-remote --heads origin <branch>`.
+- Sub-agent kadang berhenti dengan "network error" padahal sudah commit dan push. Periksa `git log` dan
+  `gh run list` sebelum mengulang.
+- Kiro memblokir perintah gabungan panjang dari sub-agent (commit, push, dan pemicu workflow sekaligus); jalankan
+  satu per satu.
+- Jangan membaca dan menulis file yang sama dalam satu pipeline; cara itu pernah mengosongkan `returns.rs`.
 
 Sisa yang dicatat sesi sebelumnya (24 Des) tetap berlaku:
 - **Accounts:** retur dan loyalty di POS Invoice, Accounting Dimension, Promotional Scheme, Financial Report Template,
@@ -273,12 +301,7 @@ Aturan:
 
 ## Langkah berikutnya (urut)
 
-Usul: selesaikan dulu satu alur yang benar-benar dipakai (beli, terima barang, jual, bayar) sampai bisa dicoba dari
-ujung ke ujung, sebelum mengejar modul lain.
-
-1. Sambungkan Sales/Purchase Order ke controller `erp_transactions`. Dikerjakan di branch `order-controller`
-   (lihat "Lanjutkan di sini"); tinggal verifikasi CI dan gabung.
-2. Uji alur itu lewat server di salinan database ERPNext, bandingkan GL, SLE, dan outstanding dengan Python (FRM-11-001).
-3. Fitur inti yang ditunggu: `run_doc_method`, `msgprint`, Communication/Email Template.
-4. Sisa Accounts dan Stock, lalu Selling, Buying, Manufacturing, Subcontracting.
-5. Keputusan frontend (FRM-01-003).
+Lihat "Lanjutkan di sini" di atas dan [GRAND-PLAN.md](GRAND-PLAN.md). Daftar lama (24 Des) sudah dikerjakan: Sales dan
+Purchase Order tersambung ke `erp_transactions`, uji banding alur beli-jual berjalan di bench (FRM-11-001), dan
+keputusan frontend sudah diambil (ADR-005). Fitur inti `run_doc_method`, `msgprint`, dan Communication/Email Template
+masuk fase 1 GRAND-PLAN.
