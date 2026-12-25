@@ -6,8 +6,8 @@
 //!   melayani semua tipe kolom. Hasil baca dinormalkan ke format yang sama dengan `document::to_row`
 //!   (desimal tanpa nol di belakang, waktu dengan 6 digit mikrodetik).
 //! - Single DocType disimpan di `tabSingles` (`doctype`, `field`, `value` teks), seperti Frappe (FRM-03-004).
-//! - [`PgPool`] memakai ulang koneksi site antarpermintaan. Cache kolom dikosongkan setiap kali koneksi diambil,
-//!   jadi kolom baru dari `bench migrate` atau custom field langsung terlihat.
+//! - [`PgPool`] memakai ulang koneksi site antarpermintaan. Cache kolom dikosongkan tiap [`COLUMNS_TTL`] (10 detik),
+//!   jadi kolom baru dari `bench migrate` atau custom field terlihat paling lambat sebesar itu.
 
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -38,6 +38,8 @@ type Columns = Arc<[(String, String)]>;
 pub struct PgStore {
     client: Client,
     columns: HashMap<String, Columns>,
+    /// Kapan cache `columns` terakhir dikosongkan; dipakai pool untuk membatasi umur cache.
+    columns_since: Instant,
     temp_schema: Option<String>,
 }
 
@@ -238,6 +240,7 @@ impl PgStore {
         PgStore {
             client,
             columns: HashMap::new(),
+            columns_since: Instant::now(),
             temp_schema: None,
         }
     }
@@ -458,6 +461,10 @@ impl PgStore {
 pub const CHECKOUT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Koneksi yang menganggur lebih lama dari ini ditutup saat diambil, bukan dipakai ulang.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Umur cache kolom sebuah koneksi pool. Setelah itu cache dikosongkan saat koneksi diambil, jadi kolom baru dari
+/// `bench migrate` atau custom field terlihat paling lambat sebesar ini. Tanpa batas ini setiap permintaan membaca
+/// `information_schema` ulang untuk tiap DocType (profil bench 25 Des: 2.778 query, 70% waktu SQL Rust).
+pub const COLUMNS_TTL: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 struct PoolState {
@@ -471,7 +478,7 @@ struct PoolState {
 /// - Paling banyak `max_open` koneksi terbuka. Bila penuh, [`PgPool::get`] menunggu sampai [`CHECKOUT_TIMEOUT`].
 /// - Saat dikembalikan, transaksi yang tertinggal (error atau panik di tengah) di-`rollback`. Koneksi yang putus
 ///   atau menganggur lebih dari [`IDLE_TIMEOUT`] dibuang.
-/// - Cache kolom dikosongkan setiap kali koneksi diambil, sama seperti koneksi baru.
+/// - Cache kolom tiap koneksi dikosongkan bila sudah lebih tua dari [`COLUMNS_TTL`] saat koneksi diambil.
 pub struct PgPool {
     site: DbConfig,
     max_open: usize,
@@ -544,7 +551,10 @@ impl PgPool {
                     continue;
                 }
                 drop(state);
-                store.columns.clear();
+                if store.columns_since.elapsed() >= COLUMNS_TTL {
+                    store.columns.clear();
+                    store.columns_since = Instant::now();
+                }
                 return Ok(self.lend(store));
             }
             if state.open < self.max_open {
