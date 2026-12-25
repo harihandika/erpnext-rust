@@ -316,7 +316,8 @@ fn budget_validation_and_distribution() -> Result<()> {
     Ok(())
 }
 
-/// Anggaran tahunan dengan aksi Stop menolak Journal Entry yang melewatinya, kecuali role pengecualian.
+/// Anggaran tahunan dengan aksi Stop menolak Journal Entry yang melewatinya, baik oleh `BudgetValidation`
+/// (bawaan) maupun pengendali anggaran lama (`use_legacy_budget_controller`); yang masih muat lolos.
 #[test]
 fn posting_over_annual_budget_is_stopped() -> Result<()> {
     setup!(ctx);
@@ -336,21 +337,33 @@ fn posting_over_annual_budget_is_stopped() -> Result<()> {
     let mut within = spend(900)?;
     document::insert(&mut ctx, &mut within)?;
     document::submit(&mut ctx, &mut within)?;
-    let mut over = spend(200)?;
-    document::insert(&mut ctx, &mut over)?;
-    let error = document::submit(&mut ctx, &mut over).map_err(|e| e.to_string());
-    assert_eq!(
-        error.err().as_deref(),
-        Some(
-            "Annual Budget for Account <strong>HPP - C</strong> against Cost Center <strong>Root - C</strong> is <strong>1,000.00</strong>. It is already exceeded by <strong>100.00</strong>."
-        )
+    // voucher yang ditolak tidak meninggalkan GL
+    let rejected = |ctx: &mut Ctx<'_>| -> Result<String> {
+        let mut over = spend(200)?;
+        document::insert(ctx, &mut over)?;
+        let error = message(document::submit(ctx, &mut over));
+        let posted = ctx.store.find(
+            "GL Entry",
+            &[("voucher_no", Value::from(over.base.name.as_str()))],
+        )?;
+        assert!(posted.is_empty());
+        Ok(error)
+    };
+    let error = rejected(&mut ctx)?;
+    assert!(
+        error.starts_with("Annual Budget for Account HPP - C against Cost Center: Sub1 - C is ")
+            && error.contains("It will be exceeded by "),
+        "{error}"
     );
-    // pengiriman yang ditolak tidak meninggalkan GL
-    let posted = ctx.store.find(
-        "GL Entry",
-        &[("voucher_no", Value::from(over.base.name.as_str()))],
-    )?;
-    assert!(posted.is_empty());
+    let legacy = [("use_legacy_budget_controller", Value::from(1))];
+    frappe_core::single::set_value(&mut ctx, "Accounts Settings", &legacy)?;
+    assert_eq!(
+        rejected(&mut ctx)?,
+        "Annual Budget for Account <strong>HPP - C</strong> against Cost Center <strong>Root - C</strong> is <strong>1,000.00</strong>. It is already exceeded by <strong>100.00</strong>."
+    );
+    let mut fits = spend(50)?;
+    document::insert(&mut ctx, &mut fits)?;
+    document::submit(&mut ctx, &mut fits)?;
     Ok(())
 }
 

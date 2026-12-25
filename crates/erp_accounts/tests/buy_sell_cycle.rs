@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use erp_accounts::{PaymentEntry, PurchaseInvoice, SalesInvoice};
 use erp_buying::PurchaseOrder;
 use erp_selling::SalesOrder;
-use erp_stock::{DeliveryNote, PurchaseReceipt};
+use erp_stock::{DeliveryNote, MaterialRequest, PurchaseReceipt};
 use frappe_core::meta::chrono::{Duration, NaiveDate, NaiveDateTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
@@ -430,6 +430,97 @@ fn orders_track_delivery_receipt_and_billing() -> Result<()> {
     );
     dn = document::get(&mut ctx, &dn.base.name)?;
     assert_eq!(dn.status.as_deref(), Some("Completed"));
+    Ok(())
+}
+
+/// Anggaran submit 3000 untuk akun HPP di cost center utama; `extra` memilih kategori dan aksinya.
+fn stop_budget(ctx: &mut Ctx<'_>, extra: Value) -> Result<()> {
+    let mut budget = row(
+        json!({"name": "BUD-1", "naming_series": "BUDGET-.########", "docstatus": 1, "company": "_C",
+        "budget_against": "Cost Center", "cost_center": "Utama - C", "account": "HPP - C",
+        "budget_amount": 3000, "from_fiscal_year": "2026", "to_fiscal_year": "2026",
+        "budget_start_date": "2026-01-01", "budget_end_date": "2026-12-31", "commitment_version": 0}),
+    )?;
+    budget.extend(row(extra)?);
+    ctx.store.insert("Budget", budget)?;
+    Ok(())
+}
+
+/// Submit Material Request pembelian yang melampaui anggaran ditolak (`Stop`); yang masih muat lolos.
+#[test]
+fn material_request_over_budget_is_stopped() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.clock = clock;
+    fixtures(&mut ctx)?;
+    ctx.flags.ignore_links = true;
+    stop_budget(
+        &mut ctx,
+        json!({"applicable_on_material_request": 1, "action_if_annual_budget_exceeded_on_mr": "Stop",
+            "action_if_accumulated_monthly_budget_exceeded_on_mr": "Ignore"}),
+    )?;
+    let request = |qty: i64| {
+        json!({"material_request_type": "Purchase", "company": "_C", "naming_series": "MAT-MR-.YYYY.-",
+            "transaction_date": "2026-12-22", "schedule_date": "2026-12-31",
+            "items": [{"item_code": "A", "qty": qty, "rate": 1000, "warehouse": "Gudang - C",
+            "expense_account": "HPP - C", "cost_center": "Utama - C"}]})
+    };
+    let indented = |ctx: &mut Ctx<'_>| -> Result<Decimal> {
+        let rows = ctx
+            .store
+            .find("Bin", &[("warehouse", Value::from("Gudang - C"))])?;
+        Ok(number(&rows[0], "indented_qty"))
+    };
+    submit::<MaterialRequest>(&mut ctx, request(2))?;
+    assert_eq!(indented(&mut ctx)?, Decimal::from(2));
+    let mut over: MaterialRequest = serde_json::from_value(request(2))?;
+    document::insert(&mut ctx, &mut over)?;
+    let name = over.base.name.clone();
+    let error = document::submit(&mut ctx, &mut over).expect_err("melebihi anggaran");
+    assert_eq!(error.kind(), "BudgetError", "{error}");
+    // penolakan membatalkan seluruh transaksi
+    let saved: MaterialRequest = document::get(&mut ctx, &name)?;
+    assert_eq!(saved.status.as_deref(), Some("Draft"));
+    assert_eq!(indented(&mut ctx)?, Decimal::from(2));
+    // pengendali anggaran lama belum diport untuk Material Request: ditolak selama company punya anggaran
+    let legacy = [("use_legacy_budget_controller", Value::from(1))];
+    frappe_core::single::set_value(&mut ctx, "Accounts Settings", &legacy)?;
+    let error = submit::<MaterialRequest>(&mut ctx, request(1)).expect_err("anggaran lama");
+    assert!(error.to_string().contains("Legacy Budget Controller"), "{error}");
+    Ok(())
+}
+
+/// GL dokumen stok (Delivery Note) juga diperiksa: HPP yang melampaui anggaran ditolak sebelum diposting.
+#[test]
+fn stock_gl_over_budget_is_stopped() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    ctx.clock = clock;
+    fixtures(&mut ctx)?;
+    ctx.flags.ignore_links = true;
+    stop_budget(
+        &mut ctx,
+        json!({"applicable_on_booking_actual_expenses": 1, "action_if_annual_budget_exceeded": "Stop",
+            "action_if_accumulated_monthly_budget_exceeded": "Ignore"}),
+    )?;
+    submit::<PurchaseReceipt>(
+        &mut ctx,
+        json!({"company": "_C", "supplier": "PT Sumber", "naming_series": "MAT-PRE-.YYYY.-",
+            "set_warehouse": "Gudang - C", "items": [{"item_code": "A", "qty": 10, "rate": 1000}]}),
+    )?;
+    let delivery = || {
+        json!({"company": "_C", "customer": "Budi", "naming_series": "MAT-DN-.YYYY.-",
+            "set_warehouse": "Gudang - C", "selling_price_list": "Standard Selling",
+            "items": [{"item_code": "A", "qty": 2, "rate": 1500}]})
+    };
+    submit::<DeliveryNote>(&mut ctx, delivery())?;
+    assert_eq!(balance(&mut ctx, "HPP - C")?, Decimal::from(2000));
+    let over = submit::<DeliveryNote>(&mut ctx, delivery()).expect_err("melebihi anggaran");
+    assert_eq!(over.kind(), "BudgetError", "{over}");
+    assert_eq!(balance(&mut ctx, "HPP - C")?, Decimal::from(2000));
+    assert_eq!(bin(&mut ctx)?, (Decimal::from(8), Decimal::from(8000)));
     Ok(())
 }
 
