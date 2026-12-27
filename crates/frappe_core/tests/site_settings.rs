@@ -124,6 +124,43 @@ fn connects_like_frappe_postgres() -> Result<()> {
     )
 }
 
+/// Kolom yang ditambahkan proses lain sesudah koneksi pool menyimpan daftar kolom tetap ikut ditulis oleh
+/// `insert` dan `update` berikutnya, bukan dibuang diam-diam.
+#[cfg(feature = "postgres")]
+#[test]
+fn pooled_writes_see_new_columns() -> Result<()> {
+    use std::sync::Arc;
+
+    use frappe_core::{PgPool, PgStore, Row, Store};
+
+    let Some(site) = test_site()? else {
+        return Ok(());
+    };
+    let doctype = format!("Column Probe {}", std::process::id());
+    let table = format!("\"tab{doctype}\"");
+    let row = |name: &str| -> Row {
+        let row = json!({"name": name, "idx": 0, "note": name});
+        row.as_object().cloned().unwrap_or_default()
+    };
+    let mut other = PgStore::connect_site(&site)?;
+    other.execute(&format!(
+        "drop table if exists {table}; create table {table} (name varchar(140) primary key, idx bigint)"
+    ))?;
+    let pool = Arc::new(PgPool::new(site, 1));
+    pool.get()?.insert(&doctype, row("a"))?;
+    other.execute(&format!("alter table {table} add column note varchar(140)"))?;
+    let rows = {
+        let mut store = pool.get()?;
+        store.insert(&doctype, row("b"))?;
+        store.update(&doctype, row("a"))?;
+        store.find(&doctype, &[])?
+    };
+    other.execute(&format!("drop table {table}"))?;
+    let notes: Vec<_> = rows.iter().map(|r| r.get("note").cloned()).collect();
+    assert_eq!(notes, [Some(json!("a")), Some(json!("b"))]);
+    Ok(())
+}
+
 /// Pool: koneksi dipakai ulang (tabel temp sesi masih ada), transaksi yang tertinggal di-rollback, jumlah koneksi
 /// dibatasi, dan koneksi yang terlalu lama menganggur diganti.
 #[cfg(feature = "postgres")]
