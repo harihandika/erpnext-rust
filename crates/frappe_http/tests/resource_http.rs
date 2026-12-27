@@ -3,6 +3,7 @@
 //! `frappe/tests/test_api.py`.
 
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::body::Body;
 use axum::extract::ConnectInfo;
@@ -58,6 +59,21 @@ fn add_goal(ctx: &mut Ctx<'_>, args: Row) -> frappe_core::Result<Row> {
     resource::create_doc(ctx, "Quality Goal", args)
 }
 
+/// Jumlah percobaan [`conflict`]; hanya dipakai `write_conflicts_are_retried`.
+static CONFLICT_TRIES: AtomicU64 = AtomicU64::new(0);
+
+/// Menyimpan Quality Goal `goal`, lalu kalah konflik tulis pada `failures` percobaan pertama.
+fn conflict(ctx: &mut Ctx<'_>, args: Row) -> frappe_core::Result<Value> {
+    let goal = json!({"goal": args.get("goal"), "frequency": "None"});
+    resource::create_doc(ctx, "Quality Goal", goal.as_object().cloned().unwrap_or_default())?;
+    ctx.msgprint("Tersimpan");
+    let failures = args.get("failures").and_then(Value::as_u64).unwrap_or(0);
+    if CONFLICT_TRIES.fetch_add(1, Ordering::SeqCst) < failures {
+        return Err(frappe_core::Error::Deadlock("could not serialize access".into()));
+    }
+    Ok(json!("ok"))
+}
+
 fn tandai(ctx: &mut Ctx<'_>, row: &mut Row, _: Value) -> frappe_core::Result<Value> {
     ctx.msgprint("Ditandai");
     row.insert("frequency".into(), "Daily".into());
@@ -77,6 +93,7 @@ fn app_with(upstream: Option<&str>) -> TestResult<(App, SharedStore)> {
         .whitelist("frappe_http_test.echo", Method::new(echo))
         .whitelist("frappe_http_test.nothing", Method::new(nothing))
         .whitelist("frappe_http_test.add_goal", Method::new(add_goal))
+        .whitelist("frappe_http_test.conflict", Method::new(conflict))
         .doc_method("Quality Goal", "tandai", DocMethod::new(tandai));
     method::register(&mut reg);
     let db = SharedStore::new(test_store(&reg)?);
@@ -206,6 +223,40 @@ fn crud_like_frappe_v1() -> TestResult {
         let (status, body) = call("GET", &format!("{GOALS}/G1")).send(&app).await?;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["exc_type"], json!("DoesNotExistError"));
+        TestResult::Ok(())
+    })
+}
+
+/// Konflik tulis diulang dari awal: tulisan dan pesan percobaan yang gagal tidak tersisa, dan setelah 20
+/// percobaan error diteruskan ke klien.
+#[test]
+fn write_conflicts_are_retried() -> TestResult {
+    let (app, _) = app()?;
+    block_on(async {
+        let url = "/api/method/frappe_http_test.conflict";
+        let (status, body) = call("POST", url)
+            .json(json!({"goal": "K1", "failures": 2}))
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["message"], json!("ok"));
+        assert_eq!(CONFLICT_TRIES.load(Ordering::SeqCst), 3);
+        let messages: Vec<String> =
+            serde_json::from_str(body["_server_messages"].as_str().unwrap_or_default())?;
+        assert_eq!(messages.len(), 1, "pesan percobaan gagal ikut terkirim: {body}");
+        let (status, body) = call("GET", &format!("{GOALS}/K1")).send(&app).await?;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        CONFLICT_TRIES.store(0, Ordering::SeqCst);
+        let (status, body) = call("POST", url)
+            .json(json!({"goal": "K2", "failures": 1000}))
+            .send(&app)
+            .await?;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+        assert_eq!(body["exc_type"], json!("QueryDeadlockError"));
+        assert_eq!(CONFLICT_TRIES.load(Ordering::SeqCst), 20);
+        let (status, _) = call("GET", &format!("{GOALS}/K2")).send(&app).await?;
+        assert_eq!(status, StatusCode::NOT_FOUND);
         TestResult::Ok(())
     })
 }

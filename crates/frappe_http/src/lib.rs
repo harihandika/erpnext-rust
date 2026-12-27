@@ -20,7 +20,7 @@ use std::fmt;
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -522,37 +522,72 @@ mod timing {
         }
     }
 }
-/// Operasi satu permintaan di thread blocking: koneksi, autentikasi, lalu `op` di dalam satu transaksi yang
-/// disimpan hanya untuk metode yang mengubah data (`sync_database`).
+/// Percobaan paling banyak untuk permintaan yang dibatalkan database karena konflik tulis.
+const MAX_ATTEMPTS: u32 = 20;
+/// Jeda sebelum ulangan pertama; batasnya berlipat dua tiap ulangan sampai [`RETRY_CAP_MS`].
+const RETRY_BASE_MS: u64 = 5;
+const RETRY_CAP_MS: u64 = 200;
+
+/// Jeda acak (1 sampai batas percobaan ke-`attempt`) agar permintaan yang bertabrakan tidak mengulang serentak.
+fn retry_delay(attempt: u32) -> Duration {
+    let ceiling = (RETRY_BASE_MS << attempt.min(10)).min(RETRY_CAP_MS);
+    Duration::from_millis(1 + RandomState::new().hash_one(attempt) % ceiling)
+}
+
+/// Satu percobaan permintaan: koneksi, autentikasi, lalu `op` di dalam satu transaksi.
+fn attempt<F>(app: &App, req: &Req, op: &F) -> Result<Value>
+where
+    F: Fn(&mut Ctx<'_>, &Req) -> Result<Value>,
+{
+    let Inner {
+        registry,
+        conf,
+        db,
+        custom: cache,
+        ..
+    } = &*app.0;
+    let total = timing::start();
+    let t = timing::start();
+    let mut store = db.connect()?;
+    timing::add("connect", t);
+    let t = timing::start();
+    let (user, custom) = identify(&mut *store, registry, cache, conf, req)?;
+    timing::add("identify", t);
+    let mut ctx = Ctx::new(&mut *store, custom.as_deref().unwrap_or(registry), user);
+    let t = timing::start();
+    site::apply_system_settings(&mut ctx)?;
+    timing::add("settings", t);
+    let t = timing::start();
+    let out = ctx.transaction_with(req.unsafe_method(), |ctx| op(ctx, req));
+    timing::add("op", t);
+    timing::add("total", total);
+    out
+}
+
+/// Operasi satu permintaan di thread blocking: [`attempt`] dengan transaksi yang disimpan hanya untuk metode yang
+/// mengubah data (`sync_database`).
+///
+/// Bila database membatalkan transaksi karena konflik tulis serentak atau deadlock ([`Error::Deadlock`], mis. dua
+/// dokumen baru berebut nomor di `tabSeries`), seluruh percobaan diulang dari awal, paling banyak [`MAX_ATTEMPTS`]
+/// kali. Aman karena tidak ada yang tersimpan: `op` mendapat `Ctx` baru, dan efek di luar database memakai
+/// `after_commit`/`after_rollback`. Frappe tidak mengulang permintaan HTTP.
 async fn run<F>(app: App, request: Request, op: F) -> Result<Value>
 where
-    F: FnOnce(&mut Ctx<'_>, &Req) -> Result<Value> + Send + 'static,
+    F: Fn(&mut Ctx<'_>, &Req) -> Result<Value> + Send + 'static,
 {
     let req = read_request(request).await?;
     let task = tokio::task::spawn_blocking(move || {
-        let Inner {
-            registry,
-            conf,
-            db,
-            custom: cache,
-            ..
-        } = &*app.0;
-        let total = timing::start();
-        let t = timing::start();
-        let mut store = db.connect()?;
-        timing::add("connect", t);
-        let t = timing::start();
-        let (user, custom) = identify(&mut *store, registry, cache, conf, &req)?;
-        timing::add("identify", t);
-        let mut ctx = Ctx::new(&mut *store, custom.as_deref().unwrap_or(registry), user);
-        let t = timing::start();
-        site::apply_system_settings(&mut ctx)?;
-        timing::add("settings", t);
-        let t = timing::start();
-        let out = ctx.transaction_with(req.unsafe_method(), |ctx| op(ctx, &req));
-        timing::add("op", t);
-        timing::add("total", total);
-        out
+        let mut tried = 0;
+        loop {
+            match attempt(&app, &req, &op) {
+                Err(e @ Error::Deadlock(_)) if tried + 1 < MAX_ATTEMPTS => {
+                    tracing::debug!(tried, error = %e, "permintaan diulang karena konflik tulis");
+                    std::thread::sleep(retry_delay(tried));
+                    tried += 1;
+                }
+                out => return out,
+            }
+        }
     });
     task.await
         .map_err(|e| Error::Database(format!("request task failed: {e}")))?

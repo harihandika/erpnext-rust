@@ -9,7 +9,7 @@
 //! - [`PgPool`] memakai ulang koneksi site antarpermintaan. Cache kolom dikosongkan tiap [`COLUMNS_TTL`] (10 detik),
 //!   jadi kolom baru dari `bench migrate` atau custom field terlihat paling lambat sebesar itu.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -40,6 +40,8 @@ pub struct PgStore {
     columns: HashMap<String, Columns>,
     /// Kapan cache `columns` terakhir dikosongkan; dipakai pool untuk membatasi umur cache.
     columns_since: Instant,
+    /// DocType yang kolomnya sudah dibaca sejak koneksi diambil; tulisan hanya memakai daftar kolom seperti ini.
+    fresh: HashSet<String>,
     /// Ada transaksi terbuka (antara `begin` dan `commit`/`rollback`); cache baris hanya dipakai di sini.
     in_txn: bool,
     /// Hasil `find` dengan satu filter `name`, per `(doctype, name)`, selama satu transaksi. Dibuang saat tulis ke
@@ -246,6 +248,7 @@ impl PgStore {
             client,
             columns: HashMap::new(),
             columns_since: Instant::now(),
+            fresh: HashSet::new(),
             in_txn: false,
             rows: HashMap::new(),
             temp_schema: None,
@@ -436,8 +439,12 @@ impl PgStore {
         let rows = self
             .client
             .query(
-                "select column_name::text, udt_name::text from information_schema.columns \
-                 where table_schema = current_schema() and table_name = $1 order by ordinal_position",
+                // `pg_catalog`, bukan `information_schema`: view itu butuh sekitar 2 ms untuk direncanakan.
+                "select a.attname::text, t.typname::text from pg_attribute a \
+                 join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace \
+                 join pg_type t on t.oid = a.atttypid \
+                 where n.nspname = current_schema() and c.relname = $1 and a.attnum > 0 \
+                 and not a.attisdropped order by a.attnum",
                 &[&format!("tab{doctype}")],
             )
             .map_err(db)?;
@@ -446,7 +453,17 @@ impl PgStore {
         }
         let cols: Columns = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
         self.columns.insert(doctype.to_string(), cols.clone());
+        self.fresh.insert(doctype.to_string());
         Ok(cols)
+    }
+
+    /// Kolom untuk `insert`/`update`. Dibaca ulang sekali per peminjaman koneksi: dengan cache lama, nilai kolom
+    /// yang baru ditambahkan proses lain (custom field, `bench migrate`) akan dibuang tanpa error.
+    fn columns_for_write(&mut self, doctype: &str) -> Result<Columns> {
+        if !self.fresh.contains(doctype) {
+            self.columns.remove(doctype);
+        }
+        self.columns(doctype)
     }
 
     fn run(&mut self, sql: &str, params: &[Option<String>]) -> std::result::Result<u64, postgres::Error> {
@@ -571,6 +588,7 @@ impl PgPool {
                     store.columns.clear();
                     store.columns_since = Instant::now();
                 }
+                store.fresh.clear();
                 store.rows.clear();
                 store.in_txn = false;
                 return Ok(self.lend(store));
@@ -989,7 +1007,7 @@ impl Store for PgStore {
 
     fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
         self.forget(doctype);
-        let cols = self.columns(doctype)?;
+        let cols = self.columns_for_write(doctype)?;
         let (names, params) = Self::values(&cols, &row);
         let sql = format!(
             "insert into {} ({}) values ({})",
@@ -1017,7 +1035,7 @@ impl Store for PgStore {
             _ => return Err(Error::validation(format!("{doctype}: row without name"))),
         };
         self.forget(doctype);
-        let cols = self.columns(doctype)?;
+        let cols = self.columns_for_write(doctype)?;
         let (names, mut params): (Vec<_>, Vec<_>) = {
             let (n, p) = Self::values(&cols, &row);
             n.into_iter().zip(p).filter(|((c, _), _)| c != "name").unzip()

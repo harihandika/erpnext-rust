@@ -10,11 +10,12 @@
 skala menengah dan besar; dikerjakan tim bersama AI. Posisi sekarang: **fase 0 GRAND-PLAN** (fondasi tim dan bukti
 kecepatan).
 
-**Status `main`** (`9d9a5ed`, CI hijau): semua branch sesi sudah tergabung, termasuk `bench-fixes` dan
-`budget-wiring`; branch remote lama sudah dihapus. Bench di `main` (run 51777677750): 145 ok, 0 GAGAL, 1 catatan
+**Status `main`** (`644beea`, CI hijau run 52128208150): bench di `main` (run 52128246844) 155 ok, 0 GAGAL, 1 catatan
 (`old_parent`: Python `""`, Rust tidak mengirim). Tugas: 1.517; **230 selesai, 370 dikerjakan, 917 belum**.
 Catatan sesi anggaran: [sesi/budget-wiring.md](sesi/budget-wiring.md).
 
+**Branch `http-retry` hijau, menunggu izin digabung** (CI run 52128889136, bench dengan uji beban run 52128911662:
+159 ok, 0 GAGAL). Isinya pengulangan konflik tulis dan perbaikan kolom baru, keduanya dijelaskan di bawah.
 
 **Pengukuran kinerja (fase 0 butir 4), sudah berjalan.** Dua alat di `tools/bench/`:
 - `flow.py` mencetak tabel waktu tiap POST/PUT (buat, submit, batal) Python vs Rust; `FLOW_TIMING_ROUNDS=5` di
@@ -51,26 +52,41 @@ serialisasi, lihat di bawah. Sebelum cache registri, run yang sama memberi 1,75x
 Keterbatasan: satu jenis beban (Journal Entry), klien dan PostgreSQL berbagi 4 vCPU dengan server, satu run per
 konfigurasi (belum ada ulangan), belum ada beban baca-berat, repost stok, dan data besar.
 
-**Temuan: `POST` dokumen baru sering gagal `could not serialize access due to concurrent update`** (HTTP 508/500,
-`QueryDeadlockError`) di kedua sisi, karena penomoran dokumen menaikkan satu baris `tabSeries` di isolasi
-`REPEATABLE READ`. Python: 257-450 error per run; Rust di 16 pengguna: 6.175 (gagal cepat, jadi klien tanpa retry
-mengulang lebih sering). Pengguna nyata akan melihatnya saat banyak orang menyimpan dokumen sejenis bersamaan.
-Pilihan (butuh keputusan pemilik): (a) tetap seperti Frappe, klien mengulang; (b) Rust mengulang transaksi permintaan
-HTTP bila `Error::Deadlock` sebelum commit (`Ctx::transaction_with_retry` sudah ada, tetapi `run` memakai closure
-`FnOnce`); (c) ambil nomor seri di transaksi terpisah, yang menimbulkan celah nomor bila transaksi utama batal.
+**Konflik tulis dan pengulangan (branch `http-retry`).** `POST` dokumen baru sering gagal `could not serialize access
+due to concurrent update` karena penomoran menaikkan satu baris `tabSeries` di isolasi `REPEATABLE READ`. Keputusan
+pemilik: Rust mengulang permintaan. `frappe_http::run` mengulang seluruh percobaan bila `Error::Deadlock`, paling banyak
+20 kali dengan jeda acak 1 sampai 200 ms; Frappe tidak mengulang permintaan HTTP. `LockTimeout` tidak diulang.
+Hasil (run 52128911662):
+
+| Pengguna | Sisi | Siklus/s | p95 buat | p95 submit | Error |
+|---|---|---|---|---|---|
+| 4 | Python | 18,0 | 70 ms | 127 ms | 354 |
+| 4 | Rust | 82,8 (**4,6x**) | 47 ms | 30 ms | 0 |
+| 16 | Python | 20,0 | 223 ms | 256 ms | 307 |
+| 16 | Rust | 70,9 (**3,5x**) | **773 ms** | 50 ms | 9 |
+
+Throughput 3x Python tercapai di kedua tingkat. **Belum tercapai:** p95 simpan dokumen baru di 16 pengguna 773 ms (p99
+1,4 s), di atas target 300 ms, karena pengulangan menunggu giliran di `tabSeries`; 9 dari 1.443 `POST` masih gagal
+setelah 20 percobaan. Perbaikan lebih lanjut berarti mengubah cara mengambil nomor seri (mis. transaksi terpisah, yang
+menimbulkan celah nomor bila transaksi utama batal): butuh keputusan pemilik. Beda lain yang terlihat: status HTTP
+konflik di Rust 500, di Python 508.
+
+**Perbaikan kolom baru (branch `http-retry`).** Cache kolom 10 detik di `PgPool` (sudah di `main`) membuat `insert` dan
+`update` bisa membuang nilai kolom yang baru ditambahkan proses lain (custom field, `bench migrate`) tanpa error.
+Sekarang kolom dibaca ulang sekali per peminjaman koneksi sebelum tulisan pertama ke DocType itu, lewat `pg_attribute`
+(lebih cepat daripada `information_schema`). Tes: `pooled_writes_see_new_columns` di `site_settings.rs`. Pembacaan
+masih bisa tertinggal sampai 10 detik.
 
 **Langkah berikutnya (urut):**
-1. Gabungkan branch `phase-timing` ke `main` (`git merge --no-ff`, **minta izin pemilik**): berisi `load.py`, langkah
-   uji beban di `bench.yml`, pencatat waktu fase (mati kecuali `FRAPPE_HTTP_TIMING`), dan `custom::Cache`. CI hijau
-   (run 51810022261); bench alur beli-jual belum dijalankan untuk commit terakhir (hanya perubahan struktur tipe sejak
-   run 51800067331). Jalankan `bench.yml` di `main` sesudahnya: harus 0 GAGAL. Hapus branch `load-test` dan
-   `phase-timing` dari remote.
-2. Putuskan penanganan error serialisasi di atas (a, b, atau c), lalu ukur ulang `load.py`.
-3. Ulangi `load.py` 3 kali per konfigurasi dan tambah skenario: baca-berat (daftar dan laporan), transaksi stok yang
+1. Gabungkan `http-retry` ke `main` (`git merge --no-ff`, **minta izin pemilik**). Jalankan `bench.yml` di `main`
+   sesudahnya (harus 0 GAGAL) dan hapus branch dari remote.
+2. Ulangi `load.py` 3 kali per konfigurasi dan tambah skenario: baca-berat (daftar dan laporan), transaksi stok yang
    berebut satu item (Bin), dan data besar (pembangkit 1 juta baris Stock Ledger, 100 ribu invoice). Ukur juga repost
    stok dan job terjadwal.
-4. Tanyakan ke pemilik, jangan diputuskan sendiri: proteksi branch `main`, lingkungan dev tim, ADR-004 (saran opsi
-   E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
+3. Kandidat percepatan yang terlihat di profil SQL (run 51780255985): `PgStore` menyiapkan ulang tiap statement, jadi
+   sebagian besar waktu SQL habis di parse dan bind; cache prepared statement belum dicoba.
+4. Tanyakan ke pemilik, jangan diputuskan sendiri: nomor seri (di atas), proteksi branch `main`, lingkungan dev tim,
+   ADR-004 (saran opsi E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
 
 **Perbaikan dari bench (`bench-fixes`; semua di kode Rust, `flow.py` tidak berubah):**
 - PR/DN: `price_list_rate` 0 dikosongkan sebelum `set_missing_values` (`erp_stock/src/trade.rs`, `clear_unset_prices`).
