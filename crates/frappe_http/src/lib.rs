@@ -55,6 +55,8 @@ struct Inner {
     db: Box<dyn Database>,
     proxy: Option<Proxy>,
     logins: LoginTracker,
+    /// Registri dengan Custom Field dan Property Setter, dipakai ulang antarpermintaan.
+    custom: custom::Cache,
 }
 
 /// State server: registri app, site config (untuk `encryption_key`), dan database.
@@ -76,6 +78,7 @@ impl App {
             db: Box::new(db),
             proxy: None,
             logins: LoginTracker::default(),
+            custom: custom::Cache::default(),
         }))
     }
 
@@ -93,6 +96,7 @@ impl App {
             db: Box::new(db),
             proxy: Some(Proxy::new(upstream)?),
             logins: LoginTracker::default(),
+            custom: custom::Cache::default(),
         })))
     }
 
@@ -356,19 +360,24 @@ fn check_csrf(conf: &SiteConfig, req: &Req, token: Option<&str>) -> Result<()> {
 fn identify(
     store: &mut dyn Store,
     registry: &Registry,
+    cache: &custom::Cache,
     conf: &SiteConfig,
     req: &Req,
-) -> Result<(String, Option<Registry>)> {
-    // Custom Field dan Property Setter dibaca setiap permintaan, seperti meta Frappe setelah cache dibuang.
-    let custom = custom::apply(store, registry)?;
-    let mut ctx = Ctx::new(store, custom.as_ref().unwrap_or(registry), GUEST);
+) -> Result<(String, Option<Arc<Registry>>)> {
+    // Custom Field dan Property Setter: cache `custom::CACHE_TTL`, dibuang saat berubah lewat Rust.
+    let t = timing::start();
+    let custom = cache.get(store, registry)?;
+    timing::add("custom_apply", t);
+    let mut ctx = Ctx::new(store, custom.as_deref().unwrap_or(registry), GUEST);
     if req.authorization.is_some() {
+        let t = timing::start();
         let user = auth::validate_auth(
             &mut ctx,
             conf,
             req.authorization.as_deref(),
             req.client_ip.as_deref(),
         )?;
+        timing::add("auth", t);
         if user != GUEST {
             return Ok((user, custom));
         }
@@ -482,6 +491,37 @@ async fn login_or_logout(app: App, login: bool, request: Request) -> Response {
     }
 }
 
+/// Waktu per fase permintaan, hanya bila variabel lingkungan `FRAPPE_HTTP_TIMING` ada; dicetak ke stderr tiap 400
+/// permintaan (rata-rata mikrodetik). Untuk mencari biaya per permintaan di uji beban.
+mod timing {
+    use std::collections::BTreeMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
+
+    static ON: OnceLock<bool> = OnceLock::new();
+    static TOTALS: Mutex<BTreeMap<&'static str, (u64, u128)>> = Mutex::new(BTreeMap::new());
+
+    pub fn start() -> Option<Instant> {
+        ON.get_or_init(|| std::env::var_os("FRAPPE_HTTP_TIMING").is_some())
+            .then(Instant::now)
+    }
+
+    pub fn add(phase: &'static str, since: Option<Instant>) {
+        let Some(since) = since else { return };
+        let mut totals = TOTALS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = totals.entry(phase).or_insert((0, 0));
+        entry.0 += 1;
+        entry.1 += since.elapsed().as_nanos();
+        let count = entry.0;
+        if phase == "total" && count % 400 == 0 {
+            let line: Vec<String> = totals
+                .iter()
+                .map(|(name, (n, nanos))| format!("{name}={:.0}us", *nanos as f64 / *n as f64 / 1000.0))
+                .collect();
+            eprintln!("timing n={count} {}", line.join(" "));
+        }
+    }
+}
 /// Operasi satu permintaan di thread blocking: koneksi, autentikasi, lalu `op` di dalam satu transaksi yang
 /// disimpan hanya untuk metode yang mengubah data (`sync_database`).
 async fn run<F>(app: App, request: Request, op: F) -> Result<Value>
@@ -491,13 +531,28 @@ where
     let req = read_request(request).await?;
     let task = tokio::task::spawn_blocking(move || {
         let Inner {
-            registry, conf, db, ..
+            registry,
+            conf,
+            db,
+            custom: cache,
+            ..
         } = &*app.0;
+        let total = timing::start();
+        let t = timing::start();
         let mut store = db.connect()?;
-        let (user, custom) = identify(&mut *store, registry, conf, &req)?;
-        let mut ctx = Ctx::new(&mut *store, custom.as_ref().unwrap_or(registry), user);
+        timing::add("connect", t);
+        let t = timing::start();
+        let (user, custom) = identify(&mut *store, registry, cache, conf, &req)?;
+        timing::add("identify", t);
+        let mut ctx = Ctx::new(&mut *store, custom.as_deref().unwrap_or(registry), user);
+        let t = timing::start();
         site::apply_system_settings(&mut ctx)?;
-        ctx.transaction_with(req.unsafe_method(), |ctx| op(ctx, &req))
+        timing::add("settings", t);
+        let t = timing::start();
+        let out = ctx.transaction_with(req.unsafe_method(), |ctx| op(ctx, &req));
+        timing::add("op", t);
+        timing::add("total", total);
+        out
     });
     task.await
         .map_err(|e| Error::Database(format!("request task failed: {e}")))?
