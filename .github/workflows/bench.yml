@@ -203,7 +203,9 @@ jobs:
         if: ${{ !cancelled() && steps.python.outcome == 'success' && inputs.load }}
         working-directory: ${{ env.BENCH }}/sites
         env:
+          LOAD_SCENARIOS: "journal,stock"
           LOAD_LEVELS: "4,16"
+          LOAD_ROUNDS: "3"
           LOAD_SECONDS: "20"
         run: |
           pkill -f gunicorn || true

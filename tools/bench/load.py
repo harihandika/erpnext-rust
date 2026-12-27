@@ -1,21 +1,31 @@
 """Uji beban erpnext-server (Rust, :8001) dan ERPNext Python (:8000) di bench yang sama (GRAND-PLAN fase 0 butir 4).
 
-Beban: tiap pengguna virtual mengulang satu siklus:
+Tiap pengguna virtual mengulang satu siklus:
 
-    POST Journal Entry (draf) -> PUT docstatus 1 (submit) -> GET dokumennya -> GET daftar 20 Journal Entry terbaru
+    POST dokumen (draf) -> PUT docstatus 1 (submit) -> GET dokumennya -> GET daftar 20 dokumen terbaru
 
-Journal Entry dipilih karena menulis GL Entry tanpa mengunci baris bersama (tidak seperti Bin pada order dan
-transaksi stok), jadi yang terukur adalah server, bukan antrean kunci. Tiap sisi dijalankan bergantian pada tiap
-tingkat konkurensi, dengan jeda pemanasan. Dicetak: throughput, persentil latensi per jenis permintaan, jumlah dan
-contoh error, serta CPU dan memori proses server (`gunicorn`, `erpnext-server`, `postgres`) dari `ps`.
+Skenario:
+- `journal`: Journal Entry. Menulis GL Entry tanpa mengunci baris bersama; yang diperebutkan hanya nomor seri.
+- `stock`: Stock Entry Material Issue 1 unit dari SATU item di satu gudang, seperti banyak petugas gudang mengeluarkan
+  barang yang sama: semua submit berebut baris Bin dan riwayat Stock Ledger. Tiap jalan memakai item baru dengan stok
+  awal, lalu diperiksa (dibaca lewat Python): jumlah entri sama dengan submit yang berhasil, saldo Bin sama dengan
+  jumlah Stock Ledger, saldo berjalan tidak ganda atau bolong, nilai stok cocok, dan GL seimbang. Pelanggaran
+  menggagalkan skrip.
+
+Tiap sisi dijalankan bergantian pada tiap tingkat konkurensi, dengan jeda pemanasan, sebanyak LOAD_ROUNDS putaran
+(urutan sisi bergantian); ringkasan memakai median. Dicetak juga persentil latensi, error, CPU dan memori proses
+server (`gunicorn`, `erpnext-server`, `postgres`) dari `ps`, dan p50 submit di sepertiga awal lawan sepertiga akhir
+jalan (naik bila biaya submit tumbuh bersama riwayat).
 
     python load.py <keys.json>
 
-Variabel lingkungan: FLOW_PYTHON_URL, FLOW_RUST_URL (seperti flow.py), LOAD_LEVELS (bawaan "4,16"),
-LOAD_SECONDS (bawaan 20), LOAD_WARMUP (bawaan 3). Klien Python memakai satu thread per pengguna dan ikut memakai
-CPU mesin yang sama; angkanya untuk membandingkan kedua sisi, bukan batas atas server. Hanya pustaka standar.
+Variabel lingkungan: FLOW_PYTHON_URL, FLOW_RUST_URL (seperti flow.py), LOAD_SCENARIOS (bawaan "journal,stock"),
+LOAD_LEVELS (bawaan "4,16"), LOAD_ROUNDS (bawaan 3), LOAD_SECONDS (bawaan 20), LOAD_WARMUP (bawaan 3). Klien Python
+memakai satu thread per pengguna dan ikut memakai CPU mesin yang sama; angkanya untuk membandingkan kedua sisi, bukan
+batas atas server. Hanya pustaka standar.
 """
 
+import itertools
 import json
 import os
 import statistics
@@ -28,11 +38,15 @@ from datetime import datetime
 
 import flow
 
+SCENARIOS = [v.strip() for v in os.environ.get("LOAD_SCENARIOS", "journal,stock").split(",") if v.strip()]
 LEVELS = [int(v) for v in os.environ.get("LOAD_LEVELS", "4,16").split(",") if v.strip()]
+ROUNDS = int(os.environ.get("LOAD_ROUNDS", "3"))
 SECONDS = float(os.environ.get("LOAD_SECONDS", "20"))
 WARMUP = float(os.environ.get("LOAD_WARMUP", "3"))
 GROUPS = {"server": "gunicorn", "rust": "erpnext-server", "postgres": "postgres"}
 KINDS = ["buat", "submit", "baca", "daftar"]
+OPENING_QTY, OPENING_RATE = 100000, 1000
+ITEM_NUMBERS = itertools.count(1)
 
 
 def processes(pattern):
@@ -95,12 +109,97 @@ def percentile(sorted_values, q):
     return sorted_values[min(len(sorted_values) - 1, int(q * len(sorted_values)))]
 
 
+# Skenario: `prepare()` menyiapkan data satu jalan dan mengembalikan `Case`.
+
+
+class Case:
+    def __init__(self, doctype, template, fields, verify=None):
+        self.doctype, self.template, self.fields, self.verify = doctype, template, fields, verify
+
+
+class Journal:
+    def __init__(self, fx):
+        company = flow.py_doc("Company", fx.company)
+        row = {"cost_center": company.get("cost_center")}
+        today = datetime.now(flow.JAKARTA).date().isoformat()
+        self.template = {
+            "voucher_type": "Journal Entry", "company": fx.company, "posting_date": today,
+            "user_remark": f"load {flow.TAG}",
+            "accounts": [{"account": fx.cash, "debit_in_account_currency": 1000, **row},
+                         {"account": company.get("default_income_account"), "credit_in_account_currency": 1000, **row}],
+        }
+
+    def prepare(self):
+        return Case("Journal Entry", self.template, ["name", "posting_date", "total_debit"])
+
+
+class Stock:
+    def __init__(self, fx):
+        self.fx = fx
+        self.group = flow.py_doc("Item", flow.ITEM)["item_group"]
+
+    def entry(self, purpose, item, qty, **row):
+        line = {"item_code": item, "qty": qty, "uom": flow.UOM, "stock_uom": flow.UOM, "conversion_factor": 1, **row}
+        return {"stock_entry_type": purpose, "purpose": purpose, "company": self.fx.company, "items": [line]}
+
+    def prepare(self):
+        item = f"LOAD-{flow.TAG}-{next(ITEM_NUMBERS)}"
+        flow.py_write("POST", "/api/resource/Item", {
+            "item_code": item, "item_name": item, "item_group": self.group, "stock_uom": flow.UOM,
+            "is_stock_item": 1, "include_item_in_manufacturing": 0, "valuation_method": "FIFO",
+        }, "buat Item beban")
+        receipt = self.entry("Material Receipt", item, OPENING_QTY, t_warehouse=self.fx.warehouse,
+                             basic_rate=OPENING_RATE)
+        name = flow.py_write("POST", "/api/resource/Stock Entry", receipt, "buat stok awal")["name"]
+        flow.py_write("PUT", f"/api/resource/Stock Entry/{name}", {"docstatus": 1}, "submit stok awal")
+        template = self.entry("Material Issue", item, 1, s_warehouse=self.fx.warehouse)
+        return Case("Stock Entry", template, ["name", "posting_date", "purpose"],
+                    lambda submitted: self.verify(item, submitted))
+
+    def verify(self, item, submitted):
+        """Daftar pelanggaran integritas setelah beban; `submitted` jumlah submit yang dijawab berhasil."""
+        fields = ["voucher_no", "actual_qty", "qty_after_transaction", "stock_value_difference"]
+        ledger = flow.py_list("Stock Ledger Entry", {"item_code": item, "is_cancelled": 0}, fields, limit=1000000)
+        bins = flow.py_list("Bin", {"item_code": item, "warehouse": self.fx.warehouse},
+                            ["actual_qty", "stock_value"])
+        issues = [r for r in ledger if float(r["actual_qty"]) < 0]
+        count = len(issues)
+        total = sum(float(r["actual_qty"]) for r in ledger)
+        value = sum(float(r["stock_value_difference"]) for r in ledger)
+        balance, worth = (float(bins[0]["actual_qty"]), float(bins[0]["stock_value"])) if bins else (0.0, 0.0)
+        problems = []
+        if count != submitted:
+            problems.append(f"{submitted} submit berhasil, tetapi {count} entri keluar di Stock Ledger")
+        if abs(balance - total) > 1e-6 or abs(balance - (OPENING_QTY - count)) > 1e-6:
+            problems.append(f"saldo Bin {balance:g}, jumlah Stock Ledger {total:g}, seharusnya {OPENING_QTY - count}")
+        running = sorted(round(float(r["qty_after_transaction"]), 6) for r in issues)
+        if running != [float(OPENING_QTY - count + i) for i in range(count)]:
+            problems.append(f"saldo berjalan ganda atau bolong: {len(set(running))} nilai unik dari {count} entri")
+        if abs(worth - value) > 0.01:
+            problems.append(f"nilai stok Bin {worth:g} != jumlah selisih nilai {value:g}")
+        debit = credit = 0.0
+        vouchers = [r["voucher_no"] for r in issues]
+        for start in range(0, len(vouchers), 100):
+            chunk = vouchers[start:start + 100]
+            filters = [["voucher_type", "=", "Stock Entry"], ["voucher_no", "in", chunk], ["is_cancelled", "=", 0]]
+            for r in flow.py_list("GL Entry", filters, ["debit", "credit"], limit=1000000):
+                debit += float(r["debit"] or 0)
+                credit += float(r["credit"] or 0)
+        out = -sum(float(r["stock_value_difference"]) for r in issues)
+        if abs(debit - credit) > 0.01 or abs(debit - out) > 0.01:
+            problems.append(f"GL debit {debit:g}, kredit {credit:g}, nilai keluar {out:g}")
+        return problems
+
+
+BUILDERS = {"journal": Journal, "stock": Stock}
+
+
 class Worker(threading.Thread):
-    def __init__(self, base, template, deadline):
+    def __init__(self, base, case, deadline):
         super().__init__(daemon=True)
-        self.base, self.template, self.deadline = base, template, deadline
+        self.base, self.case, self.deadline = base, case, deadline
         self.times, self.errors, self.samples, self.cycles = defaultdict(list), defaultdict(int), [], 0
-        self.proxied = 0
+        self.submits, self.proxied = [], 0
 
     def request(self, kind, method, path, body=None, query=None):
         start = time.perf_counter()
@@ -112,30 +211,34 @@ class Worker(threading.Thread):
             self.errors[kind] += 1
             if len(self.samples) < 3:
                 self.samples.append(f"{kind}: {flow.error_text(status, payload)[:200]}")
-            return None, elapsed
+            return None
         self.times[kind].append(elapsed)
-        return payload.get("data") or {}, elapsed
+        if kind == "submit":
+            self.submits.append((start, elapsed))
+        return payload.get("data") or {}
+
+    def cycle(self):
+        collection = f"/api/resource/{self.case.doctype}"
+        data = self.request("buat", "POST", collection, json.loads(json.dumps(self.case.template)))
+        if not data or not data.get("name"):
+            return
+        path = f"{collection}/{data['name']}"
+        if self.request("submit", "PUT", path, {"docstatus": 1}) is None:
+            return
+        self.cycles += 1
+        self.request("baca", "GET", path)
+        query = {"fields": json.dumps(self.case.fields), "limit_page_length": 20, "order_by": "creation desc"}
+        self.request("daftar", "GET", collection, query=query)
 
     def run(self):
         while time.time() < self.deadline:
-            body = json.loads(json.dumps(self.template))
-            data, _ = self.request("buat", "POST", "/api/resource/Journal Entry", body)
-            if not data or not data.get("name"):
-                continue
-            name = data["name"]
-            path = f"/api/resource/Journal Entry/{name}"
-            self.request("submit", "PUT", path, {"docstatus": 1})
-            self.request("baca", "GET", path)
-            query = {"fields": json.dumps(["name", "posting_date", "total_debit"]), "limit_page_length": 20,
-                     "order_by": "creation desc"}
-            self.request("daftar", "GET", "/api/resource/Journal Entry", query=query)
-            self.cycles += 1
+            self.cycle()
 
 
-def run_level(side, base, template, users, seconds):
+def run_level(side, base, case, users, seconds):
     monitors = {name: Monitor(pattern) for name, pattern in GROUPS.items()}
     deadline = time.time() + seconds
-    workers = [Worker(base, template, deadline) for _ in range(users)]
+    workers = [Worker(base, case, deadline) for _ in range(users)]
     for monitor in monitors.values():
         monitor.start()
     machine0 = machine_cpu()
@@ -154,17 +257,25 @@ def run_level(side, base, template, users, seconds):
         for kind, n in worker.errors.items():
             errors[kind] += n
         samples += worker.samples
+    submits = [elapsed for _, elapsed in sorted(s for w in workers for s in w.submits)]
+    third = len(submits) // 3
+    growth = (statistics.median(submits[:third]), statistics.median(submits[-third:])) if third else None
     return {"side": side, "users": users, "wall": wall, "cycles": sum(w.cycles for w in workers),
-            "times": times, "errors": errors, "samples": samples[:3], "usage": usage,
+            "times": times, "errors": errors, "samples": samples[:3], "usage": usage, "growth": growth,
             "proxied": sum(w.proxied for w in workers),
             "machine_cpu": None if machine0 is None or machine1 is None else machine1 - machine0}
+
+
+def p95(result, kind):
+    value = percentile(sorted(result["times"].get(kind, [])), 0.95)
+    return None if value is None else value * 1000
 
 
 def report(result):
     side, users, wall = result["side"], result["users"], result["wall"]
     total = sum(len(v) for v in result["times"].values())
     failed = sum(result["errors"].values())
-    print(f"\n-- {side}, {users} pengguna, {wall:.1f} s")
+    print(f"\n-- {result['scenario']}, {side}, {users} pengguna, putaran {result['round']}, {wall:.1f} s")
     print(f"siklus selesai {result['cycles']} ({result['cycles'] / wall:.1f}/s), permintaan sukses {total} "
           f"({total / wall:.1f}/s), error {failed}, dilayani Python lewat proxy {result['proxied']}")
     print(f"{'jenis':<8}{'n':>7}{'p50':>9}{'p95':>9}{'p99':>9}{'maks':>9}   (ms)")
@@ -177,22 +288,70 @@ def report(result):
             print(f"{kind:<8}{'error':>7}{result['errors'][kind]:>9}")
     for sample in result["samples"]:
         print("  contoh error " + sample)
-    usage = result["usage"]
+    if result["growth"]:
+        first, last = (v * 1000 for v in result["growth"])
+        print(f"p50 submit sepertiga awal {first:.1f} ms, sepertiga akhir {last:.1f} ms")
     if result["machine_cpu"] is not None:
         print(f"mesin: CPU terpakai {result['machine_cpu']:.1f} s dari {wall * (os.cpu_count() or 1):.0f} s tersedia")
     print("proses: " + "; ".join(f"{name} {u['procs']} proses, CPU {u['cpu_s']:.1f} s, RSS puncak {u['rss_mib']:.0f} MiB"
-                                 for name, u in usage.items()))
+                                 for name, u in result["usage"].items()))
 
 
-def journal_template(fx, cost_center):
-    company = flow.py_doc("Company", fx.company)
-    income = company.get("default_income_account")
-    today = datetime.now(flow.JAKARTA).date().isoformat()
-    row = {"cost_center": cost_center}
-    return {"voucher_type": "Journal Entry", "company": fx.company, "posting_date": today,
-            "user_remark": f"load {flow.TAG}",
-            "accounts": [{"account": fx.cash, "debit_in_account_currency": 1000, **row},
-                         {"account": income, "credit_in_account_currency": 1000, **row}]}
+def median(values):
+    values = [v for v in values if v is not None]
+    return statistics.median(values) if values else None
+
+
+def cell(value, digits=0):
+    return "-" if value is None else f"{value:.{digits}f}"
+
+
+def summary(results):
+    print(f"\n== Ringkasan beban (median {ROUNDS} putaran; rentang siklus/s antar-putaran; error dijumlah)")
+    print(f"{'skenario':<9}{'pengguna':>9} {'sisi':<8}{'siklus/s':>9}{'rentang':>13}{'p95 buat':>10}"
+          f"{'p95 submit':>12}{'error':>7}{'CPU s':>7}{'RSS MiB':>9}")
+    for scenario in SCENARIOS:
+        for users in LEVELS:
+            rates = {}
+            for side in ("Python", "Rust"):
+                runs = [r for r in results
+                        if (r["scenario"], r["users"], r["side"]) == (scenario, users, side)]
+                if not runs:
+                    continue
+                group = "server" if side == "Python" else "rust"
+                speed = [r["cycles"] / r["wall"] for r in runs]
+                rates[side] = statistics.median(speed)
+                print(f"{scenario:<9}{users:>9} {side:<8}{rates[side]:>9.1f}"
+                      f"{f'{min(speed):.1f}-{max(speed):.1f}':>13}"
+                      f"{cell(median(p95(r, 'buat') for r in runs)):>10}"
+                      f"{cell(median(p95(r, 'submit') for r in runs)):>12}"
+                      f"{sum(sum(r['errors'].values()) for r in runs):>7}"
+                      f"{cell(median(r['usage'][group]['cpu_s'] for r in runs)):>7}"
+                      f"{max(r['usage'][group]['rss_mib'] for r in runs):>9.0f}")
+            if rates.get("Python") and "Rust" in rates:
+                print(f"{'':<19}throughput Rust/Python: {rates['Rust'] / rates['Python']:.2f}x")
+
+
+def check_case(name, case, submitted):
+    if case.verify is None:
+        return
+    try:
+        problems = case.verify(submitted)
+    except flow.FlowError as e:
+        problems = [str(e)]
+    flow.check(f"{name}: integritas stok sesudah beban ({submitted} submit)", not problems, "; ".join(problems))
+
+
+def probe(scenario, builder, side, base):
+    """Satu siklus tiap sisi: jalur yang gagal terlihat sebelum beban dinyalakan."""
+    case = builder.prepare()
+    worker = Worker(base, case, 0)
+    worker.cycle()
+    ok = worker.cycles == 1 and not worker.errors and not worker.proxied
+    flow.check(f"{scenario} {side}: satu siklus berhasil tanpa proxy", ok,
+               f"proxy {worker.proxied}; " + "; ".join(worker.samples))
+    if ok:
+        check_case(f"{scenario} {side} uji awal", case, worker.cycles)
 
 
 def main(keys_path):
@@ -200,44 +359,35 @@ def main(keys_path):
         keys = json.load(f)
     flow.TOKEN = f"token {keys['api_key']}:{keys['api_secret']}"
     fx = flow.prepare()
-    cost_center = flow.py_doc("Company", fx.company).get("cost_center")
-    template = journal_template(fx, cost_center)
-    print(f"beban: siklus Journal Entry (buat, submit, baca, daftar); tingkat {LEVELS}, {SECONDS:.0f} s tiap jalan")
+    builders = {name: BUILDERS[name](fx) for name in SCENARIOS}
+    print(f"beban: skenario {SCENARIOS}, tingkat {LEVELS}, {ROUNDS} putaran, {SECONDS:.0f} s tiap jalan")
     sides = [("Python", flow.PYTHON), ("Rust", flow.RUST)]
-    # Satu siklus tiap sisi dulu: jalur yang gagal terlihat sebelum beban dinyalakan.
-    for side, base in sides:
-        probe = Worker(base, template, 0)
-        data, _ = probe.request("buat", "POST", "/api/resource/Journal Entry", json.loads(json.dumps(template)))
-        ok = bool(data and data.get("name"))
-        flow.check(f"{side}: Journal Entry bisa dibuat", ok, "; ".join(probe.samples))
-        if ok:
-            probe.request("submit", "PUT", f"/api/resource/Journal Entry/{data['name']}", {"docstatus": 1})
-            flow.check(f"{side}: Journal Entry bisa di-submit", not probe.errors, "; ".join(probe.samples))
+    for scenario, builder in builders.items():
+        for side, base in sides:
+            probe(scenario, builder, side, base)
     if flow.failures:
         sys.exit(1)
     results = []
-    for users in LEVELS:
-        for side, base in sides:
-            run_level(side, base, template, min(users, 2), WARMUP)
-            results.append(run_level(side, base, template, users, SECONDS))
-            report(results[-1])
-    print("\n== Ringkasan beban (Python vs Rust)")
-    print(f"{'pengguna':<10}{'sisi':<8}{'siklus/s':>10}{'req/s':>9}{'p95 submit':>12}{'p95 daftar':>12}{'error':>7}"
-          f"{'CPU server s':>14}{'RSS server MiB':>16}")
-    by = {(r["side"], r["users"]): r for r in results}
-    for users in LEVELS:
-        for side, _ in sides:
-            r = by[(side, users)]
-            ok = sum(len(v) for v in r["times"].values())
-            p95 = {k: percentile(sorted(r["times"].get(k, [])), 0.95) for k in ("submit", "daftar")}
-            cells = ["-" if v is None else f"{v * 1000:.0f}" for v in (p95["submit"], p95["daftar"])]
-            group = r["usage"]["server" if side == "Python" else "rust"]
-            print(f"{users:<10}{side:<8}{r['cycles'] / r['wall']:>10.1f}{ok / r['wall']:>9.1f}{cells[0]:>12}"
-                  f"{cells[1]:>12}{sum(r['errors'].values()):>7}{group['cpu_s']:>14.1f}{group['rss_mib']:>16.0f}")
-        py, rs = by[("Python", users)], by[("Rust", users)]
-        if py["cycles"] and rs["cycles"]:
-            print(f"{'':<10}throughput Rust/Python: {(rs['cycles'] / rs['wall']) / (py['cycles'] / py['wall']):.2f}x")
-    sys.exit(0)
+    for scenario, builder in builders.items():
+        for number in range(1, ROUNDS + 1):
+            for users in LEVELS:
+                for side, base in sides if number % 2 else reversed(sides):
+                    try:
+                        case = builder.prepare()
+                    except flow.FlowError as e:
+                        flow.check(f"{scenario} {side}: persiapan", False, str(e))
+                        continue
+                    warm = run_level(side, base, case, min(users, 2), WARMUP)
+                    result = run_level(side, base, case, users, SECONDS)
+                    result.update(scenario=scenario, round=number)
+                    results.append(result)
+                    report(result)
+                    check_case(f"{scenario} {side} {users} pengguna putaran {number}", case,
+                               warm["cycles"] + result["cycles"])
+    summary(results)
+    if flow.failures:
+        print(f"{len(flow.failures)} pemeriksaan gagal")
+    sys.exit(1 if flow.failures else 0)
 
 
 if __name__ == "__main__":
