@@ -10,12 +10,9 @@
 skala menengah dan besar; dikerjakan tim bersama AI. Posisi sekarang: **fase 0 GRAND-PLAN** (fondasi tim dan bukti
 kecepatan).
 
-**Status `main`** (`644beea`, CI hijau run 52128208150): bench di `main` (run 52128246844) 155 ok, 0 GAGAL, 1 catatan
-(`old_parent`: Python `""`, Rust tidak mengirim). Tugas: 1.517; **230 selesai, 370 dikerjakan, 917 belum**.
-Catatan sesi anggaran: [sesi/budget-wiring.md](sesi/budget-wiring.md).
-
-**Branch `http-retry` hijau, menunggu izin digabung** (CI run 52128889136, bench dengan uji beban run 52128911662:
-159 ok, 0 GAGAL). Isinya pengulangan konflik tulis dan perbaikan kolom baru, keduanya dijelaskan di bawah.
+**Status `main`** (`a355054`, CI hijau run 52176786128): bench di `main` (run 52176833596) 155 ok, 0 GAGAL, 1 catatan
+(`old_parent`: Python `""`, Rust tidak mengirim). Semua branch sudah digabung; di remote tinggal `main`. Tugas: 1.517;
+**230 selesai, 370 dikerjakan, 917 belum**. Catatan sesi anggaran: [sesi/budget-wiring.md](sesi/budget-wiring.md).
 
 **Pengukuran kinerja (fase 0 butir 4), sudah berjalan.** Dua alat di `tools/bench/`:
 - `flow.py` mencetak tabel waktu tiap POST/PUT (buat, submit, batal) Python vs Rust; `FLOW_TIMING_ROUNDS=5` di
@@ -52,7 +49,7 @@ serialisasi, lihat di bawah. Sebelum cache registri, run yang sama memberi 1,75x
 Keterbatasan: satu jenis beban (Journal Entry), klien dan PostgreSQL berbagi 4 vCPU dengan server, satu run per
 konfigurasi (belum ada ulangan), belum ada beban baca-berat, repost stok, dan data besar.
 
-**Konflik tulis dan pengulangan (branch `http-retry`).** `POST` dokumen baru sering gagal `could not serialize access
+**Konflik tulis dan pengulangan.** `POST` dokumen baru sering gagal `could not serialize access
 due to concurrent update` karena penomoran menaikkan satu baris `tabSeries` di isolasi `REPEATABLE READ`. Keputusan
 pemilik: Rust mengulang permintaan. `frappe_http::run` mengulang seluruh percobaan bila `Error::Deadlock`, paling banyak
 20 kali dengan jeda acak 1 sampai 200 ms; Frappe tidak mengulang permintaan HTTP. `LockTimeout` tidak diulang.
@@ -71,21 +68,19 @@ setelah 20 percobaan. Perbaikan lebih lanjut berarti mengubah cara mengambil nom
 menimbulkan celah nomor bila transaksi utama batal): butuh keputusan pemilik. Beda lain yang terlihat: status HTTP
 konflik di Rust 500, di Python 508.
 
-**Perbaikan kolom baru (branch `http-retry`).** Cache kolom 10 detik di `PgPool` (sudah di `main`) membuat `insert` dan
+**Perbaikan kolom baru.** Cache kolom 10 detik di `PgPool` sempat membuat `insert` dan
 `update` bisa membuang nilai kolom yang baru ditambahkan proses lain (custom field, `bench migrate`) tanpa error.
 Sekarang kolom dibaca ulang sekali per peminjaman koneksi sebelum tulisan pertama ke DocType itu, lewat `pg_attribute`
 (lebih cepat daripada `information_schema`). Tes: `pooled_writes_see_new_columns` di `site_settings.rs`. Pembacaan
 masih bisa tertinggal sampai 10 detik.
 
 **Langkah berikutnya (urut):**
-1. Gabungkan `http-retry` ke `main` (`git merge --no-ff`, **minta izin pemilik**). Jalankan `bench.yml` di `main`
-   sesudahnya (harus 0 GAGAL) dan hapus branch dari remote.
-2. Ulangi `load.py` 3 kali per konfigurasi dan tambah skenario: baca-berat (daftar dan laporan), transaksi stok yang
+1. Ulangi `load.py` 3 kali per konfigurasi dan tambah skenario: baca-berat (daftar dan laporan), transaksi stok yang
    berebut satu item (Bin), dan data besar (pembangkit 1 juta baris Stock Ledger, 100 ribu invoice). Ukur juga repost
    stok dan job terjadwal.
-3. Kandidat percepatan yang terlihat di profil SQL (run 51780255985): `PgStore` menyiapkan ulang tiap statement, jadi
+2. Kandidat percepatan yang terlihat di profil SQL (run 51780255985): `PgStore` menyiapkan ulang tiap statement, jadi
    sebagian besar waktu SQL habis di parse dan bind; cache prepared statement belum dicoba.
-4. Tanyakan ke pemilik, jangan diputuskan sendiri: nomor seri (di atas), proteksi branch `main`, lingkungan dev tim,
+3. Tanyakan ke pemilik, jangan diputuskan sendiri: nomor seri (di atas), proteksi branch `main`, lingkungan dev tim,
    ADR-004 (saran opsi E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
 
 **Perbaikan dari bench (`bench-fixes`; semua di kode Rust, `flow.py` tidak berubah):**
