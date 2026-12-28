@@ -12,7 +12,7 @@ use erp_accounts_core::general_ledger::{PostingOptions, reverse_gl_entries};
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::balance::ValuationMethod;
 use erp_stock_core::ledger::{
-    balance_at, fallback_rate, make_sl_entries, posting_datetime, standard_rate, valuation_method,
+    Before, balance_at, fallback_rate, make_sl_entries, posting_datetime, standard_rate, valuation_method,
 };
 use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::order_links::to_rows;
@@ -117,7 +117,8 @@ impl StockReconciliation {
                 let mut rate = previous.rate;
                 if rate == 0.0 {
                     let key = ("Stock Reconciliation", voucher.as_str());
-                    rate = fallback_rate(ctx, &item_code, &warehouse, key, &company, true)?;
+                    let before = Before::new(at, None);
+                    rate = fallback_rate(ctx, &item_code, &warehouse, key, &company, true, Some(&before))?;
                 }
                 if rate == 0.0 {
                     return throw(format!(
