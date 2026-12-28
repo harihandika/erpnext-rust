@@ -31,6 +31,9 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 - Bench terakhir di `main` (run 52200356025, commit `359629d`): 155 ok, 0 GAGAL. Angka itu gabungan `smoke.py`
   (34 cek) dan alur beli-jual `flow.py` (121 cek).
 - Hanya ada branch `main`, di remote maupun lokal. Tidak ada worktree tambahan.
+- Tidak ada pekerjaan setengah jadi. Tugas 3.2 **belum dimulai**: belum ada kode yang diubah untuknya.
+- Dokumen serah terima sudah diuji sekali oleh agen tanpa konteks (28 Des) dan temuannya diperbaiki; sesudah perbaikan
+  tidak diuji ulang. Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
 
