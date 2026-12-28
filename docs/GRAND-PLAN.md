@@ -63,9 +63,12 @@ dihitung penuh).
 | Lainnya (11 modul kecil) | 39 | 11 | 105 | 220 |
 
 Sudah ada: inti framework, mesin transaksi, dasar Accounts dan Stock, dan mapper order. Alur beli-jual (order sampai
-pembayaran, lalu dibatalkan) sama dengan Python di bench branch `bench-fixes`: 145 pemeriksaan ok, 0 GAGAL.
+pembayaran, lalu dibatalkan) sama dengan Python di bench `main`: 155 pemeriksaan ok, 0 GAGAL.
 
-Belum ada: uji kinerja dan beban, uji dengan data produksi, UI baru, Manufacturing, multi-tenant, MariaDB.
+Uji kinerja dan beban sudah dimulai (28 Des). **Gerbang fase 0 belum lulus**: transaksi stok yang berebut satu item
+jauh di atas target. Angka dan tugas berikutnya ada di [HANDOVER.md](HANDOVER.md).
+
+Belum ada: uji dengan data produksi, UI baru, Manufacturing, multi-tenant, MariaDB.
 
 ## 4. Target skala (usulan)
 
@@ -259,5 +262,4 @@ Aturan kerja:
 
 ## 11. Langkah pertama untuk sesi berikutnya
 
-Lihat "Lanjutkan di sini" di [HANDOVER.md](HANDOVER.md). Ringkasnya: gabungkan branch yang menunggu, jalankan bench
-di `main`, lalu mulai fase 0 butir 4 (pengukuran kinerja). Butir 2, 3, dan 6 fase 0 butuh keputusan pemilik.
+Lihat bagian 3 "Tugas berikutnya" di [HANDOVER.md](HANDOVER.md). Butir 2, 3, dan 6 fase 0 butuh keputusan pemilik.
