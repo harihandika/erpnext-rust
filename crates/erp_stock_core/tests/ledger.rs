@@ -213,13 +213,15 @@ fn negative_stock_and_moving_average() -> Result<()> {
 #[test]
 fn fallback_rate_ignores_later_entries() -> Result<()> {
     setup!(ctx);
-    ctx.store.insert(
-        "Item",
-        row(
-            json!({"name": "NEG-1", "item_code": "NEG-1", "is_stock_item": 1, "stock_uom": "Nos",
-            "valuation_method": "FIFO", "valuation_rate": 50, "docstatus": 0}),
-        )?,
-    )?;
+    for item in ["NEG-1", "NEG-2"] {
+        ctx.store.insert(
+            "Item",
+            row(
+                json!({"name": item, "item_code": item, "is_stock_item": 1, "stock_uom": "Nos",
+                "valuation_method": "FIFO", "valuation_rate": 50, "docstatus": 0}),
+            )?,
+        )?;
+    }
     post(&mut ctx, sle("NEG-1", "IN-1", 20, 10, 200))?;
     // pengeluaran mundur sebelum ada stok: Python memakai rate master Item (50), bukan rate IN-1
     make_sl_entries(&mut ctx, vec![sle("NEG-1", "OUT-1", 10, -5, 0)], true)?;
