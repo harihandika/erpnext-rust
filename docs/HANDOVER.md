@@ -105,7 +105,10 @@ Penyebab yang sudah dilihat:
   menunjukkan bagian pertama.
 
 **Langkah berikutnya (urut):**
-1. Gabungkan `load-stock` ke `main` (hanya `tools/bench/load.py`, `bench.yml`, dan dokumen; **minta izin pemilik**).
+1. Gabungkan `load-stock` ke `main` (`tools/bench/load.py`, `bench.yml`, dokumen, dan perbaikan tes; **minta izin
+   pemilik**). CI hijau run 52195171114. `main` masih punya tes yang kadang gagal
+   (`custom_cache_is_reused_until_a_rust_write`, terganggu tes paralel); branch ini memindahkannya ke
+   `tests/custom_cache.rs`.
 2. Ubah `entries()` agar hanya membaca entri yang dibutuhkan (entri terakhir sebelum waktu posting dan entri
    sesudahnya). Angka harus tetap sama dengan Python: golden test valuasi dan bench `flow.py` tetap lulus.
 3. Ukur ulang, lalu putuskan cara mengantrikan posting stok per (item, gudang), mis. kunci sebelum snapshot
