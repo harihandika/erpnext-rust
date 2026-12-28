@@ -26,113 +26,83 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-- **Semua pekerjaan ada di `main`**, termasuk `load-stock` (skenario beban stok, perbaikan tes cache yang goyah, dan
-  dokumen ini). Pastikan CI terbaru di `main` hijau dengan perintah di bagian 6.
-- Bench terakhir di `main` (run 52200356025, commit `359629d`): 155 ok, 0 GAGAL. Angka itu gabungan `smoke.py`
-  (34 cek) dan alur beli-jual `flow.py` (121 cek).
-- Hanya ada branch `main`, di remote maupun lokal. Tidak ada worktree tambahan.
-- Tidak ada pekerjaan setengah jadi. Tugas 3.2 **belum dimulai**: belum ada kode yang diubah untuknya.
-- Dokumen serah terima sudah diuji sekali oleh agen tanpa konteks (28 Des) dan temuannya diperbaiki; sesudah perbaikan
-  tidak diuji ulang. Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
+- **Branch `sle-bacaan-terbatas` selesai dan di-push, belum digabung ke `main`** (menunggu izin pemilik). Isinya:
+  posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi waktu posting seperti Python, dan
+  skenario beban `stock-history` ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md)). Dokumen ini versi
+  branch itu; `main` masih di `36cf797`.
+- CI branch hijau (run 52246121176, `eccbc45`). Bench (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan
+  `smoke.py` (34 cek) dan alur beli-jual `flow.py` (121 cek); 30 cek integritas stok uji beban ok. Sesudah
+  `c38136c` hanya tes dan dokumen yang berubah.
+- Selain itu hanya ada `main`. Tidak ada worktree tambahan.
+- Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
 
-### 3.1 Mulai dari branch baru
+### 3.1 Gabungkan `sle-bacaan-terbatas`
 
-Buat branch dari `main` untuk tugas 3.2. Jangan bekerja langsung di `main`.
+Butuh izin pemilik. Merge `--no-ff`, lalu pastikan CI dan bench di `main` hijau (bench jalan sendiri karena
+`tools/bench/**` berubah). Tugas berikutnya mulai dari branch baru dari `main`.
 
-### 3.2 Ubah pembacaan Stock Ledger agar tidak membaca seluruh riwayat
+### 3.2 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
 
-**Masalah.** `entries()` di `crates/erp_stock_core/src/ledger.rs` (sekitar baris 105) membaca **semua** Stock Ledger
-Entry aktif untuk satu (item, gudang) dengan `for update`, pada tiap posting. Biayanya tumbuh bersama riwayat; di data
-produksi (jutaan baris) tidak bisa dipakai.
+Konflik baru terdeteksi saat menulis baris Bin, setelah seluruh pekerjaan selesai, lalu diulang. Di 16 pengguna
+masih ada 500 `QueryDeadlockError` (kalah 20 kali berturut-turut). Kandidat: kunci per (item, gudang) yang diambil
+**sebelum** snapshot transaksi (di `REPEATABLE READ`, `for update` sesudah snapshot tetap gagal bila baris sudah
+diubah). Ini mengubah perilaku konkurensi: tulis ADR dengan alternatifnya, lalu minta keputusan.
 
-**Pemakai `entries()`** (periksa lagi dengan grep sebelum mengubah):
+Antrian itu hanya menyentuh submit. Error dan p95 saat **buat** draf (`stock` dan `journal` di 16 pengguna) tidak
+menulis Bin; kemungkinan besar sumbernya rebutan `tabSeries` (bagian 8), yang butuh keputusan cara mengambil nomor
+seri (bagian 11).
 
-| Pemakai | Yang dibutuhkan |
-|---|---|
-| `balance_at` | satu entri terakhir pada atau sebelum waktu `at`, urut `posting_datetime` lalu `creation` |
-| `fallback_rate` (sekitar baris 254) | sekarang: entri terakhir dengan `valuation_rate >= 0` selain voucher yang diproses, **tanpa batas waktu**. Lihat beda dengan Python di bawah |
-| `recompute` (sekitar baris 402) | satu entri sebelum `from`, semua entri sejak `from`, **dan** semua entri sebelum `from` yang punya `serial_and_batch_bundle` (baris 424-430, untuk saldo per batch dan nomor seri) |
+### 3.3 Sisa fase 0
 
-- `balance_at` juga dipakai di jalur posting dan validasi: `outgoing_rate` (submit Stock Entry),
-  `check_reserved_stock`, `stock_reconciliation.rs`, `stock_reservation.rs`, endpoint di `erp_stock`,
-  `erp_transactions/returns.rs`, dan `putaway.rs`.
-- Item serial/batch: saldo awal per batch di `recompute` membaca satu bundle per entri lama, jadi mengubah `entries()`
-  saja belum menghilangkan pembacaan seluruh riwayat untuk item itu. Uji beban `stock` memakai item tanpa serial/batch.
-- **Beda dengan Python pada `fallback_rate`** (dibaca dari kode, belum dibuktikan dengan tes): Python membatasi ke
-  entri sebelum waktu posting voucher (`get_prior_ledger_condition`, sekitar baris 3189), Rust mengambil entri
-  terakhir walau waktunya sesudah voucher. Pada posting mundur rate bisa berbeda. Buktikan dengan tes, lalu samakan
-  dengan Python.
+- Beban baca-berat (daftar, laporan). Sejumlah laporan stok membaca **seluruh** tabel Stock Ledger Entry
+  (`find` dengan filter `is_cancelled` saja, mis. `reports/stock_balance.rs` dan `reports/stock_ledger.rs`), jadi
+  kemungkinan besar gagal pada data besar.
+- Data besar (1 juta baris Stock Ledger, 100 ribu invoice); repost stok; job terjadwal.
+- Uji beban untuk posting mundur yang serentak (uji beban sekarang hanya posting bertanggal sekarang).
+- Kandidat percepatan yang belum dicoba: cache prepared statement di `PgStore` (profil run 51780255985: waktu parse
+  dan bind lebih besar daripada eksekusi).
 
-**Acuan Python** (`..\erpnext\erpnext\stock\stock_ledger.py`): `get_previous_sle` (sekitar baris 2879, `limit 1`),
-`get_previous_sle_of_current_voucher` (2827), `get_sle_after_datetime` (2704), `get_stock_ledger_entries` (2900),
-`get_valuation_rate` (3103, acuan `fallback_rate`), `update_qty_in_future_sle` (3267),
-`update_entries_after.build` (1013).
-
-**Petunjuk.** `ctx.store.query(doctype, &StoreQuery { conditions, order, limit, lock, .. })` sudah ada
-(`crates/frappe_core/src/query.rs`: `condition`, `order`, `RowLock`), dan jalan di `MemoryStore` maupun `PgStore`.
-Kode modul tidak boleh menulis SQL (ADR-001).
-
-**Hati-hati.** `for update` atas seluruh riwayat sekarang ikut mengunci. Bila yang dikunci tinggal sebagian, keamanan
-konkurensi bergantung pada konflik tulis baris Bin. Buktikan dengan cek integritas `load.py`.
-
-**Selesai bila:**
-1. CI hijau, termasuk tes `ledger`, `valuation`, `reposting`, `stock_entry`, dan golden test.
-2. `bench.yml` 0 GAGAL (angka sama dengan Python).
-3. Uji beban `stock`: semua cek integritas `ok`.
-4. Biaya posting tidak lagi tumbuh bersama riwayat: dengan 1 pengguna (tanpa rebutan), p50 submit pada item dengan
-   riwayat panjang (mis. 10.000 entri) hampir sama dengan pada item baru (usul batas: selisih di bawah 20%).
-   `load.py` belum bisa mengisi riwayat panjang, jadi tambahkan dulu dan ukur sebelum mengubah kode.
-
-Jangan memakai pertumbuhan latensi di 16 pengguna sebagai ukuran tugas ini. Riwayatnya pendek (sekitar 160 entri per
-jalan) tetapi p50 naik 0,5 ke 2,2 detik, jadi penyebab utamanya kemungkinan rebutan (3.4).
-
-### 3.3 Ukur ulang dengan rebutan
-
-Jalankan uji beban `stock` lagi pada 4 dan 16 pengguna dan bandingkan dengan tabel di bagian 4. Nilai
-`LOAD_SCENARIOS`, `LOAD_LEVELS`, dan `LOAD_ROUNDS` ditulis tetap di `.github/workflows/bench.yml`; untuk percobaan,
-ubah di branch sementara.
-
-### 3.4 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
-
-Sekarang konflik baru terdeteksi saat menulis baris Bin, setelah seluruh pekerjaan selesai, lalu diulang. Kandidat:
-kunci per (item, gudang) yang diambil **sebelum** snapshot transaksi (di `REPEATABLE READ`, `for update` sesudah
-snapshot tetap gagal bila baris sudah diubah). Ini mengubah perilaku konkurensi: tulis ADR dengan alternatifnya, lalu
-minta keputusan.
-
-### 3.5 Sisa fase 0
-
-Beban baca-berat (daftar, laporan); data besar (1 juta baris Stock Ledger, 100 ribu invoice); repost stok; job
-terjadwal. Kandidat percepatan yang belum dicoba: cache prepared statement di `PgStore` (profil run 51780255985: waktu
-parse dan bind lebih besar daripada eksekusi).
+Utang yang diketahui: item serial/batch masih membaca seluruh riwayat saat posting (saldo per batch di `recompute`
+dan `check_future_entries` di `bundle.rs`).
 
 ## 4. Hasil ukur dan status gerbang
 
-Uji beban run 52191126194 (runner 4 vCPU, klien dan PostgreSQL di mesin yang sama, 20 detik tiap jalan, median 3
-putaran). `journal` = Journal Entry; `stock` = semua pengguna mengeluarkan stok dari **satu** item.
+Uji beban run 52239255044 (`c38136c`, runner 4 vCPU, klien dan PostgreSQL di mesin yang sama, 20 detik tiap jalan,
+median 3 putaran). `journal` = Journal Entry; `stock` = semua pengguna mengeluarkan stok dari **satu** item.
 
 | Skenario | Pengguna | Sisi | Siklus/s | p95 buat | p95 submit | Error (3 putaran) |
 |---|---|---|---|---|---|---|
-| journal | 4 | Python | 15,2 | 65 ms | 119 ms | 880 |
-| journal | 4 | Rust | 68,6 (4,5x) | 36 ms | 33 ms | 0 |
-| journal | 16 | Python | 15,7 | 248 ms | 290 ms | 762 |
-| journal | 16 | Rust | 50,0 (3,2x) | 959 ms | 75 ms | 38 |
-| stock | 4 | Python | 5,7 | 75 ms | 180 ms | 1.587 |
-| stock | 4 | Rust | 9,6 (1,7x) | 76 ms | 498 ms | 0 |
-| stock | 16 | Python | 5,6 | 329 ms | 422 ms | 1.445 |
-| stock | 16 | Rust | 5,1 (0,9x) | 1.763 ms | 5.019 ms | 61 |
+| journal | 4 | Python | 17,1 | 89 ms | 145 ms | 1.029 |
+| journal | 4 | Rust | 57,9 (3,4x) | 114 ms | 77 ms | 0 |
+| journal | 16 | Python | 17,7 | 257 ms | 298 ms | 964 |
+| journal | 16 | Rust | 58,6 (3,3x) | 928 ms | 72 ms | 37 |
+| stock | 4 | Python | 6,8 | 67 ms | 165 ms | 1.972 |
+| stock | 4 | Rust | 19,4 (2,9x) | 70 ms | 598 ms | 1 |
+| stock | 16 | Python | 7,2 | 274 ms | 339 ms | 1.758 |
+| stock | 16 | Rust | 17,7 (2,5x) | 1.272 ms | 2.021 ms | 50 |
 
+Riwayat panjang, 1 pengguna, p50 submit:
+
+| Item | Python | Rust sebelum (run 52233149214) | Rust sesudah |
+|---|---|---|---|
+| baru | 78,0 ms | 34,2 ms | 27,5 ms |
+| 10.000 entri | 77,5 ms | 409,9 ms | 27,5 ms |
+
+- Sebelum perubahan (run 52233149214), `stock` Rust: 12,5 siklus/s di 4 pengguna dan 6,6 di 16 pengguna.
+- Variasi antar-run runner besar: `journal` 4 pengguna, kodenya tidak diubah, 77,4 lalu 57,9 siklus/s.
 - Integritas data lulus di semua jalan stok, di kedua sisi.
 - Error Python: ditolak cepat dengan 508 `could not serialize access`, tidak diulang. Rust mengulang otomatis, jadi
   latensi Rust memuat semua ulangan.
-- Memori server: Rust 115-118 MiB, Python 700-729 MiB.
+- Memori server: Rust 112-123 MiB, Python 690-752 MiB.
 - Waktu satu pengguna (alur beli-jual, run 52176833596): Rust 966 ms, Python 2.330 ms (2,4x).
 
-**Gerbang fase 0 (GRAND-PLAN bagian 4 dan 5) belum lulus.** Targetnya p95 simpan dan submit di bawah 300 ms serta
-throughput tulis 3x Python (atau memori sepertiga pada p95 yang sama). `stock` gagal jauh; p95 buat `journal` 16
-pengguna juga gagal. GRAND-PLAN menyebut: bila target tidak tercapai, hentikan penulisan ulang menyeluruh. Perbaikan
-3.2 dan 3.4 belum dicoba; keputusan gerbang ada di pemilik.
+**Gerbang fase 0 (GRAND-PLAN bagian 4 dan 5) masih belum lulus.** Targetnya p95 simpan dan submit di bawah 300 ms
+serta throughput tulis 3x Python (atau memori sepertiga pada p95 yang sama). `stock` gagal pada p95 submit (4 dan 16
+pengguna), p95 buat (16), dan throughput (2,9x dan 2,5x); p95 buat `journal` 16 pengguna juga gagal. GRAND-PLAN
+menyebut: bila target tidak tercapai, hentikan penulisan ulang menyeluruh. Perbaikan 3.2 belum dicoba; keputusan
+gerbang ada di pemilik.
 
 ## 5. Aturan wajib
 
@@ -155,17 +125,18 @@ pengguna juga gagal. GRAND-PLAN menyebut: bila target tidak tercapai, hentikan p
 **CI** (`ci.yml`, jalan pada tiap push, sekitar 11 menit): fmt, clippy `--all-features -D warnings`, tes di memori dan
 di PostgreSQL 18.
 
-**Bench ERPNext** (`bench.yml`, sekitar 10 menit): site sekali pakai, lalu `smoke.py`, scheduler, dan `flow.py` (alur
+**Bench ERPNext** (`bench.yml`, sekitar 10 menit; dengan uji beban sekitar 22 menit): site sekali pakai, lalu `smoke.py`, scheduler, dan `flow.py` (alur
 beli-jual Python vs Rust, harus 0 GAGAL; catatan `old_parent` sudah diketahui).
 
 ```powershell
 gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch>               # sekitar 10 menit
-gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch> -f load=true  # plus uji beban, sekitar 20 menit
+gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch> -f load=true  # plus uji beban, sekitar 22 menit
 gh run list --repo harihandika/erpnext-rust --limit 6 --json databaseId,headBranch,headSha,workflowName,status,conclusion
 gh run view <id> --repo harihandika/erpnext-rust --log > $env:TEMP\run.log
 ```
 
-Di log beban cari `== Ringkasan beban` dan baris `integritas stok`. Di log bench cari `GAGAL` dan `== Waktu per langkah`.
+Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat panjang 1 pengguna), baris
+`riwayat 10000 entri`, dan `integritas stok`. Di log bench cari `GAGAL` dan `== Waktu per langkah`.
 `FRAPPE_HTTP_TIMING=1` membuat server mencetak waktu per fase permintaan.
 
 ## 7. Jebakan yang sudah pernah terjadi
@@ -180,6 +151,8 @@ Di log beban cari `== Ringkasan beban` dan baris `integritas stok`. Di log bench
 - Setelah push, tunggu CI walau hanya dokumen atau tes: tes goyah pernah lolos sekali lalu gagal di `main`.
 - State global per proses (mis. epoch `custom::Cache`) membuat tes paralel saling ganggu. Taruh tes seperti itu di
   berkas sendiri.
+- `query::condition` membungkus kolom Date/Datetime dengan `coalesce` pada `<` dan `<=`, sehingga index tidak
+  membatasi waktu. Di jalur panas, buat `Condition` langsung (lihat `condition` di `ledger.rs`).
 - Kegagalan CI tersering: format, clippy (`then_some`, `cloned_ref_to_slice_refs`, `type_complexity`, `Debug` hilang).
 
 ## 8. Perilaku Rust yang perlu diketahui sebelum mengubah kode
@@ -191,10 +164,12 @@ Di log beban cari `== Ringkasan beban` dan baris `integritas stok`. Di log bench
 | `PgStore::find` dengan satu filter `name` di-cache selama transaksi | Dibuang saat tulis, commit, rollback; SQL mentah juga membuangnya |
 | `custom::Cache` menyimpan registri Custom Field 10 detik | Perubahan dari Python terlambat paling lama 10 detik |
 | Isolasi `REPEATABLE READ`; nomor dokumen dari satu baris `tabSeries` | Penyimpanan serentak berkonflik; ekor latensi p95 buat di 16 pengguna |
+| Posting stok hanya mengunci satu entri sebelum waktu posting dan entri sesudahnya | Konkurensi dijaga tulisan baris Bin di `recompute`; jalur baru yang menulis Stock Ledger Entry wajib ikut menulis Bin |
 
 ## 9. Beda dengan Python yang diketahui
 
-- Rate cadangan stok (`fallback_rate`) tidak dibatasi waktu posting, Python membatasi (lihat 3.2; belum dites).
+- Stock Reconciliation tanpa rate memakai `fallback_rate`; Python tidak memanggil `get_valuation_rate` di sana (belum
+  dibandingkan).
 - Status HTTP konflik tulis: Rust 500, Python 508.
 - Respons REST Rust mengirim Float/Currency sebagai teks, Python sebagai angka (belum diuji klien).
 - Kolom teks `""` dibaca Rust sebagai null, jadi tidak dikirim (`old_parent` di bench).
@@ -227,7 +202,7 @@ pakai `build.rs` seperti `crates/erp_quality/build.rs`, tulis `impl Controller f
 ## 11. Menunggu keputusan pemilik
 
 Jangan diputuskan sendiri:
-- Cara mengantrikan posting stok (3.4) dan cara mengambil nomor seri (transaksi terpisah berarti nomor bisa bolong).
+- Cara mengantrikan posting stok (3.2) dan cara mengambil nomor seri (transaksi terpisah berarti nomor bisa bolong).
 - Kelanjutan bila gerbang fase 0 tetap gagal.
 - Proteksi branch `main`, lingkungan dev tim, [ADR-004](keputusan/ADR-004-float-perhitungan.md) (`f64` atau
   `Decimal`; saran opsi E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
