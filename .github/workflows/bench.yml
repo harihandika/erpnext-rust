@@ -207,7 +207,11 @@ jobs:
           LOAD_LEVELS: "4,16"
           LOAD_ROUNDS: "3"
           LOAD_SECONDS: "20"
+          LOAD_HISTORY: "10000"
         run: |
+          PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
+          db=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["db_name"])' "$SITE/site_config.json")
+          export LOAD_PSQL="$PG_BIN/psql -h $HOME/pgdata -U postgres -d $db"
           pkill -f gunicorn || true
           sleep 2
           PGAPPNAME=python nohup ../env/bin/gunicorn -b 127.0.0.1:8000 -w 4 -t 120 frappe.app:application > ../gunicorn-load.log 2>&1 &
@@ -219,6 +223,9 @@ jobs:
           for _ in $(seq 1 30); do curl -s -o /dev/null "http://$SITE:8001/api/method/ping" && break; sleep 1; done
           load=0
           python "$GITHUB_WORKSPACE/rust/tools/bench/load.py" "$RUNNER_TEMP/keys.json" || load=$?
+          # Riwayat panjang tanpa rebutan: biaya posting tidak boleh tumbuh bersama jumlah Stock Ledger Entry.
+          LOAD_SCENARIOS="stock,stock-history" LOAD_LEVELS="1" \
+            python "$GITHUB_WORKSPACE/rust/tools/bench/load.py" "$RUNNER_TEMP/keys.json" || load=$?
           kill -TERM "$pid" 2> /dev/null || true
           wait "$pid" || true
           echo "::group::rust-load.log"; tail -n 100 ../rust-load.log; echo "::endgroup::"

@@ -11,6 +11,9 @@ Skenario:
   awal, lalu diperiksa (dibaca lewat Python): jumlah entri sama dengan submit yang berhasil, saldo Bin sama dengan
   jumlah Stock Ledger, saldo berjalan tidak ganda atau bolong, nilai stok cocok, dan GL seimbang. Pelanggaran
   menggagalkan skrip.
+- `stock-history`: seperti `stock`, tetapi item sudah punya LOAD_HISTORY entri Stock Ledger (disisipkan lewat SQL,
+  konsisten dengan Bin). Bandingkan p50 submit-nya dengan `stock` pada 1 pengguna: biaya posting tidak boleh tumbuh
+  bersama riwayat.
 
 Tiap sisi dijalankan bergantian pada tiap tingkat konkurensi, dengan jeda pemanasan, sebanyak LOAD_ROUNDS putaran
 (urutan sisi bergantian); ringkasan memakai median. Dicetak juga persentil latensi, error, CPU dan memori proses
@@ -20,7 +23,8 @@ jalan (naik bila biaya submit tumbuh bersama riwayat).
     python load.py <keys.json>
 
 Variabel lingkungan: FLOW_PYTHON_URL, FLOW_RUST_URL (seperti flow.py), LOAD_SCENARIOS (bawaan "journal,stock"),
-LOAD_LEVELS (bawaan "4,16"), LOAD_ROUNDS (bawaan 3), LOAD_SECONDS (bawaan 20), LOAD_WARMUP (bawaan 3). Klien Python
+LOAD_LEVELS (bawaan "4,16"), LOAD_ROUNDS (bawaan 3), LOAD_SECONDS (bawaan 20), LOAD_WARMUP (bawaan 3),
+LOAD_HISTORY (bawaan 10000) dan LOAD_PSQL (perintah psql ke database site; wajib untuk `stock-history`). Klien Python
 memakai satu thread per pengguna dan ikut memakai CPU mesin yang sama; angkanya untuk membandingkan kedua sisi, bukan
 batas atas server. Hanya pustaka standar.
 """
@@ -28,6 +32,7 @@ batas atas server. Hanya pustaka standar.
 import itertools
 import json
 import os
+import shlex
 import statistics
 import subprocess
 import sys
@@ -47,6 +52,45 @@ GROUPS = {"server": "gunicorn", "rust": "erpnext-server", "postgres": "postgres"
 KINDS = ["buat", "submit", "baca", "daftar"]
 OPENING_QTY, OPENING_RATE = 100000, 1000
 ITEM_NUMBERS = itertools.count(1)
+HISTORY = int(os.environ.get("LOAD_HISTORY", "10000"))
+PSQL = os.environ.get("LOAD_PSQL", "")
+
+# Riwayat panjang: `:n` penerimaan 1 unit ber-rate sama, sedetik sekali sebelum stok awal, disalin dari entri stok
+# awal. Entri stok awal dan Bin ikut disesuaikan supaya saldo berjalan, antrean FIFO, dan nilai tetap konsisten.
+# Tanpa GL: cek GL hanya melihat voucher pengeluaran.
+SEED_SQL = """
+insert into "tabStock Ledger Entry"
+select r.* from "tabStock Ledger Entry" t
+cross join generate_series(1, :n) as g
+cross join lateral (select t.posting_datetime - (:n - g + 1) * interval '1 second' as moment) w
+cross join lateral jsonb_populate_record(t, jsonb_build_object(
+    'name', t.name || '-' || g, 'creation', t.creation - (:n - g + 1) * interval '1 second',
+    'posting_datetime', w.moment, 'posting_date', w.moment::date, 'posting_time', w.moment::time,
+    'voucher_no', 'HIST-' || t.name || '-' || g, 'voucher_detail_no', t.name || '-' || g,
+    'actual_qty', 1, 'qty_after_transaction', g, 'incoming_rate', :rate, 'valuation_rate', :rate,
+    'stock_value', g * :rate, 'stock_value_difference', :rate, 'stock_queue', format('[[%s.0, %s.0]]', g, :rate)
+)) r
+where t.item_code = :'item' and t.is_cancelled = 0;
+update "tabStock Ledger Entry" set qty_after_transaction = actual_qty + :n, stock_value = (actual_qty + :n) * :rate,
+    stock_queue = format('[[%s.0, %s.0]]', (actual_qty + :n)::bigint, :rate)
+where item_code = :'item' and voucher_no = :'voucher';
+update "tabBin" set actual_qty = actual_qty + :n, stock_value = (actual_qty + :n) * :rate,
+    projected_qty = projected_qty + :n
+where item_code = :'item' and warehouse = :'warehouse';
+analyze "tabStock Ledger Entry";
+"""
+
+
+def seed_history(item, warehouse, voucher, count):
+    if not PSQL:
+        raise flow.FlowError("LOAD_PSQL kosong: riwayat panjang tidak bisa disisipkan")
+    command = shlex.split(PSQL) + ["-q", "-1", "-f", "-", "-v", "ON_ERROR_STOP=1"]
+    for name, value in {"item": item, "warehouse": warehouse, "voucher": voucher,
+                        "n": count, "rate": OPENING_RATE}.items():
+        command += ["-v", f"{name}={value}"]
+    done = subprocess.run(command, input=SEED_SQL, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise flow.FlowError(f"sisipkan riwayat: {done.stderr.strip()[:500]}")
 
 
 def processes(pattern):
@@ -134,6 +178,8 @@ class Journal:
 
 
 class Stock:
+    history = 0
+
     def __init__(self, fx):
         self.fx = fx
         self.group = flow.py_doc("Item", flow.ITEM)["item_group"]
@@ -152,12 +198,15 @@ class Stock:
                              basic_rate=OPENING_RATE)
         name = flow.py_write("POST", "/api/resource/Stock Entry", receipt, "buat stok awal")["name"]
         flow.py_write("PUT", f"/api/resource/Stock Entry/{name}", {"docstatus": 1}, "submit stok awal")
+        if self.history:
+            seed_history(item, self.fx.warehouse, name, self.history)
         template = self.entry("Material Issue", item, 1, s_warehouse=self.fx.warehouse)
         return Case("Stock Entry", template, ["name", "posting_date", "purpose"],
                     lambda submitted: self.verify(item, submitted))
 
     def verify(self, item, submitted):
         """Daftar pelanggaran integritas setelah beban; `submitted` jumlah submit yang dijawab berhasil."""
+        opening = OPENING_QTY + self.history
         fields = ["voucher_no", "actual_qty", "qty_after_transaction", "stock_value_difference"]
         ledger = flow.py_list("Stock Ledger Entry", {"item_code": item, "is_cancelled": 0}, fields, limit=1000000)
         bins = flow.py_list("Bin", {"item_code": item, "warehouse": self.fx.warehouse},
@@ -170,10 +219,10 @@ class Stock:
         problems = []
         if count != submitted:
             problems.append(f"{submitted} submit berhasil, tetapi {count} entri keluar di Stock Ledger")
-        if abs(balance - total) > 1e-6 or abs(balance - (OPENING_QTY - count)) > 1e-6:
-            problems.append(f"saldo Bin {balance:g}, jumlah Stock Ledger {total:g}, seharusnya {OPENING_QTY - count}")
+        if abs(balance - total) > 1e-6 or abs(balance - (opening - count)) > 1e-6:
+            problems.append(f"saldo Bin {balance:g}, jumlah Stock Ledger {total:g}, seharusnya {opening - count}")
         running = sorted(round(float(r["qty_after_transaction"]), 6) for r in issues)
-        if running != [float(OPENING_QTY - count + i) for i in range(count)]:
+        if running != [float(opening - count + i) for i in range(count)]:
             problems.append(f"saldo berjalan ganda atau bolong: {len(set(running))} nilai unik dari {count} entri")
         if abs(worth - value) > 0.01:
             problems.append(f"nilai stok Bin {worth:g} != jumlah selisih nilai {value:g}")
@@ -191,7 +240,11 @@ class Stock:
         return problems
 
 
-BUILDERS = {"journal": Journal, "stock": Stock}
+class StockHistory(Stock):
+    history = HISTORY
+
+
+BUILDERS = {"journal": Journal, "stock": Stock, "stock-history": StockHistory}
 
 
 class Worker(threading.Thread):
@@ -266,8 +319,8 @@ def run_level(side, base, case, users, seconds):
             "machine_cpu": None if machine0 is None or machine1 is None else machine1 - machine0}
 
 
-def p95(result, kind):
-    value = percentile(sorted(result["times"].get(kind, [])), 0.95)
+def at(result, kind, q):
+    value = percentile(sorted(result["times"].get(kind, [])), q)
     return None if value is None else value * 1000
 
 
@@ -308,8 +361,9 @@ def cell(value, digits=0):
 
 def summary(results):
     print(f"\n== Ringkasan beban (median {ROUNDS} putaran; rentang siklus/s antar-putaran; error dijumlah)")
-    print(f"{'skenario':<9}{'pengguna':>9} {'sisi':<8}{'siklus/s':>9}{'rentang':>13}{'p95 buat':>10}"
-          f"{'p95 submit':>12}{'error':>7}{'CPU s':>7}{'RSS MiB':>9}")
+    print(f"{'skenario':<14}{'pengguna':>9} {'sisi':<8}{'siklus/s':>9}{'rentang':>13}{'p95 buat':>10}"
+          f"{'p50 submit':>12}{'p95 submit':>12}{'error':>7}{'CPU s':>7}{'RSS MiB':>9}")
+    submit = {}
     for scenario in SCENARIOS:
         for users in LEVELS:
             rates = {}
@@ -321,15 +375,22 @@ def summary(results):
                 group = "server" if side == "Python" else "rust"
                 speed = [r["cycles"] / r["wall"] for r in runs]
                 rates[side] = statistics.median(speed)
-                print(f"{scenario:<9}{users:>9} {side:<8}{rates[side]:>9.1f}"
+                submit[(scenario, users, side)] = median(at(r, "submit", 0.5) for r in runs)
+                print(f"{scenario:<14}{users:>9} {side:<8}{rates[side]:>9.1f}"
                       f"{f'{min(speed):.1f}-{max(speed):.1f}':>13}"
-                      f"{cell(median(p95(r, 'buat') for r in runs)):>10}"
-                      f"{cell(median(p95(r, 'submit') for r in runs)):>12}"
+                      f"{cell(median(at(r, 'buat', 0.95) for r in runs)):>10}"
+                      f"{cell(submit[(scenario, users, side)], 1):>12}"
+                      f"{cell(median(at(r, 'submit', 0.95) for r in runs)):>12}"
                       f"{sum(sum(r['errors'].values()) for r in runs):>7}"
                       f"{cell(median(r['usage'][group]['cpu_s'] for r in runs)):>7}"
                       f"{max(r['usage'][group]['rss_mib'] for r in runs):>9.0f}")
             if rates.get("Python") and "Rust" in rates:
-                print(f"{'':<19}throughput Rust/Python: {rates['Rust'] / rates['Python']:.2f}x")
+                print(f"{'':<24}throughput Rust/Python: {rates['Rust'] / rates['Python']:.2f}x")
+    for (scenario, users, side), value in submit.items():
+        fresh = submit.get(("stock", users, side))
+        if scenario == "stock-history" and value and fresh:
+            print(f"riwayat {HISTORY} entri, {users} pengguna, {side}: p50 submit {value:.1f} ms lawan item baru "
+                  f"{fresh:.1f} ms ({(value / fresh - 1) * 100:+.0f}%)")
 
 
 def check_case(name, case, submitted):

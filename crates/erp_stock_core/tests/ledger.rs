@@ -208,6 +208,26 @@ fn negative_stock_and_moving_average() -> Result<()> {
     Ok(())
 }
 
+/// Rate cadangan entri mundur hanya boleh datang dari entri sebelum voucher itu (`get_prior_ledger_condition`),
+/// bukan dari penerimaan yang terjadi sesudahnya.
+#[test]
+fn fallback_rate_ignores_later_entries() -> Result<()> {
+    setup!(ctx);
+    ctx.store.insert(
+        "Item",
+        row(
+            json!({"name": "NEG-1", "item_code": "NEG-1", "is_stock_item": 1, "stock_uom": "Nos",
+            "valuation_method": "FIFO", "valuation_rate": 50, "docstatus": 0}),
+        )?,
+    )?;
+    post(&mut ctx, sle("NEG-1", "IN-1", 20, 10, 200))?;
+    // pengeluaran mundur sebelum ada stok: Python memakai rate master Item (50), bukan rate IN-1
+    make_sl_entries(&mut ctx, vec![sle("NEG-1", "OUT-1", 10, -5, 0)], true)?;
+    assert_eq!(result(&mut ctx, "OUT-1")?, (-5.0, -250.0, -250.0));
+    assert_eq!(result(&mut ctx, "IN-1")?, (5.0, 1000.0, 1250.0));
+    Ok(())
+}
+
 #[test]
 fn stock_settings_validation() -> Result<()> {
     setup!(ctx);
