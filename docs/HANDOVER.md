@@ -28,8 +28,8 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 - **Semua pekerjaan ada di `main`**, termasuk `load-stock` (skenario beban stok, perbaikan tes cache yang goyah, dan
   dokumen ini). Pastikan CI terbaru di `main` hijau dengan perintah di bagian 6.
-- Bench alur beli-jual terakhir untuk kode aplikasi di `main`: 155 ok, 0 GAGAL (run 52176833596). `load-stock` tidak
-  mengubah kode aplikasi, hanya alat uji, tes, dan dokumen.
+- Bench terakhir di `main` (run 52200356025, commit `359629d`): 155 ok, 0 GAGAL. Angka itu gabungan `smoke.py`
+  (34 cek) dan alur beli-jual `flow.py` (121 cek).
 - Hanya ada branch `main`, di remote maupun lokal. Tidak ada worktree tambahan.
 
 ## 3. Tugas berikutnya (urut)
@@ -46,14 +46,26 @@ produksi (jutaan baris) tidak bisa dipakai.
 
 **Pemakai `entries()`** (periksa lagi dengan grep sebelum mengubah):
 
-| Pemakai | Yang sebenarnya dibutuhkan |
+| Pemakai | Yang dibutuhkan |
 |---|---|
-| `balance_at` (juga dipanggil endpoint di `erp_stock`, `erp_transactions/returns.rs`, `putaway.rs`) | satu entri terakhir pada atau sebelum waktu `at`, urut `posting_datetime` lalu `creation` |
-| `fallback_rate` (sekitar baris 254) | entri terakhir dengan `valuation_rate >= 0` selain voucher yang sedang diproses |
-| `recompute` (sekitar baris 402) | satu entri sebelum `from`, lalu semua entri sejak `from` |
+| `balance_at` | satu entri terakhir pada atau sebelum waktu `at`, urut `posting_datetime` lalu `creation` |
+| `fallback_rate` (sekitar baris 254) | sekarang: entri terakhir dengan `valuation_rate >= 0` selain voucher yang diproses, **tanpa batas waktu**. Lihat beda dengan Python di bawah |
+| `recompute` (sekitar baris 402) | satu entri sebelum `from`, semua entri sejak `from`, **dan** semua entri sebelum `from` yang punya `serial_and_batch_bundle` (baris 424-430, untuk saldo per batch dan nomor seri) |
+
+- `balance_at` juga dipakai di jalur posting dan validasi: `outgoing_rate` (submit Stock Entry),
+  `check_reserved_stock`, `stock_reconciliation.rs`, `stock_reservation.rs`, endpoint di `erp_stock`,
+  `erp_transactions/returns.rs`, dan `putaway.rs`.
+- Item serial/batch: saldo awal per batch di `recompute` membaca satu bundle per entri lama, jadi mengubah `entries()`
+  saja belum menghilangkan pembacaan seluruh riwayat untuk item itu. Uji beban `stock` memakai item tanpa serial/batch.
+- **Beda dengan Python pada `fallback_rate`** (dibaca dari kode, belum dibuktikan dengan tes): Python membatasi ke
+  entri sebelum waktu posting voucher (`get_prior_ledger_condition`, sekitar baris 3189), Rust mengambil entri
+  terakhir walau waktunya sesudah voucher. Pada posting mundur rate bisa berbeda. Buktikan dengan tes, lalu samakan
+  dengan Python.
 
 **Acuan Python** (`..\erpnext\erpnext\stock\stock_ledger.py`): `get_previous_sle` (sekitar baris 2879, `limit 1`),
-`get_stock_ledger_entries` (2900), `update_qty_in_future_sle` (3267), `update_entries_after.build` (1013).
+`get_previous_sle_of_current_voucher` (2827), `get_sle_after_datetime` (2704), `get_stock_ledger_entries` (2900),
+`get_valuation_rate` (3103, acuan `fallback_rate`), `update_qty_in_future_sle` (3267),
+`update_entries_after.build` (1013).
 
 **Petunjuk.** `ctx.store.query(doctype, &StoreQuery { conditions, order, limit, lock, .. })` sudah ada
 (`crates/frappe_core/src/query.rs`: `condition`, `order`, `RowLock`), dan jalan di `MemoryStore` maupun `PgStore`.
@@ -65,13 +77,19 @@ konkurensi bergantung pada konflik tulis baris Bin. Buktikan dengan cek integrit
 **Selesai bila:**
 1. CI hijau, termasuk tes `ledger`, `valuation`, `reposting`, `stock_entry`, dan golden test.
 2. `bench.yml` 0 GAGAL (angka sama dengan Python).
-3. Uji beban `stock`: semua cek integritas `ok`, dan p50 submit sepertiga akhir tidak lagi jauh di atas sepertiga awal.
+3. Uji beban `stock`: semua cek integritas `ok`.
+4. Biaya posting tidak lagi tumbuh bersama riwayat: dengan 1 pengguna (tanpa rebutan), p50 submit pada item dengan
+   riwayat panjang (mis. 10.000 entri) hampir sama dengan pada item baru (usul batas: selisih di bawah 20%).
+   `load.py` belum bisa mengisi riwayat panjang, jadi tambahkan dulu dan ukur sebelum mengubah kode.
 
-### 3.3 Ukur ulang dan pisahkan penyebab
+Jangan memakai pertumbuhan latensi di 16 pengguna sebagai ukuran tugas ini. Riwayatnya pendek (sekitar 160 entri per
+jalan) tetapi p50 naik 0,5 ke 2,2 detik, jadi penyebab utamanya kemungkinan rebutan (3.4).
 
-Jalankan uji beban lagi. Untuk memisahkan biaya riwayat dari biaya rebutan, jalankan sekali dengan 1 pengguna: ubah
-`LOAD_SCENARIOS`, `LOAD_LEVELS`, `LOAD_ROUNDS` di `.github/workflows/bench.yml` pada branch sementara (nilainya
-ditulis tetap di workflow).
+### 3.3 Ukur ulang dengan rebutan
+
+Jalankan uji beban `stock` lagi pada 4 dan 16 pengguna dan bandingkan dengan tabel di bagian 4. Nilai
+`LOAD_SCENARIOS`, `LOAD_LEVELS`, dan `LOAD_ROUNDS` ditulis tetap di `.github/workflows/bench.yml`; untuk percobaan,
+ubah di branch sementara.
 
 ### 3.4 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
 
@@ -173,6 +191,7 @@ Di log beban cari `== Ringkasan beban` dan baris `integritas stok`. Di log bench
 
 ## 9. Beda dengan Python yang diketahui
 
+- Rate cadangan stok (`fallback_rate`) tidak dibatasi waktu posting, Python membatasi (lihat 3.2; belum dites).
 - Status HTTP konflik tulis: Rust 500, Python 508.
 - Respons REST Rust mengirim Float/Currency sebagai teks, Python sebagai angka (belum diuji klien).
 - Kolom teks `""` dibaca Rust sebagai null, jadi tidak dikirim (`old_parent` di bench).

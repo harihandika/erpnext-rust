@@ -110,7 +110,9 @@ flowchart BT
 ```
 
 Aturan lapisan: crate tidak boleh saling bergantung melingkar. Ledger dan master di bawah, dokumen di atas. Fungsi
-pemetaan `make_X` (mis. order ke faktur) berada di crate tujuan dan membaca dokumen sumber sebagai data generik.
+pemetaan `make_X` (mis. order ke faktur) berada di `mappers.rs` crate **dokumen sumber** (`erp_selling`, `erp_buying`,
+`erp_stock`, `erp_accounts`). Ia menghasilkan dokumen tujuan sebagai data generik, jadi tidak perlu bergantung pada
+crate tujuan.
 
 | Crate | Isi |
 |---|---|

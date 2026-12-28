@@ -94,7 +94,7 @@ dari poin selesai per bulan. Perkiraan total sampai produk pertama dijual (fase 
 
 ### Fase 0: fondasi tim dan bukti kecepatan (1–2 bulan)
 
-1. Gabungkan branch yang menunggu (`bench-fixes`, `budget-wiring`; lihat HANDOVER).
+1. Gabungkan branch yang menunggu. **Selesai** (25 sampai 28 Des; di remote hanya ada `main`).
 2. Lingkungan kerja tim: dev container, mesin cloud, atau pengecualian antivirus dari IT, karena antivirus laptop
    kantor memblokir cargo. Proteksi branch `main` di GitHub: wajib PR, CI hijau, satu review.
 3. Putuskan [ADR-004](keputusan/ADR-004-float-perhitungan.md). Saran: opsi E.
