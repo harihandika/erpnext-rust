@@ -74,13 +74,46 @@ Sekarang kolom dibaca ulang sekali per peminjaman koneksi sebelum tulisan pertam
 (lebih cepat daripada `information_schema`). Tes: `pooled_writes_see_new_columns` di `site_settings.rs`. Pembacaan
 masih bisa tertinggal sampai 10 detik.
 
+**Skenario stok berebut satu item (branch `load-stock`, run 52191126194).** `load.py` sekarang punya skenario `stock`
+(Stock Entry Material Issue 1 unit dari satu item dan gudang), 3 putaran per konfigurasi, dan cek integritas sesudah
+tiap jalan: jumlah entri Stock Ledger sama dengan submit yang berhasil, saldo Bin, saldo berjalan tanpa ganda atau
+bolong, nilai stok, dan GL seimbang. **Semua cek lulus di kedua sisi**, termasuk dengan pengulangan konflik di Rust.
+Median 3 putaran:
+
+| Skenario | Pengguna | Sisi | Siklus/s | p95 buat | p95 submit | Error (3 putaran) |
+|---|---|---|---|---|---|---|
+| journal | 4 | Python | 15,2 | 65 ms | 119 ms | 880 |
+| journal | 4 | Rust | 68,6 (4,5x) | 36 ms | 33 ms | 0 |
+| journal | 16 | Python | 15,7 | 248 ms | 290 ms | 762 |
+| journal | 16 | Rust | 50,0 (3,2x) | 959 ms | 75 ms | 38 |
+| stock | 4 | Python | 5,7 | 75 ms | 180 ms | 1.587 |
+| stock | 4 | Rust | 9,6 (**1,7x**) | 76 ms | 498 ms | 0 |
+| stock | 16 | Python | 5,6 | 329 ms | 422 ms | 1.445 |
+| stock | 16 | Rust | 5,1 (**0,9x**) | 1.763 ms | **5.019 ms** | 61 |
+
+Target GRAND-PLAN bagian 4 **tidak tercapai** untuk transaksi stok yang berebut. Python gagal cepat (sebagian besar
+percobaan ditolak 508), Rust mengulang sampai berhasil, jadi latensi Rust memuat semua ulangan.
+
+Penyebab yang sudah dilihat:
+- `entries()` di `erp_stock_core/src/ledger.rs` membaca **seluruh** Stock Ledger aktif (item, gudang) dengan
+  `for update` pada tiap posting (dipakai `balance_at`, rate masuk, dan `repost_chain`). Biayanya tumbuh bersama
+  riwayat; di data produksi ini tidak bisa dipakai. Python hanya membaca entri sebelumnya dan sesudahnya.
+- Pengendalian konflik optimistis: konflik baru terdeteksi saat menulis baris Bin, setelah pekerjaan selesai, lalu
+  diulang dengan jeda. Di 16 pengguna mesin hanya terpakai 45 dari 89 detik CPU, dan p50 submit naik dari sekitar
+  0,5 detik (sepertiga awal) menjadi 2,2 detik (sepertiga akhir).
+- Belum dipisahkan berapa bagian latensi yang berasal dari masing-masing. Jalan `LOAD_LEVELS=1` pada `stock` akan
+  menunjukkan bagian pertama.
+
 **Langkah berikutnya (urut):**
-1. Ulangi `load.py` 3 kali per konfigurasi dan tambah skenario: baca-berat (daftar dan laporan), transaksi stok yang
-   berebut satu item (Bin), dan data besar (pembangkit 1 juta baris Stock Ledger, 100 ribu invoice). Ukur juga repost
-   stok dan job terjadwal.
-2. Kandidat percepatan yang terlihat di profil SQL (run 51780255985): `PgStore` menyiapkan ulang tiap statement, jadi
-   sebagian besar waktu SQL habis di parse dan bind; cache prepared statement belum dicoba.
-3. Tanyakan ke pemilik, jangan diputuskan sendiri: nomor seri (di atas), proteksi branch `main`, lingkungan dev tim,
+1. Gabungkan `load-stock` ke `main` (hanya `tools/bench/load.py`, `bench.yml`, dan dokumen; **minta izin pemilik**).
+2. Ubah `entries()` agar hanya membaca entri yang dibutuhkan (entri terakhir sebelum waktu posting dan entri
+   sesudahnya). Angka harus tetap sama dengan Python: golden test valuasi dan bench `flow.py` tetap lulus.
+3. Ukur ulang, lalu putuskan cara mengantrikan posting stok per (item, gudang), mis. kunci sebelum snapshot
+   transaksi diambil. Ini mengubah perilaku konkurensi: tulis ADR dan minta keputusan pemilik.
+4. Sisa fase 0: skenario baca-berat (daftar dan laporan), data besar (1 juta baris Stock Ledger, 100 ribu invoice),
+   repost stok, dan job terjadwal. Cache prepared statement di `PgStore` belum dicoba (profil run 51780255985
+   menunjukkan parse dan bind dominan).
+5. Tanyakan ke pemilik, jangan diputuskan sendiri: nomor seri (di atas), proteksi branch `main`, lingkungan dev tim,
    ADR-004 (saran opsi E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
 
 **Perbaikan dari bench (`bench-fixes`; semua di kode Rust, `flow.py` tidak berubah):**
