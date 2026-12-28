@@ -2,9 +2,13 @@
 
 Proyek: menulis ulang ERPNext ke Rust. Pemilik berbahasa Indonesia; jawab dalam bahasa Indonesia.
 
-Sebelum mengerjakan apa pun, baca [docs/HANDOVER.md](docs/HANDOVER.md) (keadaan sekarang, tugas berikutnya, aturan,
-cara verifikasi), lalu [docs/GRAND-PLAN.md](docs/GRAND-PLAN.md). Cek juga keadaan sebenarnya dengan `git status` dan
-`git log`; dokumen bisa tertinggal.
+Sebelum mengerjakan apa pun, baca berurutan:
+
+1. [docs/APLIKASI.md](docs/APLIKASI.md): aplikasi ini apa, konsep, alur bisnis, arsitektur, struktur kode.
+2. [docs/HANDOVER.md](docs/HANDOVER.md): keadaan sekarang, tugas berikutnya, aturan, cara verifikasi, jebakan.
+3. [docs/GRAND-PLAN.md](docs/GRAND-PLAN.md): tujuan, fase, dan gerbang.
+
+Cek juga keadaan sebenarnya dengan `git status` dan `git log`; dokumen bisa tertinggal.
 
 Aturan yang paling penting (lengkapnya di HANDOVER bagian 5):
 

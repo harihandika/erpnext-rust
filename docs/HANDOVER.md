@@ -1,7 +1,8 @@
 # Serah terima: ERPNext ke Rust
 
-**Diperbarui:** 28 Des 2026. Dokumen ini berdiri sendiri: pembaca baru (orang atau AI apa pun) cukup membaca ini, lalu
-[GRAND-PLAN.md](GRAND-PLAN.md). Riwayat sesi lama ada di [HANDOVER-riwayat.md](HANDOVER-riwayat.md).
+**Diperbarui:** 28 Des 2026. Pembaca baru (orang atau AI apa pun): baca [APLIKASI.md](APLIKASI.md) (aplikasi ini apa,
+konsep, arsitektur), lalu dokumen ini, lalu [GRAND-PLAN.md](GRAND-PLAN.md). Riwayat sesi lama ada di
+[HANDOVER-riwayat.md](HANDOVER-riwayat.md).
 
 Pemilik proyek berbahasa Indonesia. Jawab dalam bahasa Indonesia.
 
@@ -25,28 +26,17 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-| Branch | Commit | Keadaan |
-|---|---|---|
-| `main` | `e578a73` | **CI merah** (run 52178018494): tes `custom_cache_is_reused_until_a_rust_write` goyah karena tes lain berjalan paralel. Kode aplikasinya sama dengan `a355054`, yang CI-nya hijau (52176786128) dan bench-nya 155 ok, 0 GAGAL (52176833596) |
-| `load-stock` | lihat `git log` | Belum digabung. Berisi perbaikan tes itu, skenario beban stok di `tools/bench/load.py`, `bench.yml`, dan dokumen ini. CI hijau (52196596700 untuk `00b0721`); commit sesudahnya hanya dokumen |
-
-Checkout lokal ada di `load-stock`. Di remote hanya ada `main` dan `load-stock`. Tidak ada worktree tambahan.
+- **Semua pekerjaan ada di `main`**, termasuk `load-stock` (skenario beban stok, perbaikan tes cache yang goyah, dan
+  dokumen ini). Pastikan CI terbaru di `main` hijau dengan perintah di bagian 6.
+- Bench alur beli-jual terakhir untuk kode aplikasi di `main`: 155 ok, 0 GAGAL (run 52176833596). `load-stock` tidak
+  mengubah kode aplikasi, hanya alat uji, tes, dan dokumen.
+- Branch `load-stock` masih ada di remote dan lokal (isinya sudah di `main`). Tidak ada worktree tambahan.
 
 ## 3. Tugas berikutnya (urut)
 
-### 3.1 Gabungkan `load-stock` ke `main` (minta izin pemilik dulu)
+### 3.1 Hapus branch `load-stock` (tanya pemilik dulu)
 
-Pertanyaan ini sudah diajukan dan **belum dijawab**. Setelah diizinkan:
-
-```powershell
-git switch main
-git merge --ff-only origin/main
-git merge --no-ff load-stock -m "Gabung cabang load-stock ke main"
-git push origin main
-git push origin --delete load-stock
-```
-
-Lalu tunggu CI `main` hijau.
+Isinya sudah di `main`. Setelah diizinkan: `git push origin --delete load-stock`, lalu `git branch -d load-stock`.
 
 ### 3.2 Ubah pembacaan Stock Ledger agar tidak membaca seluruh riwayat
 
@@ -215,7 +205,6 @@ pakai `build.rs` seperti `crates/erp_quality/build.rs`, tulis `impl Controller f
 ## 11. Menunggu keputusan pemilik
 
 Jangan diputuskan sendiri:
-- Izin merge `load-stock` (3.1).
 - Cara mengantrikan posting stok (3.4) dan cara mengambil nomor seri (transaksi terpisah berarti nomor bisa bolong).
 - Kelanjutan bila gerbang fase 0 tetap gagal.
 - Proteksi branch `main`, lingkungan dev tim, [ADR-004](keputusan/ADR-004-float-perhitungan.md) (`f64` atau

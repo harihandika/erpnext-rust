@@ -1,6 +1,14 @@
 # ERPNext -> Rust: peta modul dan rencana rewrite
 
-Folder ini adalah titik awal untuk menulis ulang ERPNext ke Rust. Isinya analisis per modul dari kode ERPNext asli dan kerangka Cargo workspace dengan satu crate per modul. Fase 0 sedang berjalan: inti framework (`frappe_meta`, `frappe_core`) dan modul pilot `erp_quality` sudah berfungsi dan diuji di penyimpanan memori; penghubung PostgreSQL sudah ada, tetapi belum diuji di database sungguhan.
+Penulisan ulang backend ERPNext ke Rust. Server `erpnext-server` memakai database PostgreSQL yang sama dengan ERPNext dan meneruskan bagian yang belum diport ke Python.
+
+**Mulai di sini:**
+
+- [docs/APLIKASI.md](docs/APLIKASI.md): aplikasi ini apa, konsep, arsitektur, dan struktur kode.
+- [docs/HANDOVER.md](docs/HANDOVER.md): keadaan sekarang, tugas berikutnya, aturan, dan cara verifikasi.
+- [docs/GRAND-PLAN.md](docs/GRAND-PLAN.md): tujuan, fase, dan gerbang.
+
+Sisa halaman ini berisi analisis awal ERPNext dan peta modul.
 
 - **Sumber yang dianalisis:** `..\erpnext` (salinan `frappe/erpnext` branch `develop`, commit `d3b730007`, 21 Des 2026, versi `17.0.0-dev`).
 - **Data mentah:** [`data/erpnext_survey.json`](data/erpnext_survey.json) berisi semua DocType, field Link, laporan, ukuran kode, dan import per modul. Dokumen di `docs/modules` dibangkitkan dari data ini.
@@ -106,7 +114,7 @@ Rincian tugas untuk setiap fase dan modul ada di [docs/rencana-kerja](docs/renca
 
 1. **Strategi migrasi.** *Sudah diputuskan:* database bersama dulu, skema baru menyusul ([ADR-001](docs/keputusan/ADR-001-database.md)). Latar belakangnya: *strangler*, Rust memakai skema database yang sama (`tab<DocType>`, MariaDB atau PostgreSQL) dan mengambil alih modul satu per satu, sementara ERPNext Python tetap menjalankan sisanya. Alternatifnya, rewrite total dengan skema baru, lebih bersih tapi tidak bisa dipakai sebelum semuanya selesai.
 2. **Metadata runtime vs codegen.** *Sudah dijalankan:* codegen struct Rust dari JSON DocType, ditambah wadah field kustom (`extra`). Pipeline dokumen sinkron ([ADR-002](docs/keputusan/ADR-002-pipeline-sinkron.md)).
-3. **Frontend.** Pilih meniru API Frappe agar desk UI lama tetap jalan, atau membuat UI baru. Lihat bagian 10 di [00-frappe-framework.md](docs/00-frappe-framework.md).
+3. **Frontend.** *Sudah diputuskan:* desk Frappe diganti UI baru ([ADR-005](docs/keputusan/ADR-005-frontend.md)); teknologinya belum dipilih.
 4. **Cakupan.** Tidak semua 21 modul mungkin Anda butuhkan. Memilih modul yang dipakai bisa memangkas pekerjaan secara besar.
 5. **Job terjadwal selama transisi.** *Sudah diputuskan:* Rust menjadi satu-satunya scheduler dan meneruskan job yang belum diport ke Python ([ADR-003](docs/keputusan/ADR-003-scheduler-transisi.md)).
 
@@ -119,23 +127,16 @@ ERPNext punya sekitar 307 ribu baris tes, lebih banyak dari kode aplikasinya. Gu
 
 ## Kerangka Cargo
 
-- `Cargo.toml` adalah workspace dengan 27 crate di `crates/` (Rust edition 2024, lisensi GPL-3.0 mengikuti ERPNext).
-- Crate yang sudah berisi kode:
-  - `frappe_meta`: parser JSON DocType, 46 tipe field, serde helper nilai gaya Frappe, tipe dokumen dasar, dan codegen struct Rust. Diuji terhadap 537 DocType ERPNext asli.
-  - `frappe_core`: error dan logging, angka (`num`), DDL tabel (`schema`), lapisan penyimpanan (`Store`, `MemoryStore`, `PgStore` untuk PostgreSQL dengan fitur `postgres`), naming, validasi generik, pohon nested set (`nestedset`), permission (`permissions`, `users`), scheduler (`scheduler`), dan siklus dokumen (`document`: insert/save/submit/cancel/amend/delete beserta hook controller).
-  - `erp_quality`: pilot. Struct untuk 16 DocType dibangkitkan `build.rs` dari `crates/erp_quality/doctypes/*.json` (disalin dengan `tools/sync_doctypes.py`). Controller, job review harian, dan tes Python yang diport.
-- Serah terima dan cara melanjutkan: [docs/HANDOVER.md](docs/HANDOVER.md).
-- Crate lain masih kerangka. File kerangka yang memuat baris penanda `scaffold` dikelola `tools/gen_docs.py`; hapus baris itu sebelum mengedit file secara manual.
-- CI GitHub Actions ada di `.github/workflows/ci.yml` (fmt, clippy `-D warnings`, test).
+Workspace Cargo berisi 29 crate di `crates/` (Rust edition 2024, lisensi GPL-3.0 mengikuti ERPNext). Isi tiap crate dan aturan
+lapisannya dijelaskan di [docs/APLIKASI.md](docs/APLIKASI.md). Verifikasi lewat CI GitHub Actions
+(`.github/workflows/ci.yml`: fmt, clippy `-D warnings`, tes memori dan PostgreSQL) dan bench ERPNext
+(`.github/workflows/bench.yml`).
 
-Perintah lokal:
+Di komputer pemilik jangan menjalankan `cargo build`, `clippy`, atau `test`: antivirus memblokirnya. `cargo fmt` aman.
+Di komputer lain:
 
 ```powershell
 cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
 ```
-
-Di komputer ini Rust memakai toolchain `stable-x86_64-pc-windows-gnu`. Toolchain C-nya adalah MinGW-w64 (WinLibs GCC 16.2, runtime MSVCRT, dipasang lewat `winget install BrechtSanders.WinLibs.POSIX.MSVCRT`) dan sudah ada di PATH pengguna. Dengan itu, dependensi yang memakai `windows-sys` (`tokio`, driver DB) bisa dibangun. Di komputer lain, pasang paket yang sama atau pakai toolchain MSVC dengan Visual Studio Build Tools.
-
-Pustaka yang direncanakan untuk tahap berikutnya: `tokio` dan `axum` untuk HTTP, serta driver DB sinkron (`mysql`/`postgres` + `r2d2`) sesuai [ADR-002](docs/keputusan/ADR-002-pipeline-sinkron.md).
