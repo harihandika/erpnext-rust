@@ -30,13 +30,13 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
   dokumen ini). Pastikan CI terbaru di `main` hijau dengan perintah di bagian 6.
 - Bench alur beli-jual terakhir untuk kode aplikasi di `main`: 155 ok, 0 GAGAL (run 52176833596). `load-stock` tidak
   mengubah kode aplikasi, hanya alat uji, tes, dan dokumen.
-- Branch `load-stock` masih ada di remote dan lokal (isinya sudah di `main`). Tidak ada worktree tambahan.
+- Hanya ada branch `main`, di remote maupun lokal. Tidak ada worktree tambahan.
 
 ## 3. Tugas berikutnya (urut)
 
-### 3.1 Hapus branch `load-stock` (tanya pemilik dulu)
+### 3.1 Mulai dari branch baru
 
-Isinya sudah di `main`. Setelah diizinkan: `git push origin --delete load-stock`, lalu `git branch -d load-stock`.
+Buat branch dari `main` untuk tugas 3.2. Jangan bekerja langsung di `main`.
 
 ### 3.2 Ubah pembacaan Stock Ledger agar tidak membaca seluruh riwayat
 
