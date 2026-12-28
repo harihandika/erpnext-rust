@@ -225,6 +225,10 @@ fn fallback_rate_ignores_later_entries() -> Result<()> {
     make_sl_entries(&mut ctx, vec![sle("NEG-1", "OUT-1", 10, -5, 0)], true)?;
     assert_eq!(result(&mut ctx, "OUT-1")?, (-5.0, -250.0, -250.0));
     assert_eq!(result(&mut ctx, "IN-1")?, (5.0, 1000.0, 1250.0));
+    // waktu posting sama: entri yang dibuat sesudahnya juga bukan "lebih dulu"
+    make_sl_entries(&mut ctx, vec![sle("NEG-2", "OUT-2", 10, -5, 0)], true)?;
+    make_sl_entries(&mut ctx, vec![sle("NEG-2", "IN-2", 10, 10, 300)], true)?;
+    assert_eq!(result(&mut ctx, "OUT-2")?, (-5.0, -250.0, -250.0));
     Ok(())
 }
 
