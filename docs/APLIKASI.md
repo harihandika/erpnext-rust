@@ -138,6 +138,20 @@ Dilayani Rust saat ini (terdaftar di `registry()`): Quality Management, ledger a
 Sales Order, Purchase Order, dan mesin transaksi. Modul Setup, Party, Manufacturing, Projects, dan CRM baru metadatanya
 yang dimuat, jadi CRUD-nya tetap dilayani Python.
 
+Cakupan per 31 Des, dihitung dari kode (fungsi API dan laporan dicocokkan lewat teks, jadi angkanya perkiraan):
+
+| Bagian | ERPNext | Ada di Rust |
+|---|---|---|
+| DocType induk (CRUD lewat `controller::<T>`) | 281 | 134: Accounts 73/91, Stock 44/45, Quality 8/8, Selling 6/12, Buying 3/10, lainnya 0 |
+| Fungsi API `@frappe.whitelist` tingkat modul | 728 | sekitar 220: Stock 106/148, Accounts 93/190, controllers 18/50, Selling 2/60, lainnya 0 |
+| Laporan | 196 | 91 definisi, hampir semuanya Accounts dan Stock |
+| Method dokumen (`run_doc_method`, tombol di form) | 170 | 4 nama method; sisanya diteruskan ke Python |
+| Baris kode tanpa tes | Python 314 ribu, JS (UI desk) 96 ribu | Rust 141 ribu, ditambah 37 ribu baris tes |
+
+Tabel anak (256 di ERPNext) ikut dilayani bersama induknya. Yang masih dikerjakan Python: UI desk, login dan sesi
+saat berjalan berdampingan, pemasangan dan migrasi site (`bench new-site`, `bench migrate`, patch), print format,
+email, dan job terjadwal yang belum diport.
+
 Status tugas per modul ([status.json](rencana-kerja/status.json)):
 
 | Modul | Fungsinya | Selesai | Dikerjakan | Belum |

@@ -20,28 +20,63 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 |---|---|
 | Folder lokal | `C:\Users\danar\Project\2026\erpnext-rust` |
 | Repo | [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust), publik |
-| Sumber acuan | `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`; lokal di branch `sync-upstream`, `ae7bf0019`). Frappe: frappe/frappe `develop` |
+| Sumber acuan | `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`; lokal di branch `sync-upstream`, `ae7bf0019`). Frappe: frappe/frappe `develop`, **tidak dikunci** (lihat 3.1) |
 | Laptop | Windows, PowerShell 5.1, `gh` sudah login, Python dan git terpasang |
 | Tugas | 1.517: 230 selesai, 370 dikerjakan, 917 belum ([status.json](rencana-kerja/status.json)) |
 
 ## 2. Keadaan sekarang
 
-- **Semua pekerjaan ada di `main`**, termasuk `sle-bacaan-terbatas` (digabung 31 Des): posting stok tidak lagi membaca
-  seluruh riwayat, `fallback_rate` dibatasi waktu posting seperti Python, dan ada skenario beban `stock-history`
-  ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md)). Pastikan CI dan bench terbaru di `main` hijau dengan
-  perintah di bagian 6.
-- Sebelum digabung: CI branch hijau (run 52251079597, `5ae7aed`). Bench (run 52239255044, `c38136c`): 155 ok,
-  0 GAGAL, gabungan `smoke.py` (34 cek) dan alur beli-jual `flow.py` (121 cek); 30 cek integritas stok uji beban ok.
-- Branch `sle-bacaan-terbatas` belum dihapus, lokal maupun remote (menghapus butuh izin pemilik). Tidak ada worktree
-  tambahan.
-- Tidak ada pekerjaan setengah jadi.
+- **Semua pekerjaan ada di `main`.** Sesi 28-31 Des menggabungkan:
+  - `sle-bacaan-terbatas` (`9ef2f71`): posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi
+    waktu posting seperti Python, dan ada skenario beban `stock-history`
+    ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md));
+  - `api-secret-hash`: hanya dokumen, yaitu temuan di bawah dan tabel cakupan Rust di [APLIKASI.md](APLIKASI.md)
+    bagian 6.
+- **Bench di `main` merah** (run 52871263008, 32 GAGAL), CI hijau. Penyebabnya perubahan Frappe `develop`, bukan kode
+  repo ini: commit `359629d` yang dulu hijau dijalankan ulang (run 52200356025, percobaan 2) dan gagal sama persis.
+  Semua kegagalan berawal dari 401 pada permintaan bertoken. Perbaikan: tugas 3.1, **belum dimulai**.
+- Bench hijau terakhir (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan `smoke.py` (34 cek) dan alur beli-jual
+  `flow.py` (121 cek); 30 cek integritas stok uji beban ok.
+- Branch `sle-bacaan-terbatas` dan `api-secret-hash` sudah digabung tetapi belum dihapus, lokal maupun remote
+  (menghapus butuh izin pemilik). Tidak ada worktree tambahan dan tidak ada pekerjaan setengah jadi.
 - Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
 
 Buat branch baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`.
 
-### 3.1 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
+### 3.1 Perbaiki autentikasi token API untuk Frappe terbaru
+
+Frappe `develop` PR #50024 (commit `c85b1a84d3`, digabung 28 Des 19:14 UTC) menyimpan `api_secret` milik User sebagai
+`HMAC-SHA256(encryption_key, api_secret)` berbentuk hex di `__Auth` dengan `encrypted = 0`. Sebelumnya Fernet dengan
+`encrypted = 1`. `validate_api_key_secret` (`frappe_core/src/auth.rs`) hanya membaca yang lama, jadi semua permintaan
+bertoken dijawab 401. Ini juga berlaku di situs sungguhan yang memperbarui Frappe.
+
+Acuan Python (frappe `develop` sesudah PR itu):
+
+- `hash_api_secret`: `hmac.new(get_encryption_key().encode(), api_secret.encode(), hashlib.sha256).hexdigest()`.
+  Kuncinya teks `encryption_key` dari site config apa adanya (byte UTF-8), **bukan** hasil decode base64-nya.
+- `check_api_secret(user, secret)`: baca `__Auth.password` dengan `doctype = 'User'`, `fieldname = 'api_secret'`,
+  `encrypted = 0`, lalu `hmac.compare_digest` dengan hash di atas.
+- `validate_api_key_secret` (`frappe/auth.py`): DocType User memakai `check_api_secret`; DocType lain tetap Fernet.
+- Patch `v17_0.hash_user_api_secrets` mengganti secret lama saat `bench migrate`. Situs yang belum migrate masih
+  menyimpan Fernet (`encrypted = 1`).
+
+Usul (belum disetujui pemilik):
+
+- Untuk User, cek hash lewat `store.password_hash("User", user, "api_secret")` (sudah ada di `PgStore`). Bila tidak ada
+  baris hash, pakai cara lama supaya situs Frappe versi sebelumnya tetap jalan. Bandingkan dengan `same_secret` (waktu
+  tetap). `sha2` 0.10 sudah jadi dependensi; tambahkan `hmac = "0.12"` (versi yang sudah ada di `Cargo.lock` lewat
+  `pbkdf2`). `hmac` 0.13 memakai `digest` 0.11 dan tidak cocok dengan `sha2` 0.10.
+- Tes yang perlu diubah atau ditambah: `crates/frappe_core/tests/api_auth.rs` dan
+  `crates/frappe_http/tests/resource_http.rs` (keduanya menyimpan secret dengan `set_encrypted_password`). Tambahkan
+  vektor uji yang dihitung dengan rumus Python di atas.
+- Kunci commit Frappe di `bench.yml` (sekarang `--frappe-branch develop`; pilot juga memakai rilis terbaru), supaya
+  bench tidak berubah tanpa perubahan di repo. Pilih commit yang sudah memuat PR #50024.
+
+Selesai bila CI hijau dan `bench.yml` 0 GAGAL. Kegagalan lain dari perubahan upstream bisa masih tertutup oleh 401.
+
+### 3.2 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
 
 Konflik baru terdeteksi saat menulis baris Bin, setelah seluruh pekerjaan selesai, lalu diulang. Di 16 pengguna
 masih ada 500 `QueryDeadlockError` (kalah 20 kali berturut-turut). Kandidat: kunci per (item, gudang) yang diambil
@@ -52,7 +87,7 @@ Antrian itu hanya menyentuh submit. Error dan p95 saat **buat** draf (`stock` da
 menulis Bin; kemungkinan besar sumbernya rebutan `tabSeries` (bagian 8), yang butuh keputusan cara mengambil nomor
 seri (bagian 11).
 
-### 3.2 Sisa fase 0
+### 3.3 Sisa fase 0
 
 - Beban baca-berat (daftar, laporan). Sejumlah laporan stok membaca **seluruh** tabel Stock Ledger Entry
   (`find` dengan filter `is_cancelled` saja, mis. `reports/stock_balance.rs` dan `reports/stock_ledger.rs`), jadi
@@ -67,7 +102,7 @@ dan `check_future_entries` di `bundle.rs`).
 
 ## 4. Hasil ukur dan status gerbang
 
-Uji beban run 52239255044 (`c38136c`, runner 4 vCPU, klien dan PostgreSQL di mesin yang sama, 20 detik tiap jalan,
+Uji beban run 52239255044 (`c38136c`, 28 Des, sebelum perubahan Frappe di 3.1; runner 4 vCPU, klien dan PostgreSQL di mesin yang sama, 20 detik tiap jalan,
 median 3 putaran). `journal` = Journal Entry; `stock` = semua pengguna mengeluarkan stok dari **satu** item.
 
 | Skenario | Pengguna | Sisi | Siklus/s | p95 buat | p95 submit | Error (3 putaran) |
@@ -99,7 +134,7 @@ Riwayat panjang, 1 pengguna, p50 submit:
 **Gerbang fase 0 (GRAND-PLAN bagian 4 dan 5) masih belum lulus.** Targetnya p95 simpan dan submit di bawah 300 ms
 serta throughput tulis 3x Python (atau memori sepertiga pada p95 yang sama). `stock` gagal pada p95 submit (4 dan 16
 pengguna), p95 buat (16), dan throughput (2,9x dan 2,5x); p95 buat `journal` 16 pengguna juga gagal. GRAND-PLAN
-menyebut: bila target tidak tercapai, hentikan penulisan ulang menyeluruh. Perbaikan 3.1 belum dicoba; keputusan
+menyebut: bila target tidak tercapai, hentikan penulisan ulang menyeluruh. Perbaikan 3.2 belum dicoba; keputusan
 gerbang ada di pemilik.
 
 ## 5. Aturan wajib
@@ -145,7 +180,14 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 - `gh run view --log` kadang menghasilkan file kosong, dan `gh run watch` bisa putus. Ulangi, atau polling dengan
   `gh run view <id> --json status,conclusion`.
 - Di string PowerShell, backtick adalah karakter escape. Sunting file dengan alat edit, bukan `Replace` di PowerShell.
-- Jangan menjalankan langkah yang saling bergantung secara paralel (pernah memicu workflow pada commit lama).
+- Jangan menjalankan langkah yang saling bergantung secara paralel (pernah memicu workflow pada commit lama). Ini
+  termasuk menyunting berkas lalu commit atau menjalankan skrip dalam satu kumpulan panggilan alat: urutannya tidak
+  dijamin, dan pada sesi 28-31 Des sebuah skrip pernah jalan sebelum suntingannya masuk.
+- Skrip Python yang dipipa dari string PowerShell (`$script | python -`) bisa gagal tanpa pesan. Tulis skrip ke berkas
+  di `%TEMP%`, lalu jalankan `python -I <berkas>` dengan output dialihkan ke berkas log.
+- `cargo fmt` bisa mengubah tata letak kode; baca ulang berkas sebelum menyuntingnya lagi dengan pencocokan teks.
+- Bench memakai Frappe `develop` dan rilis pilot terbaru, jadi bisa merah tanpa perubahan di repo ini. Untuk
+  memastikan, jalankan ulang run hijau lama: `gh run rerun <id> --repo harihandika/erpnext-rust`.
 - Setelah push, tunggu CI walau hanya dokumen atau tes: tes goyah pernah lolos sekali lalu gagal di `main`.
 - State global per proses (mis. epoch `custom::Cache`) membuat tes paralel saling ganggu. Taruh tes seperti itu di
   berkas sendiri.
@@ -168,6 +210,8 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 
 - Stock Reconciliation tanpa rate memakai `fallback_rate`; Python tidak memanggil `get_valuation_rate` di sana (belum
   dibandingkan).
+- Token API: Rust hanya memahami `api_secret` terenkripsi Fernet (Frappe sebelum PR #50024); Frappe terbaru menyimpan
+  hash, jadi semua permintaan bertoken ke Rust dijawab 401 (tugas 3.1).
 - Status HTTP konflik tulis: Rust 500, Python 508.
 - Respons REST Rust mengirim Float/Currency sebagai teks, Python sebagai angka (belum diuji klien).
 - Kolom teks `""` dibaca Rust sebagai null, jadi tidak dikirim (`old_parent` di bench).
@@ -200,7 +244,7 @@ pakai `build.rs` seperti `crates/erp_quality/build.rs`, tulis `impl Controller f
 ## 11. Menunggu keputusan pemilik
 
 Jangan diputuskan sendiri:
-- Cara mengantrikan posting stok (3.1) dan cara mengambil nomor seri (transaksi terpisah berarti nomor bisa bolong).
+- Cara mengantrikan posting stok (3.2) dan cara mengambil nomor seri (transaksi terpisah berarti nomor bisa bolong).
 - Kelanjutan bila gerbang fase 0 tetap gagal.
 - Proteksi branch `main`, lingkungan dev tim, [ADR-004](keputusan/ADR-004-float-perhitungan.md) (`f64` atau
   `Decimal`; saran opsi E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
