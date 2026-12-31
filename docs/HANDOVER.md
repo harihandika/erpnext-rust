@@ -26,25 +26,22 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-- **Branch `sle-bacaan-terbatas` selesai dan di-push, belum digabung ke `main`** (menunggu izin pemilik). Isinya:
-  posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi waktu posting seperti Python, dan
-  skenario beban `stock-history` ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md)). Dokumen ini versi
-  branch itu; `main` masih di `36cf797`.
-- CI branch hijau (run 52251079597, `5ae7aed`). Bench (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan
-  `smoke.py` (34 cek) dan alur beli-jual `flow.py` (121 cek); 30 cek integritas stok uji beban ok. Sesudah
-  `c38136c` hanya tes dan dokumen yang berubah.
-- Cek 31 Des: lokal dan GitHub hanya punya dua cabang. `sle-bacaan-terbatas` unggul 5 commit dari `main`
-  (CI `main` hijau, run 52205813703). Belum ada PR terbuka. Tidak ada worktree tambahan.
+- **Semua pekerjaan ada di `main`**, termasuk `sle-bacaan-terbatas` (digabung 31 Des): posting stok tidak lagi membaca
+  seluruh riwayat, `fallback_rate` dibatasi waktu posting seperti Python, dan ada skenario beban `stock-history`
+  ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md)). Pastikan CI dan bench terbaru di `main` hijau dengan
+  perintah di bagian 6.
+- Sebelum digabung: CI branch hijau (run 52251079597, `5ae7aed`). Bench (run 52239255044, `c38136c`): 155 ok,
+  0 GAGAL, gabungan `smoke.py` (34 cek) dan alur beli-jual `flow.py` (121 cek); 30 cek integritas stok uji beban ok.
+- Branch `sle-bacaan-terbatas` belum dihapus, lokal maupun remote (menghapus butuh izin pemilik). Tidak ada worktree
+  tambahan.
+- Tidak ada pekerjaan setengah jadi.
 - Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
 
-### 3.1 Gabungkan `sle-bacaan-terbatas`
+Buat branch baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`.
 
-Butuh izin pemilik. Merge `--no-ff`, lalu pastikan CI dan bench di `main` hijau (bench jalan sendiri karena
-`tools/bench/**` berubah). Tugas berikutnya mulai dari branch baru dari `main`.
-
-### 3.2 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
+### 3.1 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
 
 Konflik baru terdeteksi saat menulis baris Bin, setelah seluruh pekerjaan selesai, lalu diulang. Di 16 pengguna
 masih ada 500 `QueryDeadlockError` (kalah 20 kali berturut-turut). Kandidat: kunci per (item, gudang) yang diambil
@@ -55,7 +52,7 @@ Antrian itu hanya menyentuh submit. Error dan p95 saat **buat** draf (`stock` da
 menulis Bin; kemungkinan besar sumbernya rebutan `tabSeries` (bagian 8), yang butuh keputusan cara mengambil nomor
 seri (bagian 11).
 
-### 3.3 Sisa fase 0
+### 3.2 Sisa fase 0
 
 - Beban baca-berat (daftar, laporan). Sejumlah laporan stok membaca **seluruh** tabel Stock Ledger Entry
   (`find` dengan filter `is_cancelled` saja, mis. `reports/stock_balance.rs` dan `reports/stock_ledger.rs`), jadi
@@ -102,7 +99,7 @@ Riwayat panjang, 1 pengguna, p50 submit:
 **Gerbang fase 0 (GRAND-PLAN bagian 4 dan 5) masih belum lulus.** Targetnya p95 simpan dan submit di bawah 300 ms
 serta throughput tulis 3x Python (atau memori sepertiga pada p95 yang sama). `stock` gagal pada p95 submit (4 dan 16
 pengguna), p95 buat (16), dan throughput (2,9x dan 2,5x); p95 buat `journal` 16 pengguna juga gagal. GRAND-PLAN
-menyebut: bila target tidak tercapai, hentikan penulisan ulang menyeluruh. Perbaikan 3.2 belum dicoba; keputusan
+menyebut: bila target tidak tercapai, hentikan penulisan ulang menyeluruh. Perbaikan 3.1 belum dicoba; keputusan
 gerbang ada di pemilik.
 
 ## 5. Aturan wajib
@@ -203,7 +200,7 @@ pakai `build.rs` seperti `crates/erp_quality/build.rs`, tulis `impl Controller f
 ## 11. Menunggu keputusan pemilik
 
 Jangan diputuskan sendiri:
-- Cara mengantrikan posting stok (3.2) dan cara mengambil nomor seri (transaksi terpisah berarti nomor bisa bolong).
+- Cara mengantrikan posting stok (3.1) dan cara mengambil nomor seri (transaksi terpisah berarti nomor bisa bolong).
 - Kelanjutan bila gerbang fase 0 tetap gagal.
 - Proteksi branch `main`, lingkungan dev tim, [ADR-004](keputusan/ADR-004-float-perhitungan.md) (`f64` atau
   `Decimal`; saran opsi E), target skala, berkas `LICENSE`, dan konsultasi hukum (GRAND-PLAN bagian 9).
