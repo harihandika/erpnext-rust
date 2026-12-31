@@ -11,6 +11,7 @@ import statistics
 import subprocess
 import sys
 import time
+from datetime import date, timedelta
 from decimal import Decimal
 
 import frappe
@@ -27,24 +28,27 @@ def rows(name, result, columns=()):
             row = dict(zip((c["fieldname"] for c in columns), row, strict=True))
         if name == "Stock Balance":
             fields = ["opening_qty", "opening_val", "in_qty", "in_val", "out_qty", "out_val",
-                      "bal_qty", "bal_val", "val_rate"]
+                      "bal_qty", "bal_val", "val_rate", "reserved_stock"]
         else:
             fields = ["qty_after_transaction", "stock_value", "valuation_rate"]
             if row["item_code"] != "'Opening'":
-                fields += ["in_qty", "out_qty", "stock_value_difference"]
-        key = (row["item_code"], row.get("warehouse") or "", row.get("voucher_no") or "")
+                fields += ["actual_qty", "in_qty", "out_qty", "stock_value_difference", "incoming_rate"]
+                if "in_out_rate" in row:
+                    fields.append("in_out_rate")
+        key = (row["item_code"], row.get("warehouse") or "", row.get("voucher_no") or "",
+               row.get("stock_ledger_entry") or "")
         values = {f: Decimal(0 if key[0] == "Total" and row[f] == "" else str(row[f])) for f in fields}
         out.append((key, values))
     return out
 
 
-def compare(site, binary, filters, history):
+def compare(site, binary, filters, history, opening_only=False):
     from frappe.desk.query_report import run
 
     raw = subprocess.check_output([binary, site], input=json.dumps(filters), text=True)
-    rust = json.loads(raw)
+    rust = json.loads(raw, parse_float=Decimal)
     observed = {}
-    for name, count in [("Stock Balance", 2), ("Stock Ledger", 3)]:
+    for name, count in [("Stock Balance", 2), ("Stock Ledger", 1 if opening_only else 3)]:
         py_ms, rs_ms = [], []
         for i, (ms, result) in enumerate(rust[name]):
             start = time.perf_counter()
@@ -60,9 +64,18 @@ def compare(site, binary, filters, history):
             if i:  # pengukuran pertama untuk pemanasan
                 py_ms.append(elapsed)
                 rs_ms.append(ms)
-        print(f"ok    {name}, tambahan {history} entri item lain, {count} baris sama; "
+        period = "saldo awal" if opening_only else "mutasi"
+        print(f"ok    {name} ({period}), tambahan {history} entri item lain, {count} baris sama; "
               f"median {len(rs_ms)} kali: Python {statistics.median(py_ms):.2f} ms, "
               f"Rust {statistics.median(rs_ms):.2f} ms")
+    if opening_only:
+        balance = observed["Stock Balance"][0][1]
+        ledger = observed["Stock Ledger"][0][1]
+        qty = load.OPENING_QTY - 1
+        expected = (qty, qty * load.OPENING_RATE)
+        if ((balance["opening_qty"], balance["opening_val"]) != expected
+                or (ledger["qty_after_transaction"], ledger["stock_value"]) != expected):
+            raise flow.FlowError(f"saldo awal seharusnya {expected}, hasil: {observed}")
     return observed
 
 
@@ -92,6 +105,9 @@ def main(site, keys_path, binary):
             raise flow.FlowError(f"riwayat tambahan: {n}, seharusnya {load.HISTORY}")
         if compare(site, binary, filters, n) != before:
             raise flow.FlowError("riwayat item lain mengubah hasil laporan")
+        # Sehari setelah mutasi terakhir, seluruh stok harus muncul sebagai saldo awal.
+        tomorrow = (date.fromisoformat(max(dates)) + timedelta(days=1)).isoformat()
+        compare(site, binary, {**filters, "from_date": tomorrow, "to_date": tomorrow}, n, opening_only=True)
     finally:
         frappe.destroy()
 
