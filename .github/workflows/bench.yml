@@ -10,6 +10,10 @@ on:
         description: Jalankan uji beban (tools/bench/load.py) sesudah alur beli-jual
         type: boolean
         default: false
+      large_stock:
+        description: Uji laporan stok dengan 1 juta entri item lain (bawaan 10.000)
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -233,6 +237,8 @@ jobs:
       - name: Stock Balance dan Stock Ledger Rust vs Python
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         working-directory: ${{ env.BENCH }}/sites
+        env:
+          LOAD_HISTORY: ${{ inputs.large_stock && '1000000' || '10000' }}
         run: |
           ../env/bin/python "$GITHUB_WORKSPACE/rust/tools/bench/stock_reports.py" "$SITE" \
             "$RUNNER_TEMP/keys.json" "$GITHUB_WORKSPACE/rust/target/release/examples/stock_reports"
