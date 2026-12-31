@@ -34,7 +34,8 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
   2), gagal sama persis. Perbaikan: tugas 3.1.
 - Bench hijau terakhir (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan `smoke.py` (34 cek) dan alur beli-jual
   `flow.py` (121 cek); 30 cek integritas stok uji beban ok.
-- Branch `api-secret-hash` berisi catatan ini, belum ada perubahan kode. Branch `sle-bacaan-terbatas` belum dihapus
+- Branch `api-secret-hash` berisi catatan ini dan tabel cakupan Rust di [APLIKASI.md](APLIKASI.md) bagian 6, belum ada
+  perubahan kode. Bila branch ini belum digabung ke `main`, mulai dari sini. Branch `sle-bacaan-terbatas` belum dihapus
   (menghapus butuh izin pemilik). Tidak ada worktree tambahan.
 - Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
