@@ -351,3 +351,27 @@ fn stock_ledger_limits_opening_and_movements_to_permitted_warehouses() -> Result
     assert!(run(&mut ctx, "Stock Ledger", selection)?.is_empty());
     Ok(())
 }
+
+#[test]
+fn missing_idx_precedes_positive_idx_at_the_same_time() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    fixtures(&mut *store)?;
+    // `find` di memori menganggap idx yang tidak diisi bernilai nol, seperti default kolom PostgreSQL.
+    insert(&mut *store, SLE, entry("Z", "2026-12-10", "12:00:00", 5, 5))?;
+    let mut adjustment = entry("A", "2026-12-10", "12:00:00", 0, 9);
+    adjustment["idx"] = json!(1);
+    adjustment["voucher_type"] = json!("Stock Reconciliation");
+    adjustment["stock_value_difference"] = json!(400);
+    insert(&mut *store, SLE, adjustment)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    let rows = run(&mut ctx, "Stock Balance", filters())?;
+    assert_eq!(rows[0]["bal_qty"], 9);
+    assert_eq!(rows[0]["bal_val"], 900);
+    let rows = run(&mut ctx, "Stock Ledger", filters())?;
+    assert_eq!(rows[1]["stock_ledger_entry"], "Z");
+    assert_eq!(rows[2]["stock_ledger_entry"], "A");
+    assert_eq!(rows[2]["in_qty"], 4);
+    Ok(())
+}
