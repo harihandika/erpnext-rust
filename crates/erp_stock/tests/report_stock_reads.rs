@@ -375,3 +375,37 @@ fn missing_idx_precedes_positive_idx_at_the_same_time() -> Result<()> {
     assert_eq!(rows[2]["in_qty"], 4);
     Ok(())
 }
+
+#[test]
+fn missing_posting_date_and_invalid_bounds() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    fixtures(&mut *store)?;
+    let mut row = entry("TanpaTanggal", "2026-12-09", "12:00:00", 3, 3);
+    row["posting_date"] = Value::Null;
+    row["posting_datetime"] = Value::Null;
+    insert(&mut *store, SLE, row)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+
+    // Seperti perbandingan teks sebelum filter dipindah, NULL mendahului batas bawah.
+    let balance = run(&mut ctx, "Stock Balance", filters())?;
+    assert_eq!(balance[0]["opening_qty"], 3);
+    let ledger = run(&mut ctx, "Stock Ledger", filters())?;
+    assert_eq!(ledger.len(), 1);
+    assert_eq!(ledger[0]["item_code"], "'Opening'");
+    assert_eq!(ledger[0]["qty_after_transaction"], 3);
+    let ledger = run(&mut ctx, "Stock Ledger", json!({"to_date": "2026-12-11"}))?;
+    assert_eq!(ledger[0]["stock_ledger_entry"], "TanpaTanggal");
+
+    for report in ["Stock Balance", "Stock Ledger"] {
+        for end in ["2026-02-29", "2026-03-1", "2026-04-01 00:00:00"] {
+            let invalid = json!({"from_date": "2026-01-01", "to_date": end});
+            assert!(matches!(
+                run(&mut ctx, report, invalid),
+                Err(Error::Validation { .. })
+            ));
+        }
+    }
+    Ok(())
+}
