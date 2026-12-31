@@ -1,6 +1,6 @@
 # Serah terima: ERPNext ke Rust
 
-**Diperbarui:** 28 Des 2026. Pembaca baru (orang atau AI apa pun): baca [APLIKASI.md](APLIKASI.md) (aplikasi ini apa,
+**Diperbarui:** 31 Des 2026. Pembaca baru (orang atau AI apa pun): baca [APLIKASI.md](APLIKASI.md) (aplikasi ini apa,
 konsep, arsitektur), lalu dokumen ini, lalu [GRAND-PLAN.md](GRAND-PLAN.md). Riwayat sesi lama ada di
 [HANDOVER-riwayat.md](HANDOVER-riwayat.md).
 
@@ -30,10 +30,11 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
   posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi waktu posting seperti Python, dan
   skenario beban `stock-history` ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md)). Dokumen ini versi
   branch itu; `main` masih di `36cf797`.
-- CI branch hijau (run 52246121176, `eccbc45`). Bench (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan
+- CI branch hijau (run 52251079597, `5ae7aed`). Bench (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan
   `smoke.py` (34 cek) dan alur beli-jual `flow.py` (121 cek); 30 cek integritas stok uji beban ok. Sesudah
   `c38136c` hanya tes dan dokumen yang berubah.
-- Selain itu hanya ada `main`. Tidak ada worktree tambahan.
+- Cek 31 Des: lokal dan GitHub hanya punya dua cabang. `sle-bacaan-terbatas` unggul 5 commit dari `main`
+  (CI `main` hijau, run 52205813703). Belum ada PR terbuka. Tidak ada worktree tambahan.
 - Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
