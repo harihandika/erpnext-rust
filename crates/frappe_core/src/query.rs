@@ -177,7 +177,7 @@ pub struct StoreQuery {
     pub conditions: Vec<Condition>,
     /// Bila tidak kosong, minimal satu harus benar.
     pub or_conditions: Vec<Condition>,
-    /// Urutan.
+    /// Urutan. Bila kosong, pertahankan urutan [`Store::find`](crate::Store::find).
     pub order: Vec<Order>,
     /// Baris yang dilewati.
     pub offset: usize,

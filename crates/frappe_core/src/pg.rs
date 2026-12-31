@@ -34,6 +34,10 @@ use crate::{Error, Registry, Result};
 /// `(nama kolom, udt_name)`, mis. `("qty", "numeric")`.
 type Columns = Arc<[(String, String)]>;
 
+// `find` mengurutkan kolom hasil `idx::text` secara leksikografis. Urutan ini juga memutus
+// seri pada laporan yang mengurutkan ulang hasilnya secara stabil di Rust.
+const FIND_ORDER: &str = " order by idx, name";
+
 /// Koneksi PostgreSQL yang memenuhi [`Store`].
 pub struct PgStore {
     client: Client,
@@ -194,6 +198,16 @@ fn condition_sql(cols: &[(String, String)], c: &Condition, params: &mut Vec<Opti
         Op::Ge => compare(">=", &mut bind),
         Op::Like => compare("ilike", &mut bind),
         Op::NotLike => compare("not like", &mut bind),
+        // Dua daftar panjang (misalnya item dan gudang) bisa melewati 65.535 parameter. Kirim setiap
+        // daftar besar sebagai satu parameter JSON; setiap nama tetap dibandingkan di PostgreSQL.
+        Op::In
+            if c.values.len() > 30_000
+                && matches!(udt, "text" | "varchar")
+                && c.values.iter().all(Value::is_string) =>
+        {
+            let list = bind(&Value::Array(c.values.clone()));
+            format!("{expr} in (select json_array_elements_text({list}::json))")
+        }
         Op::In | Op::NotIn => {
             let list: Vec<String> = c.values.iter().map(&mut bind).collect();
             let op = if c.op == Op::In { "in" } else { "not in" };
@@ -415,7 +429,7 @@ impl PgStore {
         let filter = where_clause(&cols, filters, &mut params);
         let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
         let sql = format!(
-            "select {} from {}{filter} order by idx, name{suffix}",
+            "select {} from {}{filter}{FIND_ORDER}{suffix}",
             select.join(", "),
             table(doctype)
         );
@@ -968,7 +982,13 @@ impl Store for PgStore {
                 format!("{}.{} {dir}", table(doctype), quote(&o.column))
             })
             .collect();
-        let order = if order.is_empty() {
+        let order = if query.order.is_empty()
+            && ["idx", "name"]
+                .into_iter()
+                .all(|field| cols.iter().any(|(c, _)| c == field))
+        {
+            FIND_ORDER.to_string()
+        } else if order.is_empty() {
             String::new()
         } else {
             format!(" order by {}", order.join(", "))

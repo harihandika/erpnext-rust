@@ -9,7 +9,7 @@ use frappe_core::meta::chrono::NaiveDate;
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
-use frappe_core::query::{Condition, Kind, Op, Order, StoreQuery};
+use frappe_core::query::{Condition, Kind, Op, StoreQuery};
 use frappe_core::report::Column;
 use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
 
@@ -160,13 +160,6 @@ fn upper_bound(query: &mut StoreQuery, bound: Condition) {
 fn sle_query() -> StoreQuery {
     StoreQuery {
         conditions: vec![condition("is_cancelled", Kind::Number, Op::Eq, 0)],
-        order: [("idx", Kind::Number), ("name", Kind::Text)]
-            .map(|(column, kind)| Order {
-                column: column.into(),
-                kind,
-                desc: false,
-            })
-            .into(),
         ..StoreQuery::default()
     }
 }
@@ -182,30 +175,21 @@ fn active_entries(
         fallback: Some(Value::from(0)),
         ..condition("docstatus", Kind::Number, Op::Lt, 2)
     });
-    let mut large = Vec::new();
     for (column, names) in [("item_code", items), ("warehouse", warehouses)] {
         let Some(names) = names else { continue };
         if names.is_empty() {
             return Ok(Vec::new());
         }
-        // Dua daftar harus muat bersama parameter lain dalam batas 65.535 parameter PostgreSQL.
-        if names.len() > 30_000 {
-            large.push((column, names.iter().map(String::as_str).collect::<HashSet<_>>()));
-        } else {
-            query.conditions.push(Condition {
-                column: column.into(),
-                kind: Kind::Text,
-                op: Op::In,
-                values: names.iter().map(|s| Value::from(s.as_str())).collect(),
-                fallback: names.iter().any(String::is_empty).then(|| Value::from("")),
-            });
-        }
+        let unique: HashSet<_> = names.iter().map(String::as_str).collect();
+        query.conditions.push(Condition {
+            column: column.into(),
+            kind: Kind::Text,
+            op: Op::In,
+            fallback: unique.contains("").then(|| Value::from("")),
+            values: unique.into_iter().map(Value::from).collect(),
+        });
     }
-    let mut rows = ctx.store.query("Stock Ledger Entry", &query)?;
-    for (column, names) in large {
-        rows.retain(|r| names.contains(text(r, column)));
-    }
-    Ok(rows)
+    ctx.store.query("Stock Ledger Entry", &query)
 }
 
 /// `flt(row.key)` sebagai Decimal.
