@@ -50,6 +50,8 @@ def compare(site, binary, filters, history, opening_only=False):
     observed = {}
     for name, count in [("Stock Balance", 2), ("Stock Ledger", 1 if opening_only else 3)]:
         py_ms, rs_ms = [], []
+        if len(rust[name]) != 6:
+            raise flow.FlowError(f"{name}: perlu satu pemanasan dan lima pengukuran")
         for i, (ms, result) in enumerate(rust[name]):
             start = time.perf_counter()
             report = run(name, filters=json.dumps(filters), ignore_prepared_report=True)
@@ -59,6 +61,8 @@ def compare(site, binary, filters, history, opening_only=False):
             rs = rows(name, result)
             if len(py) != count or py != rs:
                 raise flow.FlowError(f"{name}: harap {count} baris, Python {py}, Rust {rs}")
+            if name == "Stock Ledger" and py[0][0][0] != "'Opening'":
+                raise flow.FlowError(f"{name}: baris pertama seharusnya saldo awal, hasil: {py[0]}")
             if observed.setdefault(name, py) != py:
                 raise flow.FlowError(f"{name}: isi laporan berubah antar-pengukuran")
             if i:  # pengukuran pertama untuk pemanasan
@@ -73,9 +77,11 @@ def compare(site, binary, filters, history, opening_only=False):
         ledger = observed["Stock Ledger"][0][1]
         qty = load.OPENING_QTY - 1
         expected = (qty, qty * load.OPENING_RATE)
-        if ((balance["opening_qty"], balance["opening_val"]) != expected
+        if (any(balance[f] for f in ("in_qty", "out_qty", "in_val", "out_val"))
+                or (balance["opening_qty"], balance["opening_val"]) != expected
+                or (balance["bal_qty"], balance["bal_val"]) != expected
                 or (ledger["qty_after_transaction"], ledger["stock_value"]) != expected):
-            raise flow.FlowError(f"saldo awal seharusnya {expected}, hasil: {observed}")
+            raise flow.FlowError(f"saldo awal seharusnya {expected} tanpa mutasi, hasil: {observed}")
     return observed
 
 
