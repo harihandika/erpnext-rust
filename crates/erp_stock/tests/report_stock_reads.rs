@@ -250,3 +250,104 @@ fn stock_ledger_filters_in_postgres() -> Result<()> {
     assert_eq!(rows[0]["stock_ledger_entry"], "S1");
     Ok(())
 }
+
+#[test]
+fn tied_posting_and_creation_keep_find_order() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    fixtures(&mut *store)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    let mut receipt = entry("Masuk", "2026-12-10", "12:00:00", 5, 5);
+    receipt["idx"] = json!(10);
+    insert(ctx.store, SLE, receipt)?;
+    let mut adjustment = entry("Opname", "2026-12-10", "12:00:00", 0, 9);
+    adjustment["idx"] = json!(2);
+    adjustment["voucher_type"] = json!("Stock Reconciliation");
+    adjustment["stock_value_difference"] = json!(400);
+    insert(ctx.store, SLE, adjustment)?;
+
+    // Saat kedua waktu sama, pengurutan stabil lama mempertahankan urutan find masing-masing Store.
+    let expected = ctx.store.find(SLE, &[("is_cancelled", json!(0))])?;
+    assert_eq!(expected.len(), 2);
+    let balance = if expected[0]["name"] == "Masuk" { 9 } else { 14 };
+    let rows = run(&mut ctx, "Stock Ledger", json!({"company": "C"}))?;
+    assert_eq!(rows.len(), expected.len());
+    for (row, source) in rows.iter().zip(&expected) {
+        assert_eq!(row["stock_ledger_entry"], source["name"]);
+    }
+    let rows = run(&mut ctx, "Stock Balance", filters())?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["bal_qty"], balance);
+    assert_eq!(rows[0]["bal_val"], balance * 100);
+    Ok(())
+}
+
+#[test]
+fn stock_balance_limits_large_item_lists_in_postgres() -> Result<()> {
+    let Ok(url) = std::env::var(TEST_PG_URL) else {
+        return Ok(());
+    };
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = guarded_store(&url, &reg)?;
+    let mut ctx = Ctx::new(&mut store, &reg, "Administrator");
+    // A di akhir daftar unik juga mendeteksi daftar yang dipotong pada batas parameter PostgreSQL.
+    let mut unique: Vec<Value> = (0..65_535).map(|i| Value::from(format!("X{i}"))).collect();
+    unique.push(json!("A"));
+    for codes in [vec![json!("A"); 30_001], unique] {
+        let mut selection = filters();
+        selection["item_code"] = Value::Array(codes);
+        let rows = run(&mut ctx, "Stock Balance", selection)?;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["item_code"], "A");
+        assert_eq!(rows[1]["item_code"], "Total");
+        for row in rows {
+            assert_eq!(row["bal_qty"], 5);
+            assert_eq!(row["bal_val"], 500);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn stock_ledger_limits_opening_and_movements_to_permitted_warehouses() -> Result<()> {
+    use frappe_core::users;
+
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    fixtures(&mut *store)?;
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    for (warehouse, qty) in [("W1", 5), ("W2", 20)] {
+        for mut row in [
+            entry(&format!("Awal-{warehouse}"), "2026-12-09", "12:00:00", qty, qty),
+            entry(
+                &format!("Masuk-{warehouse}"),
+                "2026-12-10",
+                "12:00:00",
+                1,
+                qty + 1,
+            ),
+        ] {
+            row["warehouse"] = json!(warehouse);
+            insert(ctx.store, SLE, row)?;
+        }
+    }
+    let user = "gudang@example.com";
+    users::add_role(&mut ctx, "Stock User", true)?;
+    users::add_user(&mut ctx, user, "Gudang", &["Stock User"])?;
+    users::add_user_permission(&mut ctx, "Warehouse", "W1", user, None, false)?;
+    ctx.user = user.into();
+    let rows = run(&mut ctx, "Stock Ledger", filters())?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["item_code"], "'Opening'");
+    assert_eq!(rows[0]["qty_after_transaction"], 5);
+    assert_eq!(rows[0]["stock_value"], 500);
+    assert_eq!(rows[1]["warehouse"], "W1");
+    assert_eq!(rows[1]["stock_ledger_entry"], "Masuk-W1");
+    let mut selection = filters();
+    selection["warehouse"] = json!("W2");
+    assert!(run(&mut ctx, "Stock Ledger", selection)?.is_empty());
+    Ok(())
+}
