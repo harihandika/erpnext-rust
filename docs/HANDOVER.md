@@ -31,7 +31,8 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-- **`main` di `8ce9d6d`** memuat `sle-bacaan-terbatas` (posting stok tidak lagi membaca seluruh riwayat,
+- **`main`** memuat `pengaman-otomasi` (hanya dokumen, digabung 1 Jan 2027) di atas `8ce9d6d`, yang memuat
+  `sle-bacaan-terbatas` (posting stok tidak lagi membaca seluruh riwayat,
   `fallback_rate` dibatasi waktu posting seperti Python, skenario beban `stock-history`;
   [sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md)) dan tabel cakupan Rust di [APLIKASI.md](APLIKASI.md)
   bagian 6. Kedua cabang itu sudah dihapus.
@@ -46,7 +47,7 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
   | `laporan-stok-terbatas` ([PR #2](https://github.com/harihandika/erpnext-rust/pull/2), `e4a3f3a`) | Stock Balance dan Stock Ledger membatasi pembacaan Stock Ledger Entry; mengubah `pg.rs`, kode yang dipakai semua query | CI hijau. Dengan 1 juta entri item lain: Stock Balance 2,6 ms di Rust lawan 9,1 ms di Python. **Belum ditinjau agen independen** (tinjauan dibatalkan 1 Jan). Tidak memuat PR #1 |
   | `uji-laporan-stok` (`bcff4e8`) | gabungan PR #1 dan PR #2 plus Frappe `0edf273d00`, hanya untuk uji integrasi | bench hijau; jangan di-merge |
   | `usulan-antrean-stok` (`ff402c9`) | ADR-007, usulan antrian submit stok | menunggu keputusan pemilik (3.2) |
-  | `pengaman-otomasi` | hanya dokumen: rancangan pengaman otomasi situs Frappe (3.4) | belum ada kode |
+  | `pengaman-otomasi` | hanya dokumen: rancangan pengaman otomasi situs Frappe (3.4) | **sudah digabung ke `main`**, belum ada kode; cabang belum dihapus (butuh izin pemilik) |
 
   HANDOVER di cabang `auth-token-frappe` dan `laporan-stok-terbatas` juga diubah. Saat merge akan konflik: gabungkan
   isinya, jangan menimpa salah satu.
