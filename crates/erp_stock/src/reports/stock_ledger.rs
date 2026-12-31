@@ -12,11 +12,15 @@ use std::collections::HashMap;
 
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
+use frappe_core::query::{Kind, Op, StoreQuery};
 use frappe_core::report::{Column, Report, ReportResult};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, permissions};
 
-use super::{column, filter, in_subtrees, include_uom, json_number, list, number, reposting_message, text};
+use super::{
+    active_entries, column, condition, filter, in_subtrees, include_uom, json_number, list, number,
+    report_date, reposting_message, sle_query, text, upper_bound,
+};
 
 /// Definisi laporan.
 pub const REPORT: Report = Report {
@@ -219,21 +223,14 @@ pub(super) fn permitted_warehouses(
     Ok((!leaves.is_empty()).then_some(leaves))
 }
 
-/// Kondisi bersama SLE: belum dibatalkan, item, dan filter `voucher_no`/`project`/`company`.
-fn base_entries(ctx: &mut Ctx<'_>, filters: &Row, items: Option<&[String]>) -> Result<Vec<Row>> {
-    let mut rows = ctx
-        .store
-        .find("Stock Ledger Entry", &[("is_cancelled", Value::from(0))])?;
-    rows.retain(|r| number(r, "docstatus") < Decimal::TWO);
-    if let Some(items) = items {
-        rows.retain(|r| items.iter().any(|i| i == text(r, "item_code")));
-    }
+fn filtered_query(filters: &Row) -> StoreQuery {
+    let mut query = sle_query();
     for field in ["voucher_no", "project", "company"] {
         if let Some(value) = filter(filters, field) {
-            rows.retain(|r| text(r, field) == value);
+            query.conditions.push(condition(field, Kind::Text, Op::Eq, value));
         }
     }
-    Ok(rows)
+    query
 }
 
 fn sort(rows: &mut [Row]) {
@@ -251,17 +248,33 @@ pub(super) fn entries(
     all: &[Row],
     warehouses: &[String],
 ) -> Result<Vec<Row>> {
-    let from = filter(filters, "from_date").map(|d| format!("{d} 00:00:00"));
-    let to = filter(filters, "to_date").map(|d| format!("{d} 23:59:59.999999"));
-    let mut rows = base_entries(ctx, filters, items)?;
-    rows.retain(|r| {
-        let at = text(r, "posting_datetime");
-        from.as_deref().is_none_or(|f| at >= f) && to.as_deref().is_none_or(|t| at <= t)
-    });
-    if !warehouses.is_empty() {
-        let allowed = in_subtrees(all, warehouses)?;
-        rows.retain(|r| allowed.iter().any(|w| w == text(r, "warehouse")));
+    let mut query = filtered_query(filters);
+    let from = filter(filters, "from_date");
+    if let Some(date) = from {
+        query.conditions.push(condition(
+            "posting_datetime",
+            Kind::Datetime,
+            Op::Ge,
+            format!("{} 00:00:00", report_date(date)?),
+        ));
     }
+    if let Some(date) = filter(filters, "to_date") {
+        let bound = condition(
+            "posting_datetime",
+            Kind::Datetime,
+            Op::Le,
+            format!("{} 23:59:59.999999", report_date(date)?),
+        );
+        if from.is_some() {
+            query.conditions.push(bound);
+        } else {
+            upper_bound(&mut query, bound);
+        }
+    }
+    let allowed = (!warehouses.is_empty())
+        .then(|| in_subtrees(all, warehouses))
+        .transpose()?;
+    let mut rows = active_entries(ctx, query, items, allowed.as_deref())?;
     sort(&mut rows);
     Ok(rows
         .into_iter()
@@ -297,16 +310,24 @@ pub(super) fn opening(
         return Ok(None);
     };
     let warehouses = matching_warehouses(all, warehouses);
-    let mut rows = base_entries(ctx, &Row::new(), Some(&codes))?;
-    rows.retain(|r| warehouses.iter().any(|w| w == text(r, "warehouse")));
-    // Stock Reconciliation `Opening Stock` pada tanggal awal dihitung sebagai saldo awal
+    // Cari voucher pembukaan sebelum menerapkan filter voucher, proyek, dan perusahaan.
+    let mut query = sle_query();
+    query.conditions.push(condition(
+        "posting_date",
+        Kind::Date,
+        Op::Eq,
+        report_date(from_date)?,
+    ));
+    query.conditions.push(condition(
+        "voucher_type",
+        Kind::Text,
+        Op::Eq,
+        "Stock Reconciliation",
+    ));
     let mut opening_vouchers: Vec<String> = Vec::new();
-    for r in &rows {
-        let voucher = text(r, "voucher_no");
-        if text(r, "voucher_type") == "Stock Reconciliation"
-            && text(r, "posting_date") == from_date
-            && !opening_vouchers.iter().any(|v| v == voucher)
-        {
+    for r in active_entries(ctx, query, Some(&codes), Some(&warehouses))? {
+        let voucher = text(&r, "voucher_no");
+        if !opening_vouchers.iter().any(|v| v == voucher) {
             let purpose = store::get(ctx.store, "Stock Reconciliation", voucher)?
                 .is_some_and(|d| text(&d, "purpose") == "Opening Stock");
             if purpose {
@@ -317,15 +338,17 @@ pub(super) fn opening(
     if !opening_vouchers.is_empty() {
         entries.retain(|e| !opening_vouchers.iter().any(|v| v == text(e, "voucher_no")));
     }
+    let mut query = filtered_query(filters);
+    let op = if opening_vouchers.is_empty() {
+        Op::Lt
+    } else {
+        Op::Le
+    };
+    upper_bound(&mut query, condition("posting_date", Kind::Date, op, from_date));
+    let mut rows = active_entries(ctx, query, Some(&codes), Some(&warehouses))?;
     rows.retain(|r| {
-        let date = text(r, "posting_date");
-        date < from_date || (date == from_date && opening_vouchers.iter().any(|v| v == text(r, "voucher_no")))
+        text(r, "posting_date") < from_date || opening_vouchers.iter().any(|v| v == text(r, "voucher_no"))
     });
-    for field in ["voucher_no", "project", "company"] {
-        if let Some(value) = filter(filters, field) {
-            rows.retain(|r| text(r, field) == value);
-        }
-    }
     rows.sort_by(|a, b| {
         (text(a, "posting_datetime"), text(a, "creation"), text(a, "name")).cmp(&(
             text(b, "posting_datetime"),
@@ -355,12 +378,20 @@ pub(super) fn opening(
 /// `get_qty_before_entry`: saldo item-gudang tepat sebelum entri ini.
 fn qty_before(ctx: &mut Ctx<'_>, entry: &Row) -> Result<Decimal> {
     let (date, creation) = (text(entry, "date"), text(entry, "creation"));
-    let filters = [
-        ("item_code", Value::from(text(entry, "item_code"))),
-        ("warehouse", Value::from(text(entry, "warehouse"))),
-        ("is_cancelled", Value::from(0)),
-    ];
-    let mut rows = ctx.store.find("Stock Ledger Entry", &filters)?;
+    let mut query = sle_query();
+    for field in ["item_code", "warehouse"] {
+        query
+            .conditions
+            .push(condition(field, Kind::Text, Op::Eq, text(entry, field)));
+    }
+    // Waktu kosong dapat berupa NULL atau teks kosong di memori. Bandingkan keduanya di bawah.
+    if !date.is_empty() {
+        upper_bound(
+            &mut query,
+            condition("posting_datetime", Kind::Datetime, Op::Le, date),
+        );
+    }
+    let mut rows = ctx.store.query("Stock Ledger Entry", &query)?;
     rows.retain(|r| {
         let at = text(r, "posting_datetime");
         at < date || (at == date && text(r, "creation") < creation)
