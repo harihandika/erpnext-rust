@@ -109,6 +109,29 @@ fn filters_like_frappe_query() -> Result<()> {
 }
 
 #[test]
+fn large_text_filter_keeps_special_values_and_explicit_order() -> Result<()> {
+    let reg = registry()?;
+    let mut store = setup(&reg)?;
+    let title = "Seri, \"A\" \\ B\n日本";
+    let mut row = Row::new();
+    row.insert("name".into(), json!("e"));
+    row.insert("title".into(), json!(title));
+    store.insert(DOCTYPE, row)?;
+
+    // Di atas batas parameter PostgreSQL, satu nama tetap satu nilai, termasuk bila berisi koma.
+    let mut values: Vec<Value> = (0..65_535).map(|i| Value::from(format!("X{i}"))).collect();
+    values.extend([json!(""), json!(title), json!(title)]);
+    let list =
+        ListQuery::filtered(vec![Filter::new("title", "in", Value::Array(values))]).order_by("name desc");
+    let mut query = query::store_query(reg.get(DOCTYPE)?, &list)?;
+    query.find_order = true;
+    assert_eq!(names(&store.query(DOCTYPE, &query)?), ["e", "c", "b"]);
+    query.order.clear();
+    assert_eq!(names(&store.query(DOCTYPE, &query)?), ["b", "c", "e"]);
+    Ok(())
+}
+
+#[test]
 fn order_paging_fields_and_values() -> Result<()> {
     let reg = registry()?;
     let mut store = setup(&reg)?;
