@@ -26,7 +26,9 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-- **Semua pekerjaan ada di `main`.** Sesi 28-31 Des menggabungkan:
+- `usulan-antrean-stok` dari `main` (`8ce9d6d`) hanya menambah usulan keputusan di bagian 3.2. Tidak ada perubahan
+  pada penulisan stok atau nomor seri. [Catatan sesi](sesi/usulan-antrean-stok.md).
+- Sesi 28-31 Des menggabungkan ke `main`:
   - `sle-bacaan-terbatas` (`9ef2f71`): posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi
     waktu posting seperti Python, dan ada skenario beban `stock-history`
     ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md));
@@ -34,11 +36,11 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
     bagian 6.
 - **Bench di `main` merah** (run 52871263008, 32 GAGAL), CI hijau. Penyebabnya perubahan Frappe `develop`, bukan kode
   repo ini: commit `359629d` yang dulu hijau dijalankan ulang (run 52200356025, percobaan 2) dan gagal sama persis.
-  Semua kegagalan berawal dari 401 pada permintaan bertoken. Perbaikan: tugas 3.1, **belum dimulai**.
+  Semua kegagalan berawal dari 401 pada permintaan bertoken. Perbaikan ada di [PR #1](https://github.com/harihandika/erpnext-rust/pull/1),
+  menunggu review. Bagian 3.1 di bawah menggambarkan kondisi `main` sebelum PR itu.
 - Bench hijau terakhir (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan `smoke.py` (34 cek) dan alur beli-jual
   `flow.py` (121 cek); 30 cek integritas stok uji beban ok.
-- Branch `sle-bacaan-terbatas` dan `api-secret-hash` sudah digabung tetapi belum dihapus, lokal maupun remote
-  (menghapus butuh izin pemilik). Tidak ada worktree tambahan dan tidak ada pekerjaan setengah jadi.
+- Branch `sle-bacaan-terbatas` dan `api-secret-hash` sudah digabung dan dihapus dengan izin pemilik.
 - Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
@@ -81,7 +83,9 @@ Selesai bila CI hijau dan `bench.yml` 0 GAGAL. Kegagalan lain dari perubahan ups
 Konflik baru terdeteksi saat menulis baris Bin, setelah seluruh pekerjaan selesai, lalu diulang. Di 16 pengguna
 masih ada 500 `QueryDeadlockError` (kalah 20 kali berturut-turut). Kandidat: kunci per (item, gudang) yang diambil
 **sebelum** snapshot transaksi (di `REPEATABLE READ`, `for update` sesudah snapshot tetap gagal bila baris sudah
-diubah). Ini mengubah perilaku konkurensi: tulis ADR dengan alternatifnya, lalu minta keputusan.
+diubah). [ADR-007](keputusan/ADR-007-antrean-posting-stok.md) di `usulan-antrean-stok` memuat alternatifnya.
+Pemilik perlu memilih apakah mempertahankan retry, mencoba antrean satu proses, atau memakai kunci sesi PostgreSQL
+lintas proses. Cakupan, batas tunggu dan respons bila waktu habis belum dipilih. Kode posting belum berubah.
 
 Antrian itu hanya menyentuh submit. Error dan p95 saat **buat** draf (`stock` dan `journal` di 16 pengguna) tidak
 menulis Bin; kemungkinan besar sumbernya rebutan `tabSeries` (bagian 8), yang butuh keputusan cara mengambil nomor
