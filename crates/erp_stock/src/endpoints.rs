@@ -17,7 +17,7 @@ use frappe_core::{Ctx, Error, Registry, Result, document, nestedset, single};
 
 use erp_stock_core::Warehouse;
 use erp_stock_core::bundle::{available_batches, available_serials, entries_of};
-use erp_stock_core::ledger::{self, balance_at, fallback_rate, posting_datetime, valuation_method};
+use erp_stock_core::ledger::{self, Before, balance_at, fallback_rate, posting_datetime, valuation_method};
 use erp_stock_core::utils::child_warehouses;
 
 use crate::reports::{allowed_companies, flag, json_number, number, text};
@@ -210,6 +210,9 @@ pub fn get_incoming_rate(ctx: &mut Ctx<'_>, args: IncomingArgs) -> Result<f64> {
     if empty || (queued && balance.queue.is_empty()) {
         let voucher = (get("voucher_type"), get("voucher_no"));
         let allow_zero = args.get("allow_zero_valuation").is_some_and(truthy);
+        // tanpa tanggal posting, Python tidak membatasi waktu entri yang dipakai
+        let creation = get("creation");
+        let before = (!date.is_empty()).then(|| Before::new(when, Some(&creation)));
         return fallback_rate(
             ctx,
             &item,
@@ -217,6 +220,7 @@ pub fn get_incoming_rate(ctx: &mut Ctx<'_>, args: IncomingArgs) -> Result<f64> {
             (voucher.0.as_str(), voucher.1.as_str()),
             &company,
             allow_zero,
+            before.as_ref(),
         );
     }
     ledger::outgoing_rate(ctx, &item, &warehouse, &company, when, qty)

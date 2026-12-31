@@ -21,6 +21,7 @@ use frappe_core::meta::rust_decimal::prelude::ToPrimitive;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::meta::{DocStatus, DocTypeInfo};
 use frappe_core::num::{cint, flt};
+use frappe_core::query::{Condition, Kind, Op, Order, RowLock, StoreQuery};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
@@ -101,23 +102,59 @@ fn rules(ctx: &mut Ctx<'_>, item_code: &str, company: &str, allow_negative_stock
     })
 }
 
-/// Entri aktif satu (item, gudang), urut waktu posting lalu waktu dibuat.
-fn entries(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str) -> Result<Vec<Row>> {
-    let mut rows = ctx.store.find_for_update(
-        StockLedgerEntry::DOCTYPE,
-        &[
-            ("item_code", Value::from(item_code)),
-            ("warehouse", Value::from(warehouse)),
-            ("is_cancelled", Value::from(0)),
-        ],
-    )?;
-    rows.sort_by_key(|r| {
-        (
-            text(r, "posting_datetime").to_string(),
-            text(r, "creation").to_string(),
-        )
+/// Kondisi query ledger. Dibuat langsung, bukan lewat `query::condition`: di sana `<=` dan `<` pada Datetime memakai
+/// `coalesce`, sehingga batas waktu tidak bisa memakai index (item, gudang, waktu posting, waktu dibuat).
+fn condition(column: &str, kind: Kind, op: Op, value: impl Into<Value>) -> Condition {
+    Condition {
+        column: column.into(),
+        kind,
+        op,
+        values: vec![value.into()],
+        fallback: None,
+    }
+}
+
+/// Batas `posting_datetime`.
+fn posted(op: Op, at: &str) -> Condition {
+    condition("posting_datetime", Kind::Datetime, op, at)
+}
+
+/// Entri aktif satu (item, gudang) yang juga memenuhi `extra`, urut waktu posting lalu waktu dibuat (`name`
+/// penentu bila keduanya sama). Hanya baris hasil yang dibaca dan dikunci, bukan seluruh riwayat.
+fn ledger_query(item_code: &str, warehouse: &str, extra: Vec<Condition>, desc: bool) -> StoreQuery {
+    let mut conditions = vec![
+        condition("item_code", Kind::Text, Op::Eq, item_code),
+        condition("warehouse", Kind::Text, Op::Eq, warehouse),
+        condition("is_cancelled", Kind::Number, Op::Eq, 0),
+    ];
+    conditions.extend(extra);
+    let order = [
+        ("posting_datetime", Kind::Datetime),
+        ("creation", Kind::Datetime),
+        ("name", Kind::Text),
+    ]
+    .map(|(column, kind)| Order {
+        column: column.into(),
+        desc,
+        kind,
     });
-    Ok(rows)
+    StoreQuery {
+        conditions,
+        order: order.into(),
+        ..StoreQuery::default()
+    }
+}
+
+/// Entri terakhir yang memenuhi `bound`, dikunci.
+fn last_entry(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str, bound: Condition) -> Result<Option<Row>> {
+    let mut query = ledger_query(item_code, warehouse, vec![bound], true);
+    query.limit = Some(1);
+    query.lock = Some(RowLock::Wait);
+    Ok(ctx.store.query(StockLedgerEntry::DOCTYPE, &query)?.pop())
+}
+
+fn timestamp(at: NaiveDateTime) -> String {
+    at.format("%Y-%m-%d %H:%M:%S%.6f").to_string()
 }
 
 fn balance_of(row: &Row) -> Result<Balance> {
@@ -135,13 +172,8 @@ fn balance_of(row: &Row) -> Result<Balance> {
 
 /// Saldo terakhir pada atau sebelum `at` (`get_previous_sle`).
 pub fn balance_at(ctx: &mut Ctx<'_>, item_code: &str, warehouse: &str, at: NaiveDateTime) -> Result<Balance> {
-    let at = at.format("%Y-%m-%d %H:%M:%S%.6f").to_string();
-    match entries(ctx, item_code, warehouse)?
-        .iter()
-        .rev()
-        .find(|r| text(r, "posting_datetime") <= at.as_str())
-    {
-        Some(row) => balance_of(row),
+    match last_entry(ctx, item_code, warehouse, posted(Op::Le, &timestamp(at)))? {
+        Some(row) => balance_of(&row),
         None => Ok(Balance::default()),
     }
 }
@@ -250,7 +282,67 @@ pub fn outgoing_rate(
     Ok(if qty == 0.0 { rate } else { value / qty })
 }
 
-/// `get_valuation_rate`: rate terakhir item di gudang (di luar voucher ini), lalu rate di master Item.
+/// Posisi voucher di urutan ledger (`posting_datetime` dan `creation` pada `get_valuation_rate`).
+#[derive(Debug, Clone)]
+pub struct Before {
+    posting_datetime: String,
+    creation: Option<String>,
+}
+
+impl Before {
+    /// Voucher yang diposting pada `at`; `creation` adalah waktu dibuat entri pertamanya bila sudah ada.
+    pub fn new(at: NaiveDateTime, creation: Option<&str>) -> Before {
+        Before {
+            posting_datetime: timestamp(at),
+            creation: creation.filter(|c| !c.is_empty()).map(str::to_string),
+        }
+    }
+}
+
+/// `valuation_rate` entri terakhir di luar `voucher` yang mendahului `before` (`get_prior_ledger_condition`).
+fn last_rate(
+    ctx: &mut Ctx<'_>,
+    item_code: &str,
+    warehouse: &str,
+    voucher: (&str, &str),
+    before: Option<&Before>,
+) -> Result<Option<f64>> {
+    // Syarat "lebih dulu" Python berisi OR; dipecah menjadi dua query berurutan.
+    let bounds = match before {
+        None => vec![Vec::new()],
+        Some(Before {
+            posting_datetime: at,
+            creation: None,
+        }) => vec![vec![posted(Op::Le, at)]],
+        Some(Before {
+            posting_datetime: at,
+            creation: Some(creation),
+        }) => vec![
+            vec![
+                posted(Op::Eq, at),
+                condition("creation", Kind::Datetime, Op::Lt, creation.as_str()),
+            ],
+            vec![posted(Op::Lt, at)],
+        ],
+    };
+    for mut bound in bounds {
+        bound.push(condition("valuation_rate", Kind::Number, Op::Ge, 0));
+        let mut query = ledger_query(item_code, warehouse, bound, true);
+        query.limit = Some(1);
+        if !voucher.1.is_empty() {
+            query.or_conditions = vec![
+                condition("voucher_type", Kind::Text, Op::Ne, voucher.0),
+                condition("voucher_no", Kind::Text, Op::Ne, voucher.1),
+            ];
+        }
+        if let Some(row) = ctx.store.query(StockLedgerEntry::DOCTYPE, &query)?.first() {
+            return Ok(Some(number(row, "valuation_rate")));
+        }
+    }
+    Ok(None)
+}
+
+/// `get_valuation_rate`: rate terakhir item di gudang sebelum voucher ini, lalu rate di master Item.
 pub fn fallback_rate(
     ctx: &mut Ctx<'_>,
     item_code: &str,
@@ -258,6 +350,7 @@ pub fn fallback_rate(
     voucher: (&str, &str),
     company: &str,
     allow_zero_rate: bool,
+    before: Option<&Before>,
 ) -> Result<f64> {
     if valuation_method(ctx, item_code, company)? == ValuationMethod::StandardCost {
         let today = ctx.now().date().to_string();
@@ -265,12 +358,8 @@ pub fn fallback_rate(
             return Ok(rate);
         }
     }
-    let rows = entries(ctx, item_code, warehouse)?;
-    let other = rows.iter().rev().find(|r| {
-        number(r, "valuation_rate") >= 0.0 && (text(r, "voucher_type"), text(r, "voucher_no")) != voucher
-    });
-    if let Some(row) = other {
-        return Ok(number(row, "valuation_rate"));
+    if let Some(rate) = last_rate(ctx, item_code, warehouse, voucher, before)? {
+        return Ok(rate);
     }
     let item = item_row(ctx, item_code)?;
     for field in ["valuation_rate", "standard_rate"] {
@@ -411,24 +500,25 @@ fn recompute(
 ) -> Result<Vec<Outward>> {
     let mut outwards = Vec::new();
     let rules = rules(ctx, item_code, company, allow_negative_stock)?;
-    let rows = entries(ctx, item_code, warehouse)?;
-    let start = rows
-        .iter()
-        .position(|r| text(r, "posting_datetime") >= from)
-        .unwrap_or(rows.len());
-    let mut balance = match start.checked_sub(1) {
-        Some(i) => balance_of(&rows[i])?,
+    // kunci diambil menurut urutan ledger (entri sebelum `from` dulu) supaya transaksi lain tidak saling menunggu
+    let mut balance = match last_entry(ctx, item_code, warehouse, posted(Op::Lt, from))? {
+        Some(row) => balance_of(&row)?,
         None => Balance::default(),
     };
+    let mut query = ledger_query(item_code, warehouse, vec![posted(Op::Ge, from)], false);
+    query.lock = Some(RowLock::Wait);
+    let rows = ctx.store.query(StockLedgerEntry::DOCTYPE, &query)?;
     let mut shortage: Option<Shortage> = None;
     let mut running = Running::default();
-    for row in &rows[..start] {
-        let previous = text(row, "serial_and_batch_bundle");
-        if !previous.is_empty() {
-            running.prime(&bundle::entries_of(ctx, previous)?);
+    // saldo per batch dan nomor seri masih dibaca dari seluruh riwayat; hanya untuk item serial/batch
+    if bundle::is_tracked(&item_row(ctx, item_code)?) {
+        let bundled = condition("serial_and_batch_bundle", Kind::Text, Op::Ne, "");
+        let query = ledger_query(item_code, warehouse, vec![posted(Op::Lt, from), bundled], false);
+        for row in ctx.store.query(StockLedgerEntry::DOCTYPE, &query)? {
+            running.prime(&bundle::entries_of(ctx, text(&row, "serial_and_batch_bundle"))?);
         }
     }
-    for row in &rows[start..] {
+    for row in &rows {
         let voucher_type = text(row, "voucher_type").to_string();
         let voucher_no = text(row, "voucher_no").to_string();
         let detail = text(row, "voucher_detail_no").to_string();
@@ -480,6 +570,10 @@ fn recompute(
                     if zero {
                         Ok(0.0)
                     } else {
+                        let before = Before {
+                            posting_datetime: text(row, "posting_datetime").into(),
+                            creation: Some(text(row, "creation").into()),
+                        };
                         fallback_rate(
                             ctx,
                             item_code,
@@ -487,6 +581,7 @@ fn recompute(
                             (&voucher_type, &voucher_no),
                             company,
                             false,
+                            Some(&before),
                         )
                     }
                 });

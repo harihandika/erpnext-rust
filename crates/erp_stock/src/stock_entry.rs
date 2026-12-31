@@ -14,7 +14,7 @@ use erp_accounts_core::general_ledger::{Posting, PostingOptions, process_gl_map,
 use erp_stock_core::StockLedgerEntry;
 use erp_stock_core::balance::ValuationMethod;
 use erp_stock_core::ledger::{
-    fallback_rate, make_sl_entries, outgoing_rate, posting_datetime, valuation_method,
+    Before, fallback_rate, make_sl_entries, outgoing_rate, posting_datetime, valuation_method,
 };
 use erp_stock_core::putaway::validate_putaway_capacity;
 use erp_transactions::accounts_controller;
@@ -682,6 +682,8 @@ impl StockEntry {
                     ("Stock Entry", &voucher),
                     &company,
                     voucher.is_empty(),
+                    // entri voucher ini belum ditulis saat validasi (`first_sle_creation` kosong)
+                    Some(&Before::new(at, None)),
                 )?;
                 row.basic_rate = decimal(rate);
             }
