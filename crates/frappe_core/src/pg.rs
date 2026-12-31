@@ -982,11 +982,7 @@ impl Store for PgStore {
                 format!("{}.{} {dir}", table(doctype), quote(&o.column))
             })
             .collect();
-        let order = if query.order.is_empty()
-            && ["idx", "name"]
-                .into_iter()
-                .all(|field| cols.iter().any(|(c, _)| c == field))
-        {
+        let order = if query.find_order && query.order.is_empty() {
             FIND_ORDER.to_string()
         } else if order.is_empty() {
             String::new()

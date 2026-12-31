@@ -160,6 +160,7 @@ fn upper_bound(query: &mut StoreQuery, bound: Condition) {
 fn sle_query() -> StoreQuery {
     StoreQuery {
         conditions: vec![condition("is_cancelled", Kind::Number, Op::Eq, 0)],
+        find_order: true,
         ..StoreQuery::default()
     }
 }
