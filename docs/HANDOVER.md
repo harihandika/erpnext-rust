@@ -20,61 +20,35 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 |---|---|
 | Folder lokal | `C:\Users\danar\Project\2026\erpnext-rust` |
 | Repo | [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust), publik |
-| Sumber acuan | `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`; lokal di branch `sync-upstream`, `ae7bf0019`). Frappe: frappe/frappe `develop`, **tidak dikunci** (lihat 3.1) |
+| Sumber acuan | `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`; lokal di branch `sync-upstream`, `ae7bf0019`). Di `auth-token-frappe`, bench mengunci frappe/frappe ke `0edf273d00` (lihat 3.1) |
 | Laptop | Windows, PowerShell 5.1, `gh` sudah login, Python dan git terpasang |
 | Tugas | 1.517: 230 selesai, 370 dikerjakan, 917 belum ([status.json](rencana-kerja/status.json)) |
 
 ## 2. Keadaan sekarang
 
-- **Semua pekerjaan ada di `main`.** Sesi 28-31 Des menggabungkan:
-  - `sle-bacaan-terbatas` (`9ef2f71`): posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi
-    waktu posting seperti Python, dan ada skenario beban `stock-history`
-    ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md));
-  - `api-secret-hash`: hanya dokumen, yaitu temuan di bawah dan tabel cakupan Rust di [APLIKASI.md](APLIKASI.md)
-    bagian 6.
-- **Bench di `main` merah** (run 52871263008, 32 GAGAL), CI hijau. Penyebabnya perubahan Frappe `develop`, bukan kode
-  repo ini: commit `359629d` yang dulu hijau dijalankan ulang (run 52200356025, percobaan 2) dan gagal sama persis.
-  Semua kegagalan berawal dari 401 pada permintaan bertoken. Perbaikan: tugas 3.1, **belum dimulai**.
-- Bench hijau terakhir (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan `smoke.py` (34 cek) dan alur beli-jual
-  `flow.py` (121 cek); 30 cek integritas stok uji beban ok.
-- Branch `sle-bacaan-terbatas` dan `api-secret-hash` sudah digabung tetapi belum dihapus, lokal maupun remote
-  (menghapus butuh izin pemilik). Tidak ada worktree tambahan dan tidak ada pekerjaan setengah jadi.
+- **Perbaikan token API ada di `auth-token-frappe` (`1ba30e3`), belum digabung ke `main`.** Rincian dan bukti
+  sebelum dan sesudah perbaikan: [sesi/auth-token-frappe.md](sesi/auth-token-frappe.md).
+- CI `1ba30e3` hijau (run 52886385437). Bench (run 52886487972) lulus: 34 cek API dan 121 cek alur beli-jual,
+  **0 GAGAL**. Scheduler lulus. Uji beban terakhir tetap yang di bagian 4.
+- `main` masih di `8ce9d6d` (CI hijau, run 52877580103). Bench terakhir di `main` (`9ef2f71`, run 52871263008)
+  gagal 32 pemeriksaan karena Rust menolak token Frappe terbaru. Sesudah itu hanya dokumen yang berubah di `main`.
+- `sle-bacaan-terbatas` dan `api-secret-hash` sudah digabung ke `main` lalu dihapus di lokal dan GitHub dengan
+  izin pemilik. Cabang yang tersisa: `main` dan `auth-token-frappe`.
 - Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
 
 Buat branch baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`.
 
-### 3.1 Perbaiki autentikasi token API untuk Frappe terbaru
+### 3.1 Autentikasi token API untuk Frappe terbaru (selesai di cabang fitur)
 
-Frappe `develop` PR #50024 (commit `c85b1a84d3`, digabung 28 Des 19:14 UTC) menyimpan `api_secret` milik User sebagai
-`HMAC-SHA256(encryption_key, api_secret)` berbentuk hex di `__Auth` dengan `encrypted = 0`. Sebelumnya Fernet dengan
-`encrypted = 1`. `validate_api_key_secret` (`frappe_core/src/auth.rs`) hanya membaca yang lama, jadi semua permintaan
-bertoken dijawab 401. Ini juga berlaku di situs sungguhan yang memperbarui Frappe.
+`auth-token-frappe` mendukung `api_secret` User berbentuk HMAC-SHA256 sejak [Frappe PR #50024](https://github.com/frappe/frappe/pull/50024).
+Rust memakai teks UTF-8 `encryption_key` situs dan membandingkan hasil hex dengan `same_secret`. Hash salah,
+kosong, atau rusak ditolak. Jalur Fernet lama hanya dipakai jika baris hash tidak ada. `bench migrate` tetap
+menjadi tanggung jawab Frappe.
 
-Acuan Python (frappe `develop` sesudah PR itu):
-
-- `hash_api_secret`: `hmac.new(get_encryption_key().encode(), api_secret.encode(), hashlib.sha256).hexdigest()`.
-  Kuncinya teks `encryption_key` dari site config apa adanya (byte UTF-8), **bukan** hasil decode base64-nya.
-- `check_api_secret(user, secret)`: baca `__Auth.password` dengan `doctype = 'User'`, `fieldname = 'api_secret'`,
-  `encrypted = 0`, lalu `hmac.compare_digest` dengan hash di atas.
-- `validate_api_key_secret` (`frappe/auth.py`): DocType User memakai `check_api_secret`; DocType lain tetap Fernet.
-- Patch `v17_0.hash_user_api_secrets` mengganti secret lama saat `bench migrate`. Situs yang belum migrate masih
-  menyimpan Fernet (`encrypted = 1`).
-
-Usul (belum disetujui pemilik):
-
-- Untuk User, cek hash lewat `store.password_hash("User", user, "api_secret")` (sudah ada di `PgStore`). Bila tidak ada
-  baris hash, pakai cara lama supaya situs Frappe versi sebelumnya tetap jalan. Bandingkan dengan `same_secret` (waktu
-  tetap). `sha2` 0.10 sudah jadi dependensi; tambahkan `hmac = "0.12"` (versi yang sudah ada di `Cargo.lock` lewat
-  `pbkdf2`). `hmac` 0.13 memakai `digest` 0.11 dan tidak cocok dengan `sha2` 0.10.
-- Tes yang perlu diubah atau ditambah: `crates/frappe_core/tests/api_auth.rs` dan
-  `crates/frappe_http/tests/resource_http.rs` (keduanya menyimpan secret dengan `set_encrypted_password`). Tambahkan
-  vektor uji yang dihitung dengan rumus Python di atas.
-- Kunci commit Frappe di `bench.yml` (sekarang `--frappe-branch develop`; pilot juga memakai rilis terbaru), supaya
-  bench tidak berubah tanpa perubahan di repo. Pilih commit yang sudah memuat PR #50024.
-
-Selesai bila CI hijau dan `bench.yml` 0 GAGAL. Kegagalan lain dari perubahan upstream bisa masih tertutup oleh 401.
+Berikutnya: review PR dan izin pemilik sebelum merge `--no-ff`. Setelah merge, pastikan CI dan bench di `main`
+hijau (perubahan `bench.yml` memicu bench secara otomatis).
 
 ### 3.2 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
 
@@ -186,8 +160,8 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 - Skrip Python yang dipipa dari string PowerShell (`$script | python -`) bisa gagal tanpa pesan. Tulis skrip ke berkas
   di `%TEMP%`, lalu jalankan `python -I <berkas>` dengan output dialihkan ke berkas log.
 - `cargo fmt` bisa mengubah tata letak kode; baca ulang berkas sebelum menyuntingnya lagi dengan pencocokan teks.
-- Bench memakai Frappe `develop` dan rilis pilot terbaru, jadi bisa merah tanpa perubahan di repo ini. Untuk
-  memastikan, jalankan ulang run hijau lama: `gh run rerun <id> --repo harihandika/erpnext-rust`.
+- Di `auth-token-frappe`, `bench.yml` mengunci Frappe dan ERPNext. Cari `Frappe HEAD:` di log untuk memeriksa
+  commit aktual. Pilot masih memakai rilis terbaru. Run sebelum `54a9b9a` mengikuti Frappe `develop` saat diulang.
 - Setelah push, tunggu CI walau hanya dokumen atau tes: tes goyah pernah lolos sekali lalu gagal di `main`.
 - State global per proses (mis. epoch `custom::Cache`) membuat tes paralel saling ganggu. Taruh tes seperti itu di
   berkas sendiri.
@@ -210,8 +184,8 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 
 - Stock Reconciliation tanpa rate memakai `fallback_rate`; Python tidak memanggil `get_valuation_rate` di sana (belum
   dibandingkan).
-- Token API: Rust hanya memahami `api_secret` terenkripsi Fernet (Frappe sebelum PR #50024); Frappe terbaru menyimpan
-  hash, jadi semua permintaan bertoken ke Rust dijawab 401 (tugas 3.1).
+- Agar situs lama tetap berjalan, Rust juga menerima `api_secret` User dalam format Fernet bila baris hash tidak
+  ada. Frappe setelah PR #50024 hanya memeriksa hash untuk User.
 - Status HTTP konflik tulis: Rust 500, Python 508.
 - Respons REST Rust mengirim Float/Currency sebagai teks, Python sebagai angka (belum diuji klien).
 - Kolom teks `""` dibaca Rust sebagai null, jadi tidak dikirim (`old_parent` di bench).
