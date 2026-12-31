@@ -1,6 +1,6 @@
 # Serah terima: ERPNext ke Rust
 
-**Diperbarui:** 1 Jan 2027. Pembaca baru (orang atau AI apa pun): baca [APLIKASI.md](APLIKASI.md) (aplikasi ini apa,
+**Diperbarui:** 1 Jan 2027, sesi kedua (06.00 WIB). Pembaca baru (orang atau AI apa pun): baca [APLIKASI.md](APLIKASI.md) (aplikasi ini apa,
 konsep, arsitektur), lalu dokumen ini, lalu [GRAND-PLAN.md](GRAND-PLAN.md). Riwayat sesi lama ada di
 [HANDOVER-riwayat.md](HANDOVER-riwayat.md).
 
@@ -31,32 +31,32 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-- **`main`** memuat `pengaman-otomasi` (hanya dokumen, digabung 1 Jan 2027) di atas `8ce9d6d`, yang memuat
-  `sle-bacaan-terbatas` (posting stok tidak lagi membaca seluruh riwayat,
-  `fallback_rate` dibatasi waktu posting seperti Python, skenario beban `stock-history`;
-  [sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md)) dan tabel cakupan Rust di [APLIKASI.md](APLIKASI.md)
-  bagian 6. Kedua cabang itu sudah dihapus.
-- **Bench di `main` merah** (run 52871263008, 32 GAGAL), CI hijau. Penyebabnya perubahan Frappe `develop`, bukan kode
-  repo ini: commit `359629d` yang dulu hijau dijalankan ulang (run 52200356025, percobaan 2) dan gagal sama persis.
-  Semua kegagalan berawal dari 401 pada permintaan bertoken. Perbaikannya sudah ada di PR #1 (di bawah), belum digabung.
+- **`main` di `d439026`** (1 Jan 2027, CI hijau, run 53013075990). Memuat secara berurutan:
+  - `sle-bacaan-terbatas`: posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi waktu posting
+    seperti Python, skenario beban `stock-history` ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md));
+  - tabel cakupan Rust di [APLIKASI.md](APLIKASI.md) bagian 6;
+  - `pengaman-otomasi` (hanya dokumen): arah proyek, rancangan pengaman otomasi, review PR #1
+    ([sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md), [sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md)).
+- **Bench di `main` masih merah** (run 52871263008, 32 GAGAL). CI hijau. Penyebabnya perubahan Frappe `develop`
+  (bukan kode repo ini): semua kegagalan berawal dari 401 pada permintaan bertoken. Perbaikannya ada di PR #1.
 - **Belum digabung ke `main`** (semua CI hijau; agen lain mengerjakannya pada 31 Des):
 
   | Cabang | Isi | Status |
   |---|---|---|
-  | `auth-token-frappe` ([PR #1](https://github.com/harihandika/erpnext-rust/pull/1), `3a4c683`) | token API User memakai HMAC-SHA256 seperti Frappe terbaru, Fernet tetap untuk situs lama, commit Frappe dikunci di bench | CI dan bench hijau (run 52889214468: 155 ok, 0 GAGAL). Ditinjau agen independen 1 Jan: **SETUJU DENGAN CATATAN**, satu butir PENTING menunggu keputusan pemilik ([sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md)) |
-  | `laporan-stok-terbatas` ([PR #2](https://github.com/harihandika/erpnext-rust/pull/2), `e4a3f3a`) | Stock Balance dan Stock Ledger membatasi pembacaan Stock Ledger Entry; mengubah `pg.rs`, kode yang dipakai semua query | CI hijau. Dengan 1 juta entri item lain: Stock Balance 2,6 ms di Rust lawan 9,1 ms di Python. **Belum ditinjau agen independen** (tinjauan dibatalkan 1 Jan). Tidak memuat PR #1 |
-  | `uji-laporan-stok` (`bcff4e8`) | gabungan PR #1 dan PR #2 plus Frappe `0edf273d00`, hanya untuk uji integrasi | bench hijau; jangan di-merge |
+  | `auth-token-frappe` ([PR #1](https://github.com/harihandika/erpnext-rust/pull/1), `3a4c683`) | token API User memakai HMAC-SHA256 seperti Frappe terbaru, Fernet tetap untuk situs lama, commit Frappe dikunci di bench | CI dan bench hijau (run 52889214468: 155 ok, 0 GAGAL). Ditinjau agen independen 1 Jan: **SETUJU DENGAN CATATAN** — satu butir PENTING menunggu keputusan pemilik (lihat bagian 11 dan [sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md)). Jangan merge sebelum pemilik memutuskan |
+  | `laporan-stok-terbatas` ([PR #2](https://github.com/harihandika/erpnext-rust/pull/2), `e4a3f3a`) | Stock Balance dan Stock Ledger membatasi pembacaan Stock Ledger Entry; mengubah `pg.rs` yang dipakai semua query | CI hijau. Dengan 1 juta entri item lain: 2,6 ms Rust lawan 9,1 ms Python. **Belum ditinjau agen independen** — jalankan tinjauan sebelum merge |
+  | `uji-laporan-stok` (`bcff4e8`) | gabungan PR #1 + PR #2 + Frappe `0edf273d00` khusus uji integrasi | bench hijau; **jangan di-merge** |
   | `usulan-antrean-stok` (`ff402c9`) | ADR-007, usulan antrian submit stok | menunggu keputusan pemilik (3.2) |
-  | `pengaman-otomasi` | hanya dokumen: rancangan pengaman otomasi situs Frappe (3.4) | **sudah digabung ke `main`**, belum ada kode; cabang belum dihapus (butuh izin pemilik) |
+  | `pengaman-otomasi` (`a74d776`) | hanya dokumen: rancangan pengaman otomasi, review PR #1 | digabung ke `main` 1 Jan; cabang belum dihapus |
 
   HANDOVER di cabang `auth-token-frappe` dan `laporan-stok-terbatas` juga diubah. Saat merge akan konflik: gabungkan
   isinya, jangan menimpa salah satu.
-- Bench hijau terakhir dengan Frappe lama (run 52239255044, `c38136c`): 155 ok, 0 GAGAL, gabungan `smoke.py` (34 cek)
-  dan alur beli-jual `flow.py` (121 cek); 30 cek integritas stok uji beban ok.
-- Mesin ini menjalankan beberapa proses `codex` dan `opencode`. Jangan dua agen di folder yang sama. Folder utama
-  `C:\Users\danar\Project\2026\erpnext-rust` berada di cabang `laporan-stok-terbatas` pada 1 Jan; sesi ini memakai
-  worktree `C:\Users\danar\Project\2026\erpnext-rust-wt\` (lihat sesi/pengaman-otomasi.md bagian terakhir).
-- Nomor baris yang disebut di sini perkiraan, jadi cek dengan grep.
+- Bench hijau terakhir dengan kode yang belum ada perubahan Frappe ini (run 52239255044, `c38136c`, 28 Des):
+  155 ok, 0 GAGAL; 30 cek integritas stok uji beban ok.
+- Mesin menjalankan beberapa proses `codex` dan `opencode` (cek dengan `Get-Process | Where-Object ProcessName -match 'codex|opencode'`). Jangan dua agen di folder yang sama. Folder utama `C:\Users\danar\Project\2026\erpnext-rust`
+  berada di branch `laporan-stok-terbatas`. Worktree sesi ini: `C:\Users\danar\Project\2026\erpnext-rust-wt\`
+  (lihat [sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md) bagian terakhir).
+- Tidak ada pekerjaan setengah jadi di `main`. Nomor baris yang disebut di sini perkiraan; cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
 
