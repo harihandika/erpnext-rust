@@ -132,7 +132,12 @@ pub fn validate_auth(
     Ok(user)
 }
 
-/// `validate_api_key_secret` untuk DocType User: user aktif dengan `api_key` itu, dan `api_secret` di `__Auth` sama.
+/// `validate_api_key_secret` untuk DocType User: user aktif dengan `api_key` itu, dan `api_secret` cocok dengan
+/// `__Auth`.
+/// - Bila ada hash, hanya hash yang menentukan, seperti `check_api_secret`. Tanpa `encryption_key` hasilnya 401,
+///   supaya klien anonim tidak melihat keadaan konfigurasi.
+/// - Bila tidak ada hash, secret Fernet masih diterima untuk situs yang Frappe-nya belum diperbarui atau belum
+///   `bench migrate`. Frappe terbaru menolaknya; perbedaan ini keputusan pemilik (2 Jan 2027).
 pub fn validate_api_key_secret(
     ctx: &mut Ctx<'_>,
     conf: &SiteConfig,
@@ -155,8 +160,10 @@ pub fn validate_api_key_secret(
     };
     let valid = match ctx.store.password_hash("User", &user, "api_secret")? {
         Some(hash) => {
-            let mut mac = Hmac::<Sha256>::new_from_slice(encryption_key(conf)?.as_bytes())
-                .map_err(|_| invalid_key())?;
+            let Ok(key) = encryption_key(conf) else {
+                return Err(rejected());
+            };
+            let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).map_err(|_| invalid_key())?;
             mac.update(api_secret.as_bytes());
             let computed = format!("{:x}", mac.finalize().into_bytes());
             same_secret(hash.as_bytes(), computed.as_bytes())
