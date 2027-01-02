@@ -22,6 +22,8 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const USER: &str = "quality@example.com";
 const KEY: &str = "4f1c2a9e8b7d6c5";
 const SECRET: &str = "9a8b7c6d5e4f3a2";
+// HMAC-SHA256 dari Python untuk SECRET, sama dengan frappe_core/tests/api_auth.rs.
+const SECRET_HASH: &str = "fa65d31c79de1a6b8a0d5b2c03f9933197f4feb069885845d273641e4f5d4718";
 const GOALS: &str = "/api/resource/Quality%20Goal";
 
 fn token() -> String {
@@ -87,10 +89,14 @@ fn app() -> TestResult<(App, SharedStore)> {
 
 /// Seperti [`app`], dengan rute yang belum diport diteruskan ke `upstream`.
 fn app_with(upstream: Option<&str>) -> TestResult<(App, SharedStore)> {
-    app_with_secret(upstream, None)
+    app_with_secret(upstream, None, conf())
 }
 
-fn app_with_secret(upstream: Option<&str>, hash: Option<&str>) -> TestResult<(App, SharedStore)> {
+fn app_with_secret(
+    upstream: Option<&str>,
+    hash: Option<&str>,
+    site: SiteConfig,
+) -> TestResult<(App, SharedStore)> {
     let mut reg = Registry::default();
     reg.load_json(frappe_core::CORE_DOCTYPE_JSON)?;
     erp_quality::register(&mut reg)?
@@ -114,8 +120,8 @@ fn app_with_secret(upstream: Option<&str>, hash: Option<&str>) -> TestResult<(Ap
         }
     }
     let app = match upstream {
-        Some(upstream) => App::with_upstream(reg, conf(), db.clone(), &upstream.parse()?)?,
-        None => App::new(reg, conf(), db.clone()),
+        Some(upstream) => App::with_upstream(reg, site, db.clone(), &upstream.parse()?)?,
+        None => App::new(reg, site, db.clone()),
     };
     Ok((app, db))
 }
@@ -286,9 +292,7 @@ fn form_encoded_data_parameter() -> TestResult {
 
 #[test]
 fn api_token_with_python_hash() -> TestResult {
-    // Vektor HMAC-SHA256 Python yang sama dengan frappe_core/tests/api_auth.rs.
-    let hash = "fa65d31c79de1a6b8a0d5b2c03f9933197f4feb069885845d273641e4f5d4718";
-    let (app, _) = app_with_secret(None, Some(hash))?;
+    let (app, _) = app_with_secret(None, Some(SECRET_HASH), conf())?;
     block_on(async {
         let (status, body) = call("GET", GOALS).send(&app).await?;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -297,6 +301,17 @@ fn api_token_with_python_hash() -> TestResult {
         let wrong = format!("token {KEY}:salah");
         let (status, body) = call("GET", GOALS).auth(Some(&wrong)).send(&app).await?;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body, json!({"exc_type": "AuthenticationError"}));
+        TestResult::Ok(())
+    })
+}
+
+#[test]
+fn api_token_hash_without_encryption_key() -> TestResult {
+    let (app, _) = app_with_secret(None, Some(SECRET_HASH), SiteConfig::default())?;
+    block_on(async {
+        let (status, body) = call("GET", GOALS).send(&app).await?;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         assert_eq!(body, json!({"exc_type": "AuthenticationError"}));
         TestResult::Ok(())
     })

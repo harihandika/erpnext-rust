@@ -15,7 +15,11 @@ const SECRET: &str = "9a8b7c6d5e4f3a2";
 const SECRET_HASH: &str = "fa65d31c79de1a6b8a0d5b2c03f9933197f4feb069885845d273641e4f5d4718";
 
 fn conf() -> SiteConfig {
-    let values = json!({"encryption_key": "cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4="});
+    conf_with_key("cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4=")
+}
+
+fn conf_with_key(key: &str) -> SiteConfig {
+    let values = json!({"encryption_key": key});
     SiteConfig {
         values: values.as_object().cloned().unwrap_or_default(),
     }
@@ -212,23 +216,43 @@ fn wrong_encryption_key_never_matches() -> Result<()> {
     let reg = registry()?;
     let mut store = setup(&reg)?;
     let mut guest = Ctx::new(&mut *store, &reg, "Guest");
-    let other = SiteConfig {
-        values: json!({"encryption_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
-            .as_object()
-            .cloned()
-            .unwrap_or_default(),
-    };
+    let other = conf_with_key("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
     let token = format!("token {KEY}:{SECRET}");
-    let broken = SiteConfig::default();
-    for hash in [None, Some(SECRET_HASH)] {
-        if let Some(hash) = hash {
-            guest.store.set_password_hash("User", USER, "api_secret", hash)?;
-        }
-        assert!(rejected(validate_auth(&mut guest, &other, Some(&token), None)));
+    let broken = [SiteConfig::default(), conf_with_key("")];
+
+    assert!(rejected(validate_auth(&mut guest, &other, Some(&token), None)));
+    for conf in &broken {
         assert!(matches!(
-            validate_auth(&mut guest, &broken, Some(&token), None),
+            validate_auth(&mut guest, conf, Some(&token), None),
             Err(Error::Validation { .. })
         ));
     }
+
+    // Dengan hash, Python menjawab 401 tanpa pesan; keadaan konfigurasi tidak boleh terlihat oleh klien anonim.
+    guest
+        .store
+        .set_password_hash("User", USER, "api_secret", SECRET_HASH)?;
+    assert!(rejected(validate_auth(&mut guest, &other, Some(&token), None)));
+    for conf in &broken {
+        assert!(rejected(validate_auth(&mut guest, conf, Some(&token), None)));
+    }
+    Ok(())
+}
+
+#[test]
+fn hash_accepts_key_that_is_not_fernet() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    add_api_user(&mut *store, &reg)?;
+    // Python: hmac.new(b"bukan-kunci-fernet", SECRET.encode("utf-8"), hashlib.sha256).hexdigest()
+    let hash = "20eb40e9f12903b1ce78406d8db88acc5b362229c1a1269704e1e47deee5c62c";
+    store.set_password_hash("User", USER, "api_secret", hash)?;
+
+    let conf = conf_with_key("bukan-kunci-fernet");
+    let mut guest = Ctx::new(&mut *store, &reg, "Guest");
+    let token = format!("token {KEY}:{SECRET}");
+    assert_eq!(validate_auth(&mut guest, &conf, Some(&token), None)?, USER);
+    let wrong = format!("token {KEY}:salah");
+    assert!(rejected(validate_auth(&mut guest, &conf, Some(&wrong), None)));
     Ok(())
 }
