@@ -10,6 +10,10 @@ on:
         description: Jalankan uji beban (tools/bench/load.py) sesudah alur beli-jual
         type: boolean
         default: false
+      large_stock:
+        description: Uji laporan stok dengan 1 juta entri item lain (bawaan 10.000)
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -53,7 +57,7 @@ jobs:
       # Release karena waktu alur beli-jual diukur; binary debug jauh lebih lambat.
       - name: Build erpnext-server
         working-directory: rust
-        run: cargo build --release -p erpnext-server
+        run: cargo build --release -p erpnext-server --bin erpnext-server --example stock_reports
 
       - uses: actions/setup-python@v6
         with:
@@ -190,6 +194,8 @@ jobs:
           "$PG_BIN/pg_ctl" -D "$HOME/pgdata" -w -m fast -l "$HOME/postgres.log" \
             -o "-p 5432 -c listen_addresses=127.0.0.1 -c unix_socket_directories=$HOME/pgdata" restart
           echo "fsync: $("$PG_BIN/psql" -h "$HOME/pgdata" -U postgres -tAc 'show fsync')"
+          db=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["db_name"])' "$SITE/site_config.json")
+          echo "LOAD_PSQL=$PG_BIN/psql -h $HOME/pgdata -U postgres -d $db" >> "$GITHUB_ENV"
           server="$GITHUB_WORKSPACE/rust/target/release/erpnext-server"
           "$server" --site "$SITE" --sites-path . --upstream http://127.0.0.1:8000 > ../rust-flow.log 2>&1 &
           pid=$!
@@ -213,9 +219,6 @@ jobs:
           LOAD_SECONDS: "20"
           LOAD_HISTORY: "10000"
         run: |
-          PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
-          db=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["db_name"])' "$SITE/site_config.json")
-          export LOAD_PSQL="$PG_BIN/psql -h $HOME/pgdata -U postgres -d $db"
           pkill -f gunicorn || true
           sleep 2
           PGAPPNAME=python nohup ../env/bin/gunicorn -b 127.0.0.1:8000 -w 4 -t 120 frappe.app:application > ../gunicorn-load.log 2>&1 &
@@ -234,6 +237,16 @@ jobs:
           wait "$pid" || true
           echo "::group::rust-load.log"; tail -n 100 ../rust-load.log; echo "::endgroup::"
           exit "$load"
+
+      - name: Stock Balance dan Stock Ledger Rust vs Python
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        working-directory: ${{ env.BENCH }}/sites
+        env:
+          LOAD_HISTORY: ${{ inputs.large_stock && '1000000' || '10000' }}
+        run: |
+          ../env/bin/python "$GITHUB_WORKSPACE/rust/tools/bench/stock_reports.py" "$SITE" \
+            "$RUNNER_TEMP/keys.json" "$GITHUB_WORKSPACE/rust/target/release/examples/stock_reports"
+
       - name: Log
         if: always()
         working-directory: ${{ env.BENCH }}

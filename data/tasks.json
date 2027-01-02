@@ -13028,8 +13028,8 @@
   "catatan": "1031 baris Python, 6 baris JS filter; DocType acuan: Stock Ledger Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-23",
-  "status_catatan": "23 Des 2026 (sesi stock): Script Report inti: saldo awal/masuk/keluar/akhir per item-gudang, filter company, tanggal, item, item group, brand, gudang, warehouse type, `include_uom`, baris nol. Commit `5d3517e`. Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry, reserved stock, umur stok, atribut varian, UOM alternatif."
+  "status_tanggal": "2026-12-31",
+  "status_catatan": "31 Des: filter item, gudang, company dan tanggal akhir di Store; uji daftar besar, opname dan perbandingan Python (sesi laporan-stok-terbatas). Saldo awal/masuk/keluar/akhir per item-gudang, filter item group, brand, warehouse type, `include_uom`, baris nol (`5d3517e`). Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry, reserved stock, umur stok, atribut varian, UOM alternatif."
  },
  {
   "id": "STK-07-043",
@@ -13046,8 +13046,8 @@
   "catatan": "1000 baris Python, 173 baris JS filter; DocType acuan: Stock Ledger Entry",
   "kriteria_selesai": "Filter, kolom, dan total sama dengan laporan Python pada data uji yang sama.",
   "status": "dikerjakan",
-  "status_tanggal": "2026-12-23",
-  "status_catatan": "23 Des 2026 (sesi stock): Script Report: rentang tanggal, filter item/brand/item group/gudang/voucher/project/company, User Permission gudang, baris `'Opening'` (termasuk Opening Stock pada tanggal awal), qty masuk/keluar Stock Reconciliation, `include_uom`. Belum: Inventory Dimension, filter batch dan pemecahan Serial and Batch Bundle, kolom label nomor seri/batch."
+  "status_tanggal": "2026-12-31",
+  "status_catatan": "31 Des: filter mutasi dan saldo awal di Store; uji izin gudang, batas tanggal, urutan posting dan perbandingan Python (sesi laporan-stok-terbatas). Filter item/brand/item group/gudang/voucher/project/company, baris `'Opening'` (termasuk Opening Stock pada tanggal awal), qty masuk/keluar Stock Reconciliation, `include_uom`. Belum: Inventory Dimension, filter batch dan pemecahan Serial and Batch Bundle, kolom label nomor seri/batch."
  },
  {
   "id": "STK-07-044",

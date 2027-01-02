@@ -7,16 +7,18 @@
 //! Belum: Stock Closing Balance, Inventory Dimension, Adjustment Entry (netting), rate pool, `reserved_stock` dari
 //! Stock Reservation Entry (selalu 0), umur stok, atribut varian, dan kolom UOM alternatif.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
+use frappe_core::query::{Kind, Op};
 use frappe_core::report::{Column, Report, ReportResult};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
 
 use super::{
-    column, filter, flag, in_subtrees, include_uom, json_number, list, number, reposting_message, text,
+    active_entries, column, condition, filter, flag, in_subtrees, include_uom, json_number, list, number,
+    reposting_message, sle_query, text, with_iso_dates,
 };
 use crate::common::{Precision, decimal, float};
 
@@ -83,9 +85,8 @@ struct Balance {
     val_rate: Decimal,
 }
 
-/// Item yang lolos filter `item_code`, `item_group` (beserta turunannya), dan `brand`, diingat per kode.
+/// Item yang lolos filter `item_group` (beserta turunannya) dan `brand`, diingat per kode.
 struct Items {
-    codes: Vec<String>,
     groups: Option<Vec<String>>,
     brand: Option<String>,
     seen: HashMap<String, Option<Row>>,
@@ -112,7 +113,6 @@ impl Items {
             None => None,
         };
         Ok(Items {
-            codes: list(filters, "item_code"),
             groups,
             brand: filter(filters, "brand").map(str::to_string),
             seen: HashMap::new(),
@@ -124,11 +124,9 @@ impl Items {
             return Ok(found.clone());
         }
         let found = store::get(ctx.store, "Item", code)?.filter(|item| {
-            (self.codes.is_empty() || self.codes.iter().any(|c| c == code))
-                && self
-                    .groups
-                    .as_ref()
-                    .is_none_or(|g| g.iter().any(|g| g == text(item, "item_group")))
+            self.groups
+                .as_ref()
+                .is_none_or(|g| g.iter().any(|g| g == text(item, "item_group")))
                 && self.brand.as_ref().is_none_or(|b| b == text(item, "brand"))
         });
         self.seen.insert(code.to_string(), found.clone());
@@ -162,32 +160,45 @@ pub(super) fn is_opening(
     Ok(found)
 }
 
-/// Stock Ledger Entry aktif sampai `to_date` menurut filter company dan gudang, urut posting.
+/// Stock Ledger Entry aktif sampai `to_date` (`YYYY-MM-DD`) menurut filter company dan gudang, urut posting.
 pub(super) fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result<Vec<Row>> {
-    let mut rows = ctx
-        .store
-        .find("Stock Ledger Entry", &[("is_cancelled", Value::from(0))])?;
-    let company = filter(filters, "company");
-    rows.retain(|r| {
-        number(r, "docstatus") < Decimal::TWO
-            && text(r, "posting_date") <= to_date
-            && company.is_none_or(|c| text(r, "company") == c)
-    });
+    let mut query = sle_query();
+    query
+        .conditions
+        .push(condition("posting_date", Kind::Date, Op::Le, to_date));
+    if let Some(company) = filter(filters, "company") {
+        query
+            .conditions
+            .push(condition("company", Kind::Text, Op::Eq, company));
+    }
+    let codes = list(filters, "item_code");
     let warehouses = list(filters, "warehouse");
     let kind = filter(filters, "warehouse_type");
-    if !warehouses.is_empty() || kind.is_some() {
+    let allowed = if !warehouses.is_empty() || kind.is_some() {
         let all = ctx.store.find("Warehouse", &[])?;
-        if !warehouses.is_empty() {
-            let allowed = in_subtrees(&all, &warehouses)?;
-            rows.retain(|r| allowed.iter().any(|w| w == text(r, "warehouse")));
-        }
+        let mut names = if warehouses.is_empty() {
+            all.iter().map(|w| text(w, "name").to_string()).collect()
+        } else {
+            in_subtrees(&all, &warehouses)?
+        };
         if let Some(kind) = kind {
-            rows.retain(|r| {
-                all.iter()
-                    .any(|w| text(w, "name") == text(r, "warehouse") && text(w, "warehouse_type") == kind)
-            });
+            let matching: HashSet<_> = all
+                .iter()
+                .filter(|w| text(w, "warehouse_type") == kind)
+                .map(|w| text(w, "name"))
+                .collect();
+            names.retain(|name| matching.contains(name.as_str()));
         }
-    }
+        Some(names)
+    } else {
+        None
+    };
+    let mut rows = active_entries(
+        ctx,
+        query,
+        (!codes.is_empty()).then_some(codes.as_slice()),
+        allowed.as_deref(),
+    )?;
     rows.sort_by(|a, b| {
         (text(a, "posting_datetime"), text(a, "creation"))
             .cmp(&(text(b, "posting_datetime"), text(b, "creation")))
@@ -196,6 +207,7 @@ pub(super) fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result
 }
 
 pub(super) fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let filters = &with_iso_dates(filters)?;
     let (Some(from_date), Some(to_date)) = (filter(filters, "from_date"), filter(filters, "to_date")) else {
         return Err(Error::validation("From Date and To Date are required"));
     };

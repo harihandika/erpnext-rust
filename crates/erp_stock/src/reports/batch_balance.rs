@@ -13,7 +13,7 @@ use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Result, single};
 
 use super::serial_batch::add_number_labels;
-use super::{column, filter, flag, json_number, number, stock_balance, text};
+use super::{column, filter, flag, json_number, number, stock_balance, text, with_iso_dates};
 use crate::common::{Precision, decimal, float};
 
 /// Definisi laporan.
@@ -123,6 +123,7 @@ fn valued_in_pool(ctx: &mut Ctx<'_>, item: &Row, company: &str) -> Result<bool> 
 }
 
 fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let filters = &with_iso_dates(filters)?;
     let mut report = stock_balance::execute(ctx, filters)?;
     // `stock_balance::execute` sudah memastikan kedua tanggal terisi
     let from = filter(filters, "from_date").unwrap_or_default();

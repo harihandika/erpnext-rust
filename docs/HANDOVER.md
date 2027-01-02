@@ -31,57 +31,52 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-- **`main` di `ee2db02`** (1 Jan 2027, CI hijau, run 53052895275). Memuat secara berurutan:
+- **`main` di `e31b28d`** (2 Jan 2027). Memuat secara berurutan:
   - `sle-bacaan-terbatas`: posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi waktu posting
     seperti Python, skenario beban `stock-history` ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md));
   - tabel cakupan Rust di [APLIKASI.md](APLIKASI.md) bagian 6;
   - `pengaman-otomasi` (hanya dokumen): arah proyek, rancangan pengaman otomasi, review PR #1
-    ([sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md), [sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md)).
-- **Token API Frappe terbaru: [PR #1](https://github.com/harihandika/erpnext-rust/pull/1)**, cabang
-  `auth-token-frappe`. Token API User memakai HMAC-SHA256 seperti Frappe terbaru, Fernet tetap untuk situs lama, dan
-  commit Frappe dikunci di bench.
-  - Di `3a4c683` CI hijau dan bench lulus (run 52889214468: 34 cek API dan 121 cek alur beli-jual, 0 GAGAL).
-  - Ditinjau agen independen 1 Jan: **SETUJU DENGAN CATATAN**
-    ([sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md)).
-  - 2 Jan: pemilik memutuskan fallback Fernet **dipertahankan** (3.1), dan temuan kecil review dikerjakan di PR yang
-    sama. Merge tetap butuh izin pemilik. Keadaan terkini: `gh pr view 1` dan `gh pr checks 1`.
-- **Bench tanpa PR #1 merah** (run 52871263008 di `main`, 32 GAGAL), walau CI hijau. Penyebabnya perubahan Frappe
-  `develop` (bukan kode repo ini): semua kegagalan berawal dari 401 pada permintaan bertoken.
-- **Cabang lain yang belum digabung ke `main`** (semua CI hijau; agen lain mengerjakannya pada 31 Des):
+    ([sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md), [sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md));
+  - [PR #1](https://github.com/harihandika/erpnext-rust/pull/1) (`auth-token-frappe`, digabung 2 Jan dengan izin
+    pemilik): token API User memakai HMAC-SHA256 seperti Frappe terbaru, fallback Fernet dipertahankan (3.1), commit
+    Frappe dikunci di bench. Di `4cb7d5c` bench lulus (run 53265628802: 155 ok, 0 GAGAL).
+- **Laporan stok: [PR #2](https://github.com/harihandika/erpnext-rust/pull/2)**, cabang `laporan-stok-terbatas`. Stock
+  Balance dan Stock Ledger membatasi pembacaan Stock Ledger Entry, dan `pg.rs` mengirim `IN` teks di atas 30.000 nilai
+  sebagai satu parameter JSON. [Hasil dan cara mengulang](sesi/laporan-stok-terbatas.md).
+  - Dengan 1 juta entri item lain, median Stock Balance 2,60 ms di Rust dan 9,08 ms di Python; Stock Ledger 2,58 ms
+    dan 9,34 ms (run 52908003640). Mesin laporan dipanggil langsung; rute `frappe.desk.query_report.run` dengan
+    upstream masih ke Python.
+  - Ditinjau tiga agent independen 2 Jan: setuju dengan catatan. Temuan tes, tanggal, dan entri tanpa tanggal sudah
+    diperbaiki di PR yang sama. Merge butuh izin pemilik. Keadaan terkini: `gh pr view 2`, `gh pr checks 2`, dan
+    `gh run list --workflow bench.yml --branch laporan-stok-terbatas`.
+  - STK-07-042 dan STK-07-043 tetap `dikerjakan`. PR ini tidak mengubah posting, nomor seri, atau rute HTTP.
+- **Cabang lain:**
 
   | Cabang | Isi | Status |
   |---|---|---|
-  | `laporan-stok-terbatas` ([PR #2](https://github.com/harihandika/erpnext-rust/pull/2), `e4a3f3a`) | Stock Balance dan Stock Ledger membatasi pembacaan Stock Ledger Entry; mengubah `pg.rs` yang dipakai semua query | CI hijau. Dengan 1 juta entri item lain: 2,6 ms Rust lawan 9,1 ms Python. **Belum ditinjau agen independen** — jalankan tinjauan sebelum merge |
-  | `uji-laporan-stok` (`bcff4e8`) | gabungan PR #1 + PR #2 + Frappe `0edf273d00` khusus uji integrasi | bench hijau; **jangan di-merge** |
-  | `usulan-antrean-stok` (`ff402c9`) | ADR-007, usulan antrian submit stok | menunggu keputusan pemilik (3.2) |
-  | `pengaman-otomasi` (`a74d776`) | hanya dokumen: rancangan pengaman otomasi, review PR #1 | digabung ke `main` 1 Jan; cabang belum dihapus |
+  | `usulan-antrean-stok` (`ff402c9`) | [ADR-007](https://github.com/harihandika/erpnext-rust/blob/ff402c9/docs/keputusan/ADR-007-antrean-posting-stok.md), usulan antrian submit stok | menunggu keputusan pemilik (3.2) |
+  | `uji-laporan-stok` (`bcff4e8`) | gabungan lama PR #1 dan PR #2 untuk uji integrasi | tidak diperlukan lagi sejak PR #1 masuk `main`; **jangan di-merge** |
+  | `auth-token-frappe`, `pengaman-otomasi` | sudah digabung ke `main` | belum dihapus; hapus hanya dengan izin pemilik |
 
-  HANDOVER di cabang `laporan-stok-terbatas` juga diubah. Saat merge akan konflik: gabungkan isinya, jangan menimpa
-  salah satu.
-- `sle-bacaan-terbatas` dan `api-secret-hash` sudah digabung ke `main` lalu dihapus di lokal dan GitHub dengan izin
-  pemilik.
-- Bench hijau terakhir sebelum perubahan Frappe itu (run 52239255044, `c38136c`, 28 Des): 155 ok, 0 GAGAL; 30 cek
-  integritas stok uji beban ok. Ini juga uji beban terakhir (bagian 4).
-- Mesin menjalankan beberapa proses `codex` dan `opencode` (cek dengan `Get-Process | Where-Object ProcessName -match 'codex|opencode'`). Jangan dua agen di folder yang sama. Folder utama `C:\Users\danar\Project\2026\erpnext-rust`
-  berada di branch `laporan-stok-terbatas`. Worktree lain ada di `C:\Users\danar\Project\2026\erpnext-rust-wt\`,
-  termasuk `auth-token-frappe` untuk PR #1 (lihat [sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md) bagian terakhir).
+- Uji beban terakhir: run 52239255044 (`c38136c`, 28 Des), 155 ok, 0 GAGAL, 30 cek integritas stok ok (bagian 4).
+- Mesin menjalankan beberapa proses `codex` dan `opencode` (cek dengan `Get-Process | Where-Object ProcessName -match
+  'codex|opencode'`). Jangan dua agen di folder yang sama. Folder utama berada di branch `laporan-stok-terbatas`; worktree
+  lain ada di `C:\Users\danar\Project\2026\erpnext-rust-wt\` (lihat `git worktree list`).
 - Tidak ada pekerjaan setengah jadi di `main`. Nomor baris yang disebut di sini perkiraan; cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
 
-Buat branch baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`.
+Buat cabang baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`.
 
 ### 3.0 Urutan kerja
 
-1. PR #1: butir PENTING sudah diputuskan pemilik 2 Jan (3.1). Pastikan CI hijau, lalu merge `--no-ff` dengan izin
-   pemilik. Sesudah merge, pastikan CI dan bench di `main` hijau (perubahan `bench.yml` memicu bench otomatis).
-2. Tinjau PR #2 dengan agen independen (belum pernah), lalu merge dengan izin pemilik. Sesudah itu lanjutkan
-   uji laporan ke data besar sesuai 3.3.
-3. Pengaman otomasi (3.4), setelah pemilik memutuskan butir-butirnya.
-4. Tentukan versi target ERPNext (3.5).
-5. Antrian posting stok (3.2) dan sisa fase 0 (3.3).
+1. PR #2: pastikan CI dan bench di cabangnya hijau, lalu merge `--no-ff` dengan izin pemilik. Sesudah itu lanjutkan uji
+   laporan ke data besar sesuai 3.3.
+2. Pengaman otomasi (3.4), setelah pemilik memutuskan butir-butirnya.
+3. Tentukan versi target ERPNext (3.5).
+4. Antrian posting stok (3.2) dan sisa fase 0 (3.3).
 
-### 3.1 Autentikasi token API untuk Frappe terbaru (PR #1)
+### 3.1 Autentikasi token API untuk Frappe terbaru (selesai di PR #1, ada sisa)
 
 Frappe [PR #50024](https://github.com/frappe/frappe/pull/50024) (commit `c85b1a84d3`, digabung ke `develop` 28 Des
 19:14 UTC, di-backport ke `version-16` dan `version-15` pada hari yang sama) menyimpan `api_secret` milik User sebagai
@@ -124,6 +119,12 @@ dikunci, perubahan Frappe berikutnya baru terlihat ketika `FRAPPE_COMMIT` dinaik
 
 ### 3.2 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
 
+**31 Des:** usulan ADR-007 sudah ditulis. Pilih antara mempertahankan pengulangan, mencoba kunci lokal per
+(site, item, gudang) dalam satu proses, atau menggunakan kunci sesi PostgreSQL lintas proses. Cakupan, batas
+tunggu, dan respons bila waktu habis perlu keputusan pemilik.
+
+Permasalahan awal:
+
 Konflik baru terdeteksi saat menulis baris Bin, setelah seluruh pekerjaan selesai, lalu diulang. Di 16 pengguna
 masih ada 500 `QueryDeadlockError` (kalah 20 kali berturut-turut). Kandidat: kunci per (item, gudang) yang diambil
 **sebelum** snapshot transaksi (di `REPEATABLE READ`, `for update` sesudah snapshot tetap gagal bila baris sudah
@@ -135,10 +136,11 @@ seri (bagian 11).
 
 ### 3.3 Sisa fase 0
 
-- Beban baca-berat (daftar, laporan). Sejumlah laporan stok membaca **seluruh** tabel Stock Ledger Entry
-  (`find` dengan filter `is_cancelled` saja, mis. `reports/stock_balance.rs` dan `reports/stock_ledger.rs`), jadi
-  kemungkinan besar gagal pada data besar.
-- Data besar (1 juta baris Stock Ledger, 100 ribu invoice); repost stok; job terjadwal.
+- Beban baca: ukur daftar dan laporan ketika banyak entri **lolos** filter. Uji `laporan-stok-terbatas` menambah
+  riwayat item lain. Stock Balance masih memerlukan riwayat relevan sebelum tanggal awal; Stock Ledger masih
+  memuat riwayat relevan untuk mencari saldo terakhir per item dan gudang.
+- Data besar (1 juta baris Stock Ledger, 100 ribu invoice); repost stok; job terjadwal. Yang sudah diukur baru dua
+  laporan dengan 1 juta entri item lain; posting dan baris yang lolos filter belum.
 - Uji beban untuk posting mundur yang serentak (uji beban sekarang hanya posting bertanggal sekarang).
 - Kandidat percepatan yang belum dicoba: cache prepared statement di `PgStore` (profil run 51780255985: waktu parse
   dan bind lebih besar daripada eksekusi).
@@ -226,12 +228,14 @@ gerbang ada di pemilik.
 **CI** (`ci.yml`, jalan pada tiap push, sekitar 11 menit): fmt, clippy `--all-features -D warnings`, tes di memori dan
 di PostgreSQL 18.
 
-**Bench ERPNext** (`bench.yml`, sekitar 10 menit; dengan uji beban sekitar 22 menit): site sekali pakai, lalu `smoke.py`, scheduler, dan `flow.py` (alur
-beli-jual Python vs Rust, harus 0 GAGAL; catatan `old_parent` sudah diketahui).
+**Bench ERPNext** (`bench.yml`, sekitar 10 menit; dengan uji beban sekitar 22 menit): site sekali pakai, lalu
+`smoke.py`, scheduler, `flow.py` (alur beli-jual Python vs Rust, harus 0 GAGAL; catatan `old_parent` sudah
+diketahui) dan `stock_reports.py` (membandingkan langsung dua laporan, 10.000 entri item lain secara bawaan).
 
 ```powershell
 gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch>               # sekitar 10 menit
 gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch> -f load=true  # plus uji beban, sekitar 22 menit
+gh workflow run bench.yml --repo harihandika/erpnext-rust --ref laporan-stok-terbatas -f large_stock=true  # 1 juta entri item lain
 gh run list --repo harihandika/erpnext-rust --limit 6 --json databaseId,headBranch,headSha,workflowName,status,conclusion
 gh run view <id> --repo harihandika/erpnext-rust --log > $env:TEMP\run.log
 ```
@@ -297,6 +301,10 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 - Status HTTP konflik tulis: Rust 500, Python 508.
 - Respons REST Rust mengirim Float/Currency sebagai teks, Python sebagai angka (belum diuji klien).
 - Kolom teks `""` dibaca Rust sebagai null, jadi tidak dikirim (`old_parent` di bench).
+- Tanggal filter Stock Balance, Stock Ledger, Serial and Batch Wise Stock Balance, dan Available Serial No: Rust menerima
+  `YYYY-M-D` dengan atau tanpa jam. Bentuk lain yang masih dibaca `getdate` Python (mis. `31-12-2026`) ditolak.
+- Opname dengan `serial_no`, atau `batch_no` bersama `serial_no`/bundle, langsung di Stock Ledger Entry: saldo awal dan
+  masuk Stock Balance bisa berbeda dari Python (`prepare_item_warehouse_map`). Belum dikerjakan.
 - Mapper: `make_mapped_doc` dan `map_docs` belum ada, jadi tombol Create di form masih ke Python. Product Bundle, order
   subkontrak, dan sebagian `target_doc` ditolak ([sesi/so-mappers.md](sesi/so-mappers.md),
   [sesi/po-mappers.md](sesi/po-mappers.md)).
@@ -315,7 +323,7 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 | `crates/erp_transactions` | mesin transaksi bersama (pajak, total, status, anggaran, GL stok) |
 | `crates/erp_accounts_core`, `erp_accounts`, `erp_stock_core`, `erp_stock` | ledger dan dokumen akuntansi serta stok |
 | `crates/erp_*` lain | modul ERPNext lain |
-| `tools/bench/` | `smoke.py`, `prepare.py`, `flow.py`, `load.py` |
+| `tools/bench/` | `smoke.py`, `prepare.py`, `flow.py`, `load.py`, `stock_reports.py` (dengan `crates/erpnext_server/examples/stock_reports.rs`) |
 | `tools/golden/` | skrip pembangkit angka pembanding dari Python asli |
 | `docs/modules/`, `docs/rencana-kerja/`, `docs/keputusan/`, `docs/sesi/` | rancangan modul, tugas, ADR, catatan sesi |
 

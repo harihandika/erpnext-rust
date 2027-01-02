@@ -179,6 +179,8 @@ pub struct StoreQuery {
     pub or_conditions: Vec<Condition>,
     /// Urutan.
     pub order: Vec<Order>,
+    /// Bila `order` kosong, minta urutan [`Store::find`](crate::Store::find) untuk pengurutan stabil lanjutan.
+    pub find_order: bool,
     /// Baris yang dilewati.
     pub offset: usize,
     /// Jumlah baris maksimum.
@@ -675,6 +677,7 @@ pub fn store_query(meta: &DocType, query: &ListQuery) -> Result<StoreQuery> {
         conditions: conditions(&query.filters)?,
         or_conditions: conditions(&query.or_filters)?,
         order: order(meta, query.order_by.as_deref())?,
+        find_order: false,
         offset: query.limit_start,
         limit: query.limit,
         lock: query.lock,

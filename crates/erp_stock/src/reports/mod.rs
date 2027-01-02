@@ -3,11 +3,15 @@
 //! Tiap laporan mengisi [`Report`] dan didaftarkan lewat [`register`]; filter dibaca dari [`Row`] seperti
 //! `frappe._dict(filters)`.
 
+use std::collections::HashSet;
+
+use frappe_core::meta::chrono::{Datelike, NaiveDate, NaiveTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
+use frappe_core::query::{Condition, Kind, Op, StoreQuery};
 use frappe_core::report::Column;
-use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
+use frappe_core::{Ctx, Error, Registry, Result, Row, dates, permissions};
 
 pub mod accounting;
 pub mod ageing;
@@ -120,6 +124,77 @@ pub(crate) fn in_subtrees(all: &[Row], names: &[String]) -> Result<Vec<String>> 
         })
         .map(|w| text(w, "name").to_string())
         .collect())
+}
+
+/// `getdate` untuk filter laporan: bulan dan hari boleh tanpa nol di depan, jam diabaikan. Bentuk lain yang masih
+/// diterima Python (mis. `31-12-2026`) ditolak, bukan ditebak.
+fn report_date(date: &str) -> Result<String> {
+    let (day, time) = date.split_once([' ', 'T']).unwrap_or((date, "00:00:00"));
+    match (
+        NaiveDate::parse_from_str(day, "%Y-%m-%d"),
+        NaiveTime::parse_from_str(time, "%H:%M:%S%.f"),
+    ) {
+        (Ok(day), Ok(_)) if (1000..=9999).contains(&day.year()) => Ok(dates::iso(day)),
+        _ => Err(Error::validation("Expected date in YYYY-MM-DD format")),
+    }
+}
+
+/// Filter dengan `from_date` dan `to_date` berbentuk `YYYY-MM-DD`, karena laporan membandingkannya sebagai teks.
+fn with_iso_dates(filters: &Row) -> Result<Row> {
+    let mut out = filters.clone();
+    for key in ["from_date", "to_date"] {
+        if let Some(date) = filter(filters, key) {
+            out.insert(key.into(), Value::from(report_date(date)?));
+        }
+    }
+    Ok(out)
+}
+
+fn condition(column: &str, kind: Kind, op: Op, value: impl Into<Value>) -> Condition {
+    Condition {
+        column: column.into(),
+        kind,
+        op,
+        values: vec![value.into()],
+        fallback: None,
+    }
+}
+
+/// Pertahankan urutan `find` untuk waktu posting dan creation yang sama.
+fn sle_query() -> StoreQuery {
+    StoreQuery {
+        conditions: vec![condition("is_cancelled", Kind::Number, Op::Eq, 0)],
+        find_order: true,
+        ..StoreQuery::default()
+    }
+}
+
+/// `None` tidak membatasi, sedangkan daftar kosong tidak meloloskan satu baris pun.
+fn active_entries(
+    ctx: &mut Ctx<'_>,
+    mut query: StoreQuery,
+    items: Option<&[String]>,
+    warehouses: Option<&[String]>,
+) -> Result<Vec<Row>> {
+    query.conditions.push(Condition {
+        fallback: Some(Value::from(0)),
+        ..condition("docstatus", Kind::Number, Op::Lt, 2)
+    });
+    for (column, names) in [("item_code", items), ("warehouse", warehouses)] {
+        let Some(names) = names else { continue };
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
+        let unique: HashSet<_> = names.iter().map(String::as_str).collect();
+        query.conditions.push(Condition {
+            column: column.into(),
+            kind: Kind::Text,
+            op: Op::In,
+            fallback: unique.contains("").then(|| Value::from("")),
+            values: unique.into_iter().map(Value::from).collect(),
+        });
+    }
+    ctx.store.query("Stock Ledger Entry", &query)
 }
 
 /// `flt(row.key)` sebagai Decimal.
