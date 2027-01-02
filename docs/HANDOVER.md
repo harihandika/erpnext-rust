@@ -1,6 +1,6 @@
 # Serah terima: ERPNext ke Rust
 
-**Diperbarui:** 1 Jan 2027, sesi kedua (06.00 WIB). Pembaca baru (orang atau AI apa pun): baca [APLIKASI.md](APLIKASI.md) (aplikasi ini apa,
+**Diperbarui:** 2 Jan 2027. Pembaca baru (orang atau AI apa pun): baca [APLIKASI.md](APLIKASI.md) (aplikasi ini apa,
 konsep, arsitektur), lalu dokumen ini, lalu [GRAND-PLAN.md](GRAND-PLAN.md). Riwayat sesi lama ada di
 [HANDOVER-riwayat.md](HANDOVER-riwayat.md).
 
@@ -25,37 +25,46 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 |---|---|
 | Folder lokal | `C:\Users\danar\Project\2026\erpnext-rust` |
 | Repo | [harihandika/erpnext-rust](https://github.com/harihandika/erpnext-rust), publik |
-| Sumber acuan | `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`; lokal di branch `sync-upstream`, `ae7bf0019`). Frappe: frappe/frappe `develop`, **tidak dikunci** (lihat 3.1) |
+| Sumber acuan | `..\erpnext` (frappe/erpnext `develop` commit `d3b730007`; lokal di branch `sync-upstream`, `ae7bf0019`). Frappe: frappe/frappe `develop` commit `0edf273d00`, dikunci di `bench.yml` lewat `FRAPPE_COMMIT` (lihat 3.1) |
 | Laptop | Windows, PowerShell 5.1, `gh` sudah login, Python dan git terpasang |
 | Tugas | 1.517: 230 selesai, 370 dikerjakan, 917 belum ([status.json](rencana-kerja/status.json)) |
 
 ## 2. Keadaan sekarang
 
-- **`main` di `d439026`** (1 Jan 2027, CI hijau, run 53013075990). Memuat secara berurutan:
+- **`main` di `ee2db02`** (1 Jan 2027, CI hijau, run 53052895275). Memuat secara berurutan:
   - `sle-bacaan-terbatas`: posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi waktu posting
     seperti Python, skenario beban `stock-history` ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md));
   - tabel cakupan Rust di [APLIKASI.md](APLIKASI.md) bagian 6;
   - `pengaman-otomasi` (hanya dokumen): arah proyek, rancangan pengaman otomasi, review PR #1
     ([sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md), [sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md)).
-- **Bench di `main` masih merah** (run 52871263008, 32 GAGAL). CI hijau. Penyebabnya perubahan Frappe `develop`
-  (bukan kode repo ini): semua kegagalan berawal dari 401 pada permintaan bertoken. Perbaikannya ada di PR #1.
-- **Belum digabung ke `main`** (semua CI hijau; agen lain mengerjakannya pada 31 Des):
+- **Token API Frappe terbaru: [PR #1](https://github.com/harihandika/erpnext-rust/pull/1)**, cabang
+  `auth-token-frappe`. Token API User memakai HMAC-SHA256 seperti Frappe terbaru, Fernet tetap untuk situs lama, dan
+  commit Frappe dikunci di bench.
+  - Di `3a4c683` CI hijau dan bench lulus (run 52889214468: 34 cek API dan 121 cek alur beli-jual, 0 GAGAL).
+  - Ditinjau agen independen 1 Jan: **SETUJU DENGAN CATATAN**
+    ([sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md)).
+  - 2 Jan: pemilik memutuskan fallback Fernet **dipertahankan** (3.1), dan temuan kecil review dikerjakan di PR yang
+    sama. Merge tetap butuh izin pemilik. Keadaan terkini: `gh pr view 1` dan `gh pr checks 1`.
+- **Bench tanpa PR #1 merah** (run 52871263008 di `main`, 32 GAGAL), walau CI hijau. Penyebabnya perubahan Frappe
+  `develop` (bukan kode repo ini): semua kegagalan berawal dari 401 pada permintaan bertoken.
+- **Cabang lain yang belum digabung ke `main`** (semua CI hijau; agen lain mengerjakannya pada 31 Des):
 
   | Cabang | Isi | Status |
   |---|---|---|
-  | `auth-token-frappe` ([PR #1](https://github.com/harihandika/erpnext-rust/pull/1), `3a4c683`) | token API User memakai HMAC-SHA256 seperti Frappe terbaru, Fernet tetap untuk situs lama, commit Frappe dikunci di bench | CI dan bench hijau (run 52889214468: 155 ok, 0 GAGAL). Ditinjau agen independen 1 Jan: **SETUJU DENGAN CATATAN** — satu butir PENTING menunggu keputusan pemilik (lihat bagian 11 dan [sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md)). Jangan merge sebelum pemilik memutuskan |
   | `laporan-stok-terbatas` ([PR #2](https://github.com/harihandika/erpnext-rust/pull/2), `e4a3f3a`) | Stock Balance dan Stock Ledger membatasi pembacaan Stock Ledger Entry; mengubah `pg.rs` yang dipakai semua query | CI hijau. Dengan 1 juta entri item lain: 2,6 ms Rust lawan 9,1 ms Python. **Belum ditinjau agen independen** — jalankan tinjauan sebelum merge |
   | `uji-laporan-stok` (`bcff4e8`) | gabungan PR #1 + PR #2 + Frappe `0edf273d00` khusus uji integrasi | bench hijau; **jangan di-merge** |
   | `usulan-antrean-stok` (`ff402c9`) | ADR-007, usulan antrian submit stok | menunggu keputusan pemilik (3.2) |
   | `pengaman-otomasi` (`a74d776`) | hanya dokumen: rancangan pengaman otomasi, review PR #1 | digabung ke `main` 1 Jan; cabang belum dihapus |
 
-  HANDOVER di cabang `auth-token-frappe` dan `laporan-stok-terbatas` juga diubah. Saat merge akan konflik: gabungkan
-  isinya, jangan menimpa salah satu.
-- Bench hijau terakhir dengan kode yang belum ada perubahan Frappe ini (run 52239255044, `c38136c`, 28 Des):
-  155 ok, 0 GAGAL; 30 cek integritas stok uji beban ok.
+  HANDOVER di cabang `laporan-stok-terbatas` juga diubah. Saat merge akan konflik: gabungkan isinya, jangan menimpa
+  salah satu.
+- `sle-bacaan-terbatas` dan `api-secret-hash` sudah digabung ke `main` lalu dihapus di lokal dan GitHub dengan izin
+  pemilik.
+- Bench hijau terakhir sebelum perubahan Frappe itu (run 52239255044, `c38136c`, 28 Des): 155 ok, 0 GAGAL; 30 cek
+  integritas stok uji beban ok. Ini juga uji beban terakhir (bagian 4).
 - Mesin menjalankan beberapa proses `codex` dan `opencode` (cek dengan `Get-Process | Where-Object ProcessName -match 'codex|opencode'`). Jangan dua agen di folder yang sama. Folder utama `C:\Users\danar\Project\2026\erpnext-rust`
-  berada di branch `laporan-stok-terbatas`. Worktree sesi ini: `C:\Users\danar\Project\2026\erpnext-rust-wt\`
-  (lihat [sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md) bagian terakhir).
+  berada di branch `laporan-stok-terbatas`. Worktree lain ada di `C:\Users\danar\Project\2026\erpnext-rust-wt\`,
+  termasuk `auth-token-frappe` untuk PR #1 (lihat [sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md) bagian terakhir).
 - Tidak ada pekerjaan setengah jadi di `main`. Nomor baris yang disebut di sini perkiraan; cek dengan grep.
 
 ## 3. Tugas berikutnya (urut)
@@ -64,44 +73,54 @@ Buat branch baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`
 
 ### 3.0 Urutan kerja
 
-1. Pemilik meninjau PR #1 dan memutuskan butir PENTING-nya (fallback Fernet; lihat bagian 11). Merge dengan izin
-   pemilik, lalu pastikan CI dan bench di `main` hijau. Tugas 3.1 di bawah selesai dengan ini.
+1. PR #1: butir PENTING sudah diputuskan pemilik 2 Jan (3.1). Pastikan CI hijau, lalu merge `--no-ff` dengan izin
+   pemilik. Sesudah merge, pastikan CI dan bench di `main` hijau (perubahan `bench.yml` memicu bench otomatis).
 2. Tinjau PR #2 dengan agen independen (belum pernah), lalu merge dengan izin pemilik. Sesudah itu lanjutkan
    uji laporan ke data besar sesuai 3.3.
 3. Pengaman otomasi (3.4), setelah pemilik memutuskan butir-butirnya.
 4. Tentukan versi target ERPNext (3.5).
 5. Antrian posting stok (3.2) dan sisa fase 0 (3.3).
 
-### 3.1 Perbaiki autentikasi token API untuk Frappe terbaru (dikerjakan di PR #1, belum digabung)
+### 3.1 Autentikasi token API untuk Frappe terbaru (PR #1)
 
-Frappe `develop` PR #50024 (commit `c85b1a84d3`, digabung 28 Des 19:14 UTC) menyimpan `api_secret` milik User sebagai
+Frappe [PR #50024](https://github.com/frappe/frappe/pull/50024) (commit `c85b1a84d3`, digabung ke `develop` 28 Des
+19:14 UTC, di-backport ke `version-16` dan `version-15` pada hari yang sama) menyimpan `api_secret` milik User sebagai
 `HMAC-SHA256(encryption_key, api_secret)` berbentuk hex di `__Auth` dengan `encrypted = 0`. Sebelumnya Fernet dengan
-`encrypted = 1`. `validate_api_key_secret` (`frappe_core/src/auth.rs`) hanya membaca yang lama, jadi semua permintaan
-bertoken dijawab 401. Ini juga berlaku di situs sungguhan yang memperbarui Frappe.
+`encrypted = 1`. Rust yang hanya membaca format lama menjawab 401 untuk semua permintaan bertoken, termasuk di situs
+sungguhan yang memperbarui Frappe.
 
-Acuan Python (frappe `develop` sesudah PR itu):
+Acuan Python (frappe `0edf273d00`):
 
 - `hash_api_secret`: `hmac.new(get_encryption_key().encode(), api_secret.encode(), hashlib.sha256).hexdigest()`.
   Kuncinya teks `encryption_key` dari site config apa adanya (byte UTF-8), **bukan** hasil decode base64-nya.
 - `check_api_secret(user, secret)`: baca `__Auth.password` dengan `doctype = 'User'`, `fieldname = 'api_secret'`,
   `encrypted = 0`, lalu `hmac.compare_digest` dengan hash di atas.
 - `validate_api_key_secret` (`frappe/auth.py`): DocType User memakai `check_api_secret`; DocType lain tetap Fernet.
-- Patch `v17_0.hash_user_api_secrets` mengganti secret lama saat `bench migrate`. Situs yang belum migrate masih
-  menyimpan Fernet (`encrypted = 1`).
+- Patch `hash_user_api_secrets` (`v17_0` di `develop` dan `version-16`, `v16_0` di `version-15`) mengganti secret lama
+  saat `bench migrate`. Situs yang belum migrate masih menyimpan Fernet (`encrypted = 1`). Migrasi tetap tanggung jawab
+  Frappe; Rust tidak menulis ulang secret.
 
-Usul (belum disetujui pemilik):
+Di Rust (`validate_api_key_secret`, `frappe_core/src/auth.rs`):
 
-- Untuk User, cek hash lewat `store.password_hash("User", user, "api_secret")` (sudah ada di `PgStore`). Bila tidak ada
-  baris hash, pakai cara lama supaya situs Frappe versi sebelumnya tetap jalan. Bandingkan dengan `same_secret` (waktu
-  tetap). `sha2` 0.10 sudah jadi dependensi; tambahkan `hmac = "0.12"` (versi yang sudah ada di `Cargo.lock` lewat
-  `pbkdf2`). `hmac` 0.13 memakai `digest` 0.11 dan tidak cocok dengan `sha2` 0.10.
-- Tes yang perlu diubah atau ditambah: `crates/frappe_core/tests/api_auth.rs` dan
-  `crates/frappe_http/tests/resource_http.rs` (keduanya menyimpan secret dengan `set_encrypted_password`). Tambahkan
-  vektor uji yang dihitung dengan rumus Python di atas.
-- Kunci commit Frappe di `bench.yml` (sekarang `--frappe-branch develop`; pilot juga memakai rilis terbaru), supaya
-  bench tidak berubah tanpa perubahan di repo. Pilih commit yang sudah memuat PR #50024.
+- Bila baris hash ada, hanya hash yang menentukan: hash salah, kosong, atau rusak ditolak. Perbandingan memakai
+  `same_secret`. Jalur Fernet lama hanya dipakai jika baris hash tidak ada.
+- `hmac` memakai versi 0.12; `hmac` 0.13 memakai `digest` 0.11 dan tidak cocok dengan `sha2` 0.10.
 
-Selesai bila CI hijau dan `bench.yml` 0 GAGAL. Kegagalan lain dari perubahan upstream bisa masih tertutup oleh 401.
+**Keputusan pemilik, 2 Jan 2027 (pilihan A):** fallback Fernet dipertahankan supaya token tetap jalan di situs yang
+Frappe-nya belum diperbarui atau belum `bench migrate`. Akibatnya ada beda dengan Python yang diterima (bagian 9).
+Pilihan yang tidak diambil:
+
+- B, membatasi fallback lewat `tabPatch Log`: tidak menutup keadaan 1 dan 2 di bagian 9, karena di sana patch-nya
+  memang belum tercatat.
+- C, menghapus fallback: situs dengan Frappe lama tidak bisa memakai token di Rust. Ambil pilihan ini bila versi target
+  (3.5) sudah pasti memakai hash.
+
+Temuan kecil review yang dikerjakan di PR #1: jalur hash menjawab 401 (bukan 417) bila `encryption_key` tidak ada atau
+kosong, tes untuk kunci kosong dan kunci yang bukan format Fernet, serta komentar fungsi.
+
+Sisa: prosedur menaikkan `FRAPPE_COMMIT`, dan run terjadwal ke Frappe `develop` yang bukan gerbang. Dengan commit
+dikunci, perubahan Frappe berikutnya baru terlihat ketika `FRAPPE_COMMIT` dinaikkan. Rincian dan bukti:
+[sesi/auth-token-frappe.md](sesi/auth-token-frappe.md).
 
 ### 3.2 Antrikan posting stok untuk item yang sama (butuh keputusan pemilik)
 
@@ -146,7 +165,8 @@ Bench dan kode mengikuti Frappe dan ERPNext `develop` (calon v17), yang berpisah
 Rilis stabil terbaru: `version-16` (ERPNext v16.64.2). Server belum memeriksa versi ERPNext saat mulai. Perubahan
 penyimpanan `api_secret` di PR #1 ternyata sudah di-backport ke `version-16` dan `version-15` pada 28 Des, jadi
 perbedaan antarversi nyata. Pemilik perlu menentukan: sasar `version-16` (kode disesuaikan dulu) atau tetap `develop`
-dengan commit dikunci lalu pindah ke v17 saat rilis. Tambahkan juga cek versi saat mulai dan pilihan modul per situs.
+dengan commit dikunci lalu pindah ke v17 saat rilis. Keputusan ini juga menentukan kapan fallback Fernet bisa dihapus
+(3.1). Tambahkan juga cek versi saat mulai dan pilihan modul per situs.
 
 ## 4. Hasil ukur dan status gerbang
 
@@ -234,8 +254,10 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 - Skrip Python yang dipipa dari string PowerShell (`$script | python -`) bisa gagal tanpa pesan. Tulis skrip ke berkas
   di `%TEMP%`, lalu jalankan `python -I <berkas>` dengan output dialihkan ke berkas log.
 - `cargo fmt` bisa mengubah tata letak kode; baca ulang berkas sebelum menyuntingnya lagi dengan pencocokan teks.
-- Bench memakai Frappe `develop` dan rilis pilot terbaru, jadi bisa merah tanpa perubahan di repo ini. Untuk
-  memastikan, jalankan ulang run hijau lama: `gh run rerun <id> --repo harihandika/erpnext-rust`.
+- `bench.yml` mengunci Frappe dan ERPNext; cari `Frappe HEAD:` di log untuk memeriksa commit aktual. Pilot masih memakai
+  rilis terbaru, jadi bench masih bisa merah tanpa perubahan di repo ini. Untuk memastikan, jalankan ulang run hijau
+  lama: `gh run rerun <id> --repo harihandika/erpnext-rust`. Run sebelum `54a9b9a` belum mengunci Frappe dan mengikuti
+  `develop` saat diulang, jadi hasilnya bisa berubah.
 - Setelah push, tunggu CI walau hanya dokumen atau tes: tes goyah pernah lolos sekali lalu gagal di `main`.
 - State global per proses (mis. epoch `custom::Cache`) membuat tes paralel saling ganggu. Taruh tes seperti itu di
   berkas sendiri.
@@ -260,8 +282,18 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
   Document Naming Rule, Auto Repeat) untuk dokumen yang ditulis lewat API-nya (tugas 3.4).
 - Stock Reconciliation tanpa rate memakai `fallback_rate`; Python tidak memanggil `get_valuation_rate` di sana (belum
   dibandingkan).
-- Token API: Rust hanya memahami `api_secret` terenkripsi Fernet (Frappe sebelum PR #50024); Frappe terbaru menyimpan
-  hash, jadi semua permintaan bertoken ke Rust dijawab 401 (tugas 3.1).
+- Token API User: bila baris hash tidak ada, Rust juga menerima `api_secret` berformat Fernet. Frappe sejak PR #50024
+  (`develop`, dan backport `version-16` serta `version-15`, semuanya 28 Des 2026) hanya memeriksa hash. Secret yang
+  benar tetap diperlukan, tetapi token yang sama dijawab 200 oleh Rust dan 401 oleh Python bila:
+  1. kode Frappe sudah diperbarui tetapi `bench migrate` belum jalan (masalah migrasi bisa tertutup bila klien memakai
+     Rust);
+  2. backup dari sebelum pembaruan dipulihkan dan belum di-migrate;
+  3. aplikasi lain menulis secret Fernet langsung dengan `set_encrypted_password("User", ..., "api_secret")`.
+
+  Beda ini disetujui pemilik 2 Jan 2027. Membatasi fallback lewat `tabPatch Log` tidak menutup keadaan 1 dan 2. Hapus
+  fallback bila versi target sudah pasti memakai hash (3.1, 3.5).
+- `encryption_key` berupa teks kosong: Python memakai teks kosong sebagai kunci HMAC sehingga hash bisa cocok; Rust
+  menolak dengan 401. Di jalur Fernet, kunci yang tidak ada, kosong, atau salah format dijawab 417.
 - Status HTTP konflik tulis: Rust 500, Python 508.
 - Respons REST Rust mengirim Float/Currency sebagai teks, Python sebagai angka (belum diuji klien).
 - Kolom teks `""` dibaca Rust sebagai null, jadi tidak dikirim (`old_parent` di bench).
@@ -294,9 +326,6 @@ pakai `build.rs` seperti `crates/erp_quality/build.rs`, tulis `impl Controller f
 ## 11. Menunggu keputusan pemilik
 
 Jangan diputuskan sendiri:
-- Butir PENTING di PR #1: fallback Fernet menerima secret yang ditolak Frappe terbaru, jadi token yang sama bisa
-  200 di Rust dan 401 di Python bila `bench migrate` belum jalan. Setujui perbedaan itu secara tertulis, atau batasi
-  fallback ke situs yang `tabPatch Log`-nya belum memuat `frappe.patches.%.hash_user_api_secrets`.
 - Tujuh butir pengaman otomasi di [sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md) (kontrak, kode penolakan,
   cache, cek per ulangan, ruang lingkup dokumen efek samping, tabel anak, urutan untuk Guest).
 - Versi target ERPNext (3.5), dan apakah teks GRAND-PLAN disesuaikan dengan arah 31 Des (sistem sendiri, migrasi

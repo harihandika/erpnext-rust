@@ -719,6 +719,7 @@ dependencies = [
  "fernet",
  "frappe-meta",
  "getrandom 0.3.4",
+ "hmac 0.12.1",
  "md5",
  "pbkdf2",
  "postgres",

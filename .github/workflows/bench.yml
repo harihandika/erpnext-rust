@@ -1,6 +1,6 @@
 name: Bench ERPNext
 
-# Uji erpnext-server di bench ERPNext sungguhan: Frappe develop + ERPNext di commit acuan, site PostgreSQL baru dibuat
+# Uji erpnext-server di bench ERPNext sungguhan: Frappe dan ERPNext di commit acuan, site PostgreSQL baru dibuat
 # `new-site`, gunicorn dan worker Python berjalan. Semuanya sekali pakai (hilang setelah job). Password di sini hanya
 # untuk database uji ini, sama dengan CI ERPNext.
 on:
@@ -27,6 +27,7 @@ env:
   CARGO_TERM_COLOR: always
   PYTHON_VERSION: "3.14"
   # Sama dengan "Sumber acuan" di docs/HANDOVER.md.
+  FRAPPE_COMMIT: 0edf273d007d9172ddb559c38079b4c13c2aa124
   ERPNEXT_COMMIT: d3b7300074ace6e565c08880d64525701c9e65fc
   BENCH: /home/runner/pilot/benches/frappe-bench
   SITE: test_site
@@ -89,7 +90,7 @@ jobs:
           mkdir -p "$HOME/pilot"
           curl -fsSL https://github.com/frappe/pilot/releases/latest/download/pilot.tar.gz | tar -xzf - -C "$HOME/pilot"
 
-          pilot new frappe-bench --frappe-branch develop --database postgres --admin-password 'PilotAdmin123!'
+          pilot new frappe-bench --frappe-branch "$FRAPPE_COMMIT" --database postgres --admin-password 'PilotAdmin123!'
           pilot -b frappe-bench set-bench-config python "$(command -v python)"
           pilot -b frappe-bench set-bench-config admin_allow_site_to_pilot_communication false
           pilot -b frappe-bench set-bench-config watch_apps_js false
@@ -101,6 +102,9 @@ jobs:
           pilot -b frappe-bench init --skip-frontend
 
           cd "$BENCH"
+          actual_frappe_commit=$(git -C apps/frappe rev-parse HEAD)
+          echo "Frappe HEAD: $actual_frappe_commit"
+          test "$actual_frappe_commit" = "$FRAPPE_COMMIT"
           git config --global --add safe.directory "$GITHUB_WORKSPACE/erpnext"
           git config --global --add safe.directory "$GITHUB_WORKSPACE/erpnext/.git"
           pilot get-app "$GITHUB_WORKSPACE/erpnext" --branch "$ERPNEXT_COMMIT" --skip-assets

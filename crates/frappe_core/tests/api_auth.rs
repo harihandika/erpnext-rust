@@ -11,20 +11,35 @@ use frappe_core::{Ctx, Error, Registry, Result, Store, single, store, test_store
 const USER: &str = "api@example.com";
 const KEY: &str = "4f1c2a9e8b7d6c5";
 const SECRET: &str = "9a8b7c6d5e4f3a2";
+// Python: hmac.new(encryption_key.encode("utf-8"), SECRET.encode("utf-8"), hashlib.sha256).hexdigest()
+const SECRET_HASH: &str = "fa65d31c79de1a6b8a0d5b2c03f9933197f4feb069885845d273641e4f5d4718";
 
 fn conf() -> SiteConfig {
-    let values = json!({"encryption_key": "cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4="});
+    conf_with_key("cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4=")
+}
+
+fn conf_with_key(key: &str) -> SiteConfig {
+    let values = json!({"encryption_key": key});
     SiteConfig {
         values: values.as_object().cloned().unwrap_or_default(),
     }
 }
 
+fn add_api_user(store: &mut dyn Store, reg: &Registry) -> Result<()> {
+    let mut admin = Ctx::new(store, reg, "Administrator");
+    users::add_user(&mut admin, USER, "Api", &["System Manager"])?;
+    store::set_value(&mut *admin.store, "User", USER, &[("api_key", Value::from(KEY))])
+}
+
+fn setup_fernet(store: &mut dyn Store, reg: &Registry) -> Result<()> {
+    add_api_user(store, reg)?;
+    let mut admin = Ctx::new(store, reg, "Administrator");
+    auth::set_encrypted_password(&mut admin, &conf(), "User", USER, "api_secret", SECRET)
+}
+
 fn setup(reg: &Registry) -> Result<Box<dyn Store>> {
     let mut store = test_store(reg)?;
-    let mut admin = Ctx::new(&mut *store, reg, "Administrator");
-    users::add_user(&mut admin, USER, "Api", &["System Manager"])?;
-    store::set_value(&mut *admin.store, "User", USER, &[("api_key", Value::from(KEY))])?;
-    auth::set_encrypted_password(&mut admin, &conf(), "User", USER, "api_secret", SECRET)?;
+    setup_fernet(&mut *store, reg)?;
     Ok(store)
 }
 
@@ -47,6 +62,7 @@ fn rejected(r: Result<String>) -> bool {
 fn token_and_basic_auth() -> Result<()> {
     let reg = registry()?;
     let mut store = setup(&reg)?;
+    assert!(store.password_hash("User", USER, "api_secret")?.is_none());
     let stored = store.encrypted_password("User", USER, "api_secret")?;
     assert!(
         stored
@@ -89,6 +105,47 @@ fn token_and_basic_auth() -> Result<()> {
         rejected(login(&mut *store, &reg, Some(&token), None)),
         "user nonaktif"
     );
+    Ok(())
+}
+
+#[test]
+fn token_and_basic_auth_with_python_hash() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    add_api_user(&mut *store, &reg)?;
+    let token = format!("token {KEY}:{SECRET}");
+    assert!(
+        rejected(login(&mut *store, &reg, Some(&token), None)),
+        "tanpa secret"
+    );
+    store.set_password_hash("User", USER, "api_secret", SECRET_HASH)?;
+    assert!(store.encrypted_password("User", USER, "api_secret")?.is_none());
+
+    let basic = format!("Basic {}", STANDARD.encode(format!("{KEY}:{SECRET}")));
+    assert_eq!(login(&mut *store, &reg, Some(&token), None)?, USER);
+    assert_eq!(login(&mut *store, &reg, Some(&basic), None)?, USER);
+    let wrong = format!("token {KEY}:salah");
+    assert!(rejected(login(&mut *store, &reg, Some(&wrong), None)));
+
+    store::set_value(&mut *store, "User", USER, &[("enabled", Value::from(0))])?;
+    assert!(rejected(login(&mut *store, &reg, Some(&token), None)));
+    Ok(())
+}
+
+#[test]
+fn invalid_hash_never_falls_back_to_fernet() -> Result<()> {
+    let reg = registry()?;
+    // MemoryStore menyimpan hash dan Fernet terpisah, sehingga keduanya bisa ada sekaligus.
+    let mut store = store::MemoryStore::default();
+    setup_fernet(&mut store, &reg)?;
+    let token = format!("token {KEY}:{SECRET}");
+    assert_eq!(login(&mut store, &reg, Some(&token), None)?, USER);
+    let wrong = "0".repeat(64);
+    for hash in [wrong.as_str(), "", "bukan-hex"] {
+        store.set_password_hash("User", USER, "api_secret", hash)?;
+        assert!(store.encrypted_password("User", USER, "api_secret")?.is_some());
+        assert!(rejected(login(&mut store, &reg, Some(&token), None)));
+    }
     Ok(())
 }
 
@@ -159,18 +216,43 @@ fn wrong_encryption_key_never_matches() -> Result<()> {
     let reg = registry()?;
     let mut store = setup(&reg)?;
     let mut guest = Ctx::new(&mut *store, &reg, "Guest");
-    let other = SiteConfig {
-        values: json!({"encryption_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
-            .as_object()
-            .cloned()
-            .unwrap_or_default(),
-    };
+    let other = conf_with_key("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
     let token = format!("token {KEY}:{SECRET}");
+    let broken = [SiteConfig::default(), conf_with_key("")];
+
     assert!(rejected(validate_auth(&mut guest, &other, Some(&token), None)));
-    let broken = SiteConfig::default();
-    assert!(matches!(
-        validate_auth(&mut guest, &broken, Some(&token), None),
-        Err(Error::Validation { .. })
-    ));
+    for conf in &broken {
+        assert!(matches!(
+            validate_auth(&mut guest, conf, Some(&token), None),
+            Err(Error::Validation { .. })
+        ));
+    }
+
+    // Dengan hash, Python menjawab 401 tanpa pesan; keadaan konfigurasi tidak boleh terlihat oleh klien anonim.
+    guest
+        .store
+        .set_password_hash("User", USER, "api_secret", SECRET_HASH)?;
+    assert!(rejected(validate_auth(&mut guest, &other, Some(&token), None)));
+    for conf in &broken {
+        assert!(rejected(validate_auth(&mut guest, conf, Some(&token), None)));
+    }
+    Ok(())
+}
+
+#[test]
+fn hash_accepts_key_that_is_not_fernet() -> Result<()> {
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    add_api_user(&mut *store, &reg)?;
+    // Python: hmac.new(b"bukan-kunci-fernet", SECRET.encode("utf-8"), hashlib.sha256).hexdigest()
+    let hash = "20eb40e9f12903b1ce78406d8db88acc5b362229c1a1269704e1e47deee5c62c";
+    store.set_password_hash("User", USER, "api_secret", hash)?;
+
+    let conf = conf_with_key("bukan-kunci-fernet");
+    let mut guest = Ctx::new(&mut *store, &reg, "Guest");
+    let token = format!("token {KEY}:{SECRET}");
+    assert_eq!(validate_auth(&mut guest, &conf, Some(&token), None)?, USER);
+    let wrong = format!("token {KEY}:salah");
+    assert!(rejected(validate_auth(&mut guest, &conf, Some(&wrong), None)));
     Ok(())
 }

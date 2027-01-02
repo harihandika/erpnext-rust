@@ -1,10 +1,10 @@
-//! Autentikasi permintaan API (FRM-05-001): token API dan secret terenkripsi. Port dari `frappe/auth.py`
+//! Autentikasi permintaan API (FRM-05-001): token API dan penyimpanan secret. Port dari `frappe/auth.py`
 //! (`validate_auth`, `validate_auth_via_api_keys`, `validate_api_key_secret`, `validate_ip_address`),
-//! `frappe/utils/password.py` (`encrypt`, `decrypt`, `get_decrypted_password`, `set_encrypted_password`), dan
-//! `frappe/utils/ip_network.py`.
+//! `frappe/utils/password.py` (`hash_api_secret`, `check_api_secret`, `encrypt`, `decrypt`,
+//! `get_decrypted_password`, `set_encrypted_password`), dan `frappe/utils/ip_network.py`.
 //!
-//! Secret dienkripsi Fernet dengan `encryption_key` dari site config, sama dengan Frappe. Karena itu API key yang
-//! dibuat di ERPNext Python berlaku juga di Rust.
+//! Frappe menyimpan `api_secret` User sebagai hash HMAC-SHA256 dengan kunci berupa teks UTF-8 `encryption_key`
+//! dari konfigurasi situs. Situs lama yang belum dimigrasi masih memakai Fernet.
 //!
 //! Belum: login dengan password dan sesi (`sid`), OAuth bearer, header `Frappe-Authorization-Source`, `auth_hooks`,
 //! dan pencatatan kegagalan ke Activity Log. Bila `encryption_key` belum ada, Rust tidak membuatnya (Python
@@ -16,6 +16,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use fernet::Fernet;
 use frappe_meta::serde_json::Value;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 
 use crate::conf::{SiteConfig, truthy};
 use crate::permissions::GUEST;
@@ -130,7 +132,12 @@ pub fn validate_auth(
     Ok(user)
 }
 
-/// `validate_api_key_secret` untuk DocType User: user aktif dengan `api_key` itu, dan `api_secret` di `__Auth` sama.
+/// `validate_api_key_secret` untuk DocType User: user aktif dengan `api_key` itu, dan `api_secret` cocok dengan
+/// `__Auth`.
+/// - Bila ada hash, hanya hash yang menentukan, seperti `check_api_secret`. Tanpa `encryption_key` hasilnya 401,
+///   supaya klien anonim tidak melihat keadaan konfigurasi.
+/// - Bila tidak ada hash, secret Fernet masih diterima untuk situs yang Frappe-nya belum diperbarui atau belum
+///   `bench migrate`. Frappe terbaru menolaknya; perbedaan ini keputusan pemilik (2 Jan 2027).
 pub fn validate_api_key_secret(
     ctx: &mut Ctx<'_>,
     conf: &SiteConfig,
@@ -151,12 +158,20 @@ pub fn validate_api_key_secret(
     else {
         return Err(rejected());
     };
-    let secret = get_decrypted_password(ctx, conf, "User", &user, "api_secret")?;
-    if secret.is_some_and(|s| same_secret(s.as_bytes(), api_secret.as_bytes())) {
-        Ok(user)
-    } else {
-        Err(rejected())
-    }
+    let valid = match ctx.store.password_hash("User", &user, "api_secret")? {
+        Some(hash) => {
+            let Ok(key) = encryption_key(conf) else {
+                return Err(rejected());
+            };
+            let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).map_err(|_| invalid_key())?;
+            mac.update(api_secret.as_bytes());
+            let computed = format!("{:x}", mac.finalize().into_bytes());
+            same_secret(hash.as_bytes(), computed.as_bytes())
+        }
+        None => get_decrypted_password(ctx, conf, "User", &user, "api_secret")?
+            .is_some_and(|s| same_secret(s.as_bytes(), api_secret.as_bytes())),
+    };
+    if valid { Ok(user) } else { Err(rejected()) }
 }
 
 /// `validate_ip_address`: tolak user yang punya `restrict_ip` bila `client_ip` di luar jaringan itu. Tanpa IP,
