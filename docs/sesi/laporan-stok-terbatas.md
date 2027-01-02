@@ -75,7 +75,7 @@ Karena itu `tools/bench/stock_reports.py` memanggil mesin laporan Frappe dan con
 yang sama. Durasi mencakup transaksi baca, tanpa memulai proses, menyiapkan koneksi dan mengirim HTTP.
 Satu pemanasan lalu median lima pengukuran per laporan. Waktu dari runner berbeda dapat bervariasi.
 
-Untuk menghindari 401 pada `main`, cabang `uji-laporan-stok` memuat perubahan autentikasi dari
+Pengukuran 31 Des dilakukan sebelum PR #1 masuk `main`. Untuk menghindari 401, cabang `uji-laporan-stok` memuat perubahan autentikasi dari
 [PR #1](https://github.com/harihandika/erpnext-rust/pull/1). Frappe `0edf273d00` dan ERPNext `d3b730007`
 sama sebelum dan sesudah optimasi. Kode kedua laporan, akses PostgreSQL dan pembanding sama pada cabang
 fitur dan integrasi. Verifikasi berikut menghasilkan exit 0:
@@ -93,8 +93,8 @@ git diff --exit-code 75f6daf bcff4e8 -- crates/erp_stock crates/erpnext_server/e
    99.999.000, tanpa mutasi. Sejak `75f6daf`, jumlah sampel dan label `'Opening'` juga diperiksa langsung.
 
 ```powershell
-gh workflow run bench.yml --repo harihandika/erpnext-rust --ref uji-laporan-stok
-gh workflow run bench.yml --repo harihandika/erpnext-rust --ref uji-laporan-stok -f large_stock=true
+gh workflow run bench.yml --repo harihandika/erpnext-rust --ref laporan-stok-terbatas
+gh workflow run bench.yml --repo harihandika/erpnext-rust --ref laporan-stok-terbatas -f large_stock=true
 ```
 
 Jalankan bergantian. Workflow baru pada cabang yang sama membatalkan bench yang masih berjalan.
