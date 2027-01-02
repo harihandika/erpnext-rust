@@ -19,6 +19,26 @@ HMAC-SHA256 di `__Auth` dengan `encrypted = 0`. Sebelum perbaikan, Rust hanya me
 - `bench.yml` mengunci Frappe ke `0edf273d007d9172ddb559c38079b4c13c2aa124` dan memeriksa HEAD sesudah
   `pilot -b frappe-bench init`. Acuan ERPNext tetap `d3b730007`. Pilot masih diambil dari rilis terbaru.
 
+PR #50024 juga di-backport ke `version-16` (`f224552689`) dan `version-15` (`98ae16ad87`) pada 28 Des 2026, tanpa
+fallback Fernet. Jadi "situs lama" berarti situs yang Frappe-nya belum diperbarui atau belum `bench migrate`.
+
+## Keputusan dan perubahan 2 Jan 2027
+
+[Review 1 Jan](review-pr1-auth-token-frappe.md): setuju dengan catatan, tanpa temuan BLOKIR.
+
+- **Keputusan pemilik (pilihan A): fallback Fernet dipertahankan.** Token yang sama bisa 200 di Rust dan 401 di Python
+  dalam tiga keadaan yang ditulis di [HANDOVER](../HANDOVER.md) bagian 9. Membatasi fallback lewat `tabPatch Log`
+  tidak dipilih: bila migrate belum jalan atau backup lama baru dipulihkan, patch-nya memang belum tercatat, jadi
+  bedanya tetap ada. Fallback dihapus bila versi target sudah pasti memakai hash.
+- Di jalur hash, `encryption_key` yang tidak ada atau kosong dijawab 401 tanpa pesan, bukan 417 dengan pesan
+  konfigurasi. Jalur Fernet tetap 417. Beda yang tersisa: dengan `encryption_key` `""`, Python memakai teks kosong
+  sebagai kunci HMAC sehingga hash bisa cocok; Rust menolak.
+- Tes ditambah untuk `encryption_key` kosong dan yang bukan format Fernet di jalur hash. Komentar
+  `validate_api_key_secret` menjelaskan urutan hash lalu Fernet.
+- Belum dikerjakan: prosedur menaikkan `FRAPPE_COMMIT` dan run terjadwal ke Frappe `develop` (temuan 3).
+
+Bukti di bawah berasal dari sebelum perubahan 2 Jan. Untuk commit sesudahnya, lihat `gh pr checks 1`.
+
 ## Cara memeriksa
 
 1. Jalankan CI lewat push ke cabang fitur. `api_auth.rs` memakai vektor dari Python, memeriksa `token` dan
