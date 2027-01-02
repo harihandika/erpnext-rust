@@ -50,7 +50,7 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
   - Ditinjau tiga agent independen 2 Jan; temuan tes, tanggal, dan entri tanpa tanggal diperbaiki sebelum digabung.
   - **Keunggulan itu hilang bila banyak entri lolos filter.** Dengan 10.001 entri dalam periode, Stock Balance butuh
     4.672 ms di Rust dan 139 ms di Python, karena satu query per voucher
-    ([sesi/uji-laporan-data-besar.md](sesi/uji-laporan-data-besar.md)). Perbaikannya belum dimulai (3.3).
+    ([sesi/uji-laporan-data-besar.md](sesi/uji-laporan-data-besar.md)). Diperbaiki di cabang `percepat-laporan-stok` (setara Python, 105 ms); belum digabung.
   - STK-07-042 dan STK-07-043 tetap `dikerjakan`. PR ini tidak mengubah posting, nomor seri, atau rute HTTP.
 - **Cabang lain:**
 
@@ -73,7 +73,8 @@ Buat cabang baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`
 
 ### 3.0 Urutan kerja
 
-1. Percepat Stock Balance dan Stock Ledger ketika banyak entri lolos filter (3.3), lalu ukur lagi dengan 1 juta entri.
+1. Periksa bench 1 juta entri di `percepat-laporan-stok` (3.3), lalu gabungkan dengan izin pemilik (memuat juga
+   `uji-laporan-data-besar`).
 2. Pengaman otomasi (3.4), setelah pemilik memutuskan butir-butirnya.
 3. Tentukan versi target ERPNext (3.5).
 4. Antrian posting stok (3.2) dan sisa fase 0 (3.3).
@@ -285,6 +286,8 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 
 ## 9. Beda dengan Python yang diketahui
 
+- **Izin:** Custom DocPerm (Role Permission Manager) dan field `mask` belum dibaca, jadi izin yang dicabut admin tetap
+  berlaku lewat REST Rust (`frappe_core/src/permissions.rs`).
 - Rust tidak menjalankan otomasi situs Frappe (Webhook, Workflow, Server Script, Notification, Assignment Rule,
   Document Naming Rule, Auto Repeat) untuk dokumen yang ditulis lewat API-nya (tugas 3.4).
 - Stock Reconciliation tanpa rate memakai `fallback_rate`; Python tidak memanggil `get_valuation_rate` di sana (belum
