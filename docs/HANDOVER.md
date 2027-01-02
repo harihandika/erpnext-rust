@@ -31,7 +31,7 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
 
 ## 2. Keadaan sekarang
 
-- **`main` di `e31b28d`** (2 Jan 2027). Memuat secara berurutan:
+- **`main` di `41c77c4`** (2 Jan 2027, CI run 53286197879 dan bench run 53286197883 hijau: 161 ok, 0 GAGAL). Memuat secara berurutan:
   - `sle-bacaan-terbatas`: posting stok tidak lagi membaca seluruh riwayat, `fallback_rate` dibatasi waktu posting
     seperti Python, skenario beban `stock-history` ([sesi/sle-bacaan-terbatas.md](sesi/sle-bacaan-terbatas.md));
   - tabel cakupan Rust di [APLIKASI.md](APLIKASI.md) bagian 6;
@@ -39,16 +39,18 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
     ([sesi/pengaman-otomasi.md](sesi/pengaman-otomasi.md), [sesi/review-pr1-auth-token-frappe.md](sesi/review-pr1-auth-token-frappe.md));
   - [PR #1](https://github.com/harihandika/erpnext-rust/pull/1) (`auth-token-frappe`, digabung 2 Jan dengan izin
     pemilik): token API User memakai HMAC-SHA256 seperti Frappe terbaru, fallback Fernet dipertahankan (3.1), commit
-    Frappe dikunci di bench. Di `4cb7d5c` bench lulus (run 53265628802: 155 ok, 0 GAGAL).
+    Frappe dikunci di bench. Di `4cb7d5c` bench lulus (run 53265628802: 155 ok, 0 GAGAL);
+  - PR #2 (`laporan-stok-terbatas`, digabung 2 Jan dengan izin pemilik), lihat butir berikut.
 - **Laporan stok: [PR #2](https://github.com/harihandika/erpnext-rust/pull/2)**, cabang `laporan-stok-terbatas`. Stock
   Balance dan Stock Ledger membatasi pembacaan Stock Ledger Entry, dan `pg.rs` mengirim `IN` teks di atas 30.000 nilai
   sebagai satu parameter JSON. [Hasil dan cara mengulang](sesi/laporan-stok-terbatas.md).
   - Dengan 1 juta entri item lain, median Stock Balance 2,60 ms di Rust dan 9,08 ms di Python; Stock Ledger 2,58 ms
     dan 9,34 ms (run 52908003640). Mesin laporan dipanggil langsung; rute `frappe.desk.query_report.run` dengan
     upstream masih ke Python.
-  - Ditinjau tiga agent independen 2 Jan: setuju dengan catatan. Temuan tes, tanggal, dan entri tanpa tanggal sudah
-    diperbaiki di PR yang sama. Merge butuh izin pemilik. Keadaan terkini: `gh pr view 2`, `gh pr checks 2`, dan
-    `gh run list --workflow bench.yml --branch laporan-stok-terbatas`.
+  - Ditinjau tiga agent independen 2 Jan; temuan tes, tanggal, dan entri tanpa tanggal diperbaiki sebelum digabung.
+  - **Keunggulan itu hilang bila banyak entri lolos filter.** Dengan 10.001 entri dalam periode, Stock Balance butuh
+    4.672 ms di Rust dan 139 ms di Python, karena satu query per voucher
+    ([sesi/uji-laporan-data-besar.md](sesi/uji-laporan-data-besar.md)). Perbaikannya belum dimulai (3.3).
   - STK-07-042 dan STK-07-043 tetap `dikerjakan`. PR ini tidak mengubah posting, nomor seri, atau rute HTTP.
 - **Cabang lain:**
 
@@ -56,7 +58,8 @@ Menulis ulang ERPNext (Python, di atas Frappe Framework) ke Rust, modul demi mod
   |---|---|---|
   | `usulan-antrean-stok` (`ff402c9`) | [ADR-007](https://github.com/harihandika/erpnext-rust/blob/ff402c9/docs/keputusan/ADR-007-antrean-posting-stok.md), usulan antrian submit stok | menunggu keputusan pemilik (3.2) |
   | `uji-laporan-stok` (`bcff4e8`) | gabungan lama PR #1 dan PR #2 untuk uji integrasi | tidak diperlukan lagi sejak PR #1 masuk `main`; **jangan di-merge** |
-  | `auth-token-frappe`, `pengaman-otomasi` | sudah digabung ke `main` | belum dihapus; hapus hanya dengan izin pemilik |
+  | `uji-laporan-data-besar` | kasus bench untuk entri yang lolos filter, dan hasilnya | CI dan bench hijau; belum digabung |
+  | `auth-token-frappe`, `laporan-stok-terbatas`, `pengaman-otomasi` | sudah digabung ke `main` | belum dihapus; hapus hanya dengan izin pemilik |
 
 - Uji beban terakhir: run 52239255044 (`c38136c`, 28 Des), 155 ok, 0 GAGAL, 30 cek integritas stok ok (bagian 4).
 - Mesin menjalankan beberapa proses `codex` dan `opencode` (cek dengan `Get-Process | Where-Object ProcessName -match
@@ -70,8 +73,7 @@ Buat cabang baru dari `main` untuk tiap tugas. Jangan bekerja langsung di `main`
 
 ### 3.0 Urutan kerja
 
-1. PR #2: pastikan CI dan bench di cabangnya hijau, lalu merge `--no-ff` dengan izin pemilik. Sesudah itu lanjutkan uji
-   laporan ke data besar sesuai 3.3.
+1. Percepat Stock Balance dan Stock Ledger ketika banyak entri lolos filter (3.3), lalu ukur lagi dengan 1 juta entri.
 2. Pengaman otomasi (3.4), setelah pemilik memutuskan butir-butirnya.
 3. Tentukan versi target ERPNext (3.5).
 4. Antrian posting stok (3.2) dan sisa fase 0 (3.3).
@@ -136,9 +138,10 @@ seri (bagian 11).
 
 ### 3.3 Sisa fase 0
 
-- Beban baca: ukur daftar dan laporan ketika banyak entri **lolos** filter. Uji `laporan-stok-terbatas` menambah
-  riwayat item lain. Stock Balance masih memerlukan riwayat relevan sebelum tanggal awal; Stock Ledger masih
-  memuat riwayat relevan untuk mencari saldo terakhir per item dan gudang.
+- Beban baca: sudah diukur untuk dua laporan stok dengan 10.000 entri lolos filter
+  ([hasil](sesi/uji-laporan-data-besar.md)); Rust lebih lambat di semua kasus itu. Urutan perbaikan: (1) ambil voucher
+  pembukaan sekaligus seperti `get_opening_vouchers`, bukan satu query per voucher di `is_opening`; (2) cari saldo terakhir
+  per item dan gudang di database, bukan memuat seluruh riwayat. Daftar (`GET /api/resource`) belum diukur.
 - Data besar (1 juta baris Stock Ledger, 100 ribu invoice); repost stok; job terjadwal. Yang sudah diukur baru dua
   laporan dengan 1 juta entri item lain; posting dan baris yang lolos filter belum.
 - Uji beban untuk posting mundur yang serentak (uji beban sekarang hanya posting bertanggal sekarang).
@@ -235,7 +238,7 @@ diketahui) dan `stock_reports.py` (membandingkan langsung dua laporan, 10.000 en
 ```powershell
 gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch>               # sekitar 10 menit
 gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch> -f load=true  # plus uji beban, sekitar 22 menit
-gh workflow run bench.yml --repo harihandika/erpnext-rust --ref laporan-stok-terbatas -f large_stock=true  # 1 juta entri item lain
+gh workflow run bench.yml --repo harihandika/erpnext-rust --ref <branch> -f large_stock=true  # 1 juta entri item lain
 gh run list --repo harihandika/erpnext-rust --limit 6 --json databaseId,headBranch,headSha,workflowName,status,conclusion
 gh run view <id> --repo harihandika/erpnext-rust --log > $env:TEMP\run.log
 ```
