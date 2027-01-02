@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
-use frappe_core::query::{Kind, Op};
+use frappe_core::query::{Kind, Op, StoreQuery};
 use frappe_core::report::{Column, Report, ReportResult};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, single};
@@ -119,9 +119,9 @@ impl Items {
         })
     }
 
-    fn get(&mut self, ctx: &mut Ctx<'_>, code: &str) -> Result<Option<Row>> {
-        if let Some(found) = self.seen.get(code) {
-            return Ok(found.clone());
+    fn get(&mut self, ctx: &mut Ctx<'_>, code: &str) -> Result<Option<&Row>> {
+        if self.seen.contains_key(code) {
+            return Ok(self.seen.get(code).and_then(Option::as_ref));
         }
         let found = store::get(ctx.store, "Item", code)?.filter(|item| {
             self.groups
@@ -129,40 +129,66 @@ impl Items {
                 .is_none_or(|g| g.iter().any(|g| g == text(item, "item_group")))
                 && self.brand.as_ref().is_none_or(|b| b == text(item, "brand"))
         });
-        self.seen.insert(code.to_string(), found.clone());
-        Ok(found)
+        Ok(self.seen.entry(code.to_string()).or_insert(found).as_ref())
     }
 }
 
-/// Apakah voucher ini pembukaan stok (`get_opening_vouchers`).
-pub(super) fn is_opening(
-    ctx: &mut Ctx<'_>,
-    seen: &mut HashMap<(String, String), bool>,
-    kind: &str,
-    name: &str,
-    to_date: &str,
-) -> Result<bool> {
-    let (field, expected) = match kind {
-        "Stock Entry" => ("is_opening", "Yes"),
-        "Stock Reconciliation" => ("purpose", "Opening Stock"),
-        _ => return Ok(false),
-    };
-    let key = (kind.to_string(), name.to_string());
-    if let Some(found) = seen.get(&key) {
-        return Ok(*found);
+/// Nama voucher pembukaan stok per jenis dokumen.
+pub(super) type OpeningVouchers = HashMap<&'static str, HashSet<String>>;
+
+/// `get_opening_vouchers`: dibaca sekaligus, karena satu periode bisa memuat puluhan ribu voucher.
+pub(super) fn opening_vouchers(ctx: &mut Ctx<'_>, to_date: &str) -> Result<OpeningVouchers> {
+    let mut found = HashMap::new();
+    for (kind, field, expected) in [
+        ("Stock Entry", "is_opening", "Yes"),
+        ("Stock Reconciliation", "purpose", "Opening Stock"),
+    ] {
+        let query = StoreQuery {
+            columns: vec!["name".into()],
+            conditions: vec![
+                condition("docstatus", Kind::Number, Op::Eq, 1),
+                condition("posting_date", Kind::Date, Op::Le, to_date),
+                condition(field, Kind::Text, Op::Eq, expected),
+            ],
+            ..StoreQuery::default()
+        };
+        let rows = ctx.store.query(kind, &query)?;
+        found.insert(kind, rows.iter().map(|r| text(r, "name").to_string()).collect());
     }
-    let found = store::get(ctx.store, kind, name)?.is_some_and(|d| {
-        text(&d, field) == expected
-            && number(&d, "docstatus") == Decimal::ONE
-            && text(&d, "posting_date") <= to_date
-    });
-    seen.insert(key, found);
     Ok(found)
 }
 
+/// Apakah voucher entri ini pembukaan stok.
+pub(super) fn is_opening(vouchers: &OpeningVouchers, entry: &Row) -> bool {
+    vouchers
+        .get(text(entry, "voucher_type"))
+        .is_some_and(|names| names.contains(text(entry, "voucher_no")))
+}
+
+/// Kolom Stock Ledger Entry yang dipakai laporan ini dan Serial and Batch Wise Stock Balance.
+const ENTRY_FIELDS: &[&str] = &[
+    "item_code",
+    "warehouse",
+    "company",
+    "posting_date",
+    "posting_datetime",
+    "creation",
+    "voucher_type",
+    "voucher_no",
+    "actual_qty",
+    "qty_after_transaction",
+    "stock_value",
+    "stock_value_difference",
+    "valuation_rate",
+    "is_adjustment_entry",
+    "batch_no",
+    "serial_no",
+    "serial_and_batch_bundle",
+];
+
 /// Stock Ledger Entry aktif sampai `to_date` (`YYYY-MM-DD`) menurut filter company dan gudang, urut posting.
 pub(super) fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result<Vec<Row>> {
-    let mut query = sle_query();
+    let mut query = sle_query(ENTRY_FIELDS);
     query
         .conditions
         .push(condition("posting_date", Kind::Date, Op::Le, to_date));
@@ -231,7 +257,7 @@ pub(super) fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> 
     let round = |value: Decimal| precision.qty(float(value));
 
     let mut items = Items::new(ctx, filters)?;
-    let mut vouchers = HashMap::new();
+    let vouchers = opening_vouchers(ctx, to_date)?;
     let mut index: HashMap<(String, String), usize> = HashMap::new();
     let mut balances: Vec<Balance> = Vec::new();
     for entry in entries(ctx, filters, to_date)? {
@@ -247,9 +273,9 @@ pub(super) fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> 
                     item_code: code.to_string(),
                     warehouse: warehouse.to_string(),
                     company: text(&entry, "company").to_string(),
-                    item_name: text(&item, "item_name").to_string(),
-                    item_group: text(&item, "item_group").to_string(),
-                    stock_uom: text(&item, "stock_uom").to_string(),
+                    item_name: text(item, "item_name").to_string(),
+                    item_group: text(item, "item_group").to_string(),
+                    stock_uom: text(item, "stock_uom").to_string(),
                     ..Balance::default()
                 });
                 balances.len() - 1
@@ -272,15 +298,7 @@ pub(super) fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> 
         };
         row.val_rate = number(&entry, "valuation_rate");
         let date = text(&entry, "posting_date");
-        if date < from_date
-            || is_opening(
-                ctx,
-                &mut vouchers,
-                voucher_type,
-                text(&entry, "voucher_no"),
-                to_date,
-            )?
-        {
+        if date < from_date || is_opening(&vouchers, &entry) {
             row.opening_qty += qty;
             row.opening_val += value;
         } else {

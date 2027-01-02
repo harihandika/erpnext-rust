@@ -12,6 +12,7 @@
 //! link (`items.qty`), `group_by`, `distinct`, dan field berupa fungsi SQL (`count(name)`).
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use frappe_meta::serde_json::Value;
 use frappe_meta::{DocType, FieldType};
@@ -173,12 +174,17 @@ pub enum RowLock {
 /// Query siap jalan di [`Store::query`](crate::Store::query).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StoreQuery {
+    /// Kolom yang dibaca; kosong berarti semua. `name` selalu ikut.
+    pub columns: Vec<String>,
     /// Semua harus benar.
     pub conditions: Vec<Condition>,
     /// Bila tidak kosong, minimal satu harus benar.
     pub or_conditions: Vec<Condition>,
     /// Urutan.
     pub order: Vec<Order>,
+    /// Ambil hanya baris pertama menurut `order` untuk tiap gabungan nilai kolom ini. Urutan antar-gabungan tidak
+    /// dijamin.
+    pub distinct_on: Vec<String>,
     /// Bila `order` kosong, minta urutan [`Store::find`](crate::Store::find) untuk pengurutan stabil lanjutan.
     pub find_order: bool,
     /// Baris yang dilewati.
@@ -190,6 +196,14 @@ pub struct StoreQuery {
 }
 
 impl StoreQuery {
+    /// Apakah `column` ikut dibaca. `find_order` mengurutkan kolom hasil `idx`, jadi kolom itu harus ada.
+    pub(crate) fn reads(&self, column: &str) -> bool {
+        self.columns.is_empty()
+            || column == "name"
+            || (self.find_order && column == "idx")
+            || self.columns.iter().any(|c| c == column)
+    }
+
     /// Query yang sama tanpa `offset`/`limit`.
     pub fn unpaged(&self) -> StoreQuery {
         StoreQuery {
@@ -566,7 +580,22 @@ pub fn run_in_memory(rows: Vec<Row>, query: &StoreQuery) -> Vec<Row> {
     if !query.order.is_empty() {
         rows.sort_by(|a, b| compare_rows(&query.order, a, b));
     }
-    page(rows, query.offset, query.limit)
+    if !query.distinct_on.is_empty() {
+        let mut seen = HashSet::new();
+        rows.retain(|row| {
+            let key: Vec<String> = query
+                .distinct_on
+                .iter()
+                .map(|c| row.get(c).unwrap_or(&Value::Null).to_string())
+                .collect();
+            seen.insert(key)
+        });
+    }
+    let mut rows = page(rows, query.offset, query.limit);
+    for row in &mut rows {
+        row.retain(|column, _| query.reads(column));
+    }
+    rows
 }
 
 /// Lewati `offset` baris lalu ambil paling banyak `limit`.
@@ -674,6 +703,8 @@ pub fn store_query(meta: &DocType, query: &ListQuery) -> Result<StoreQuery> {
             .collect::<Result<Vec<_>>>()
     };
     Ok(StoreQuery {
+        columns: Vec::new(),
+        distinct_on: Vec::new(),
         conditions: conditions(&query.filters)?,
         or_conditions: conditions(&query.or_filters)?,
         order: order(meta, query.order_by.as_deref())?,

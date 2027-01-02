@@ -972,7 +972,14 @@ impl Store for PgStore {
         } else {
             format!(" where {}", parts.join(" and "))
         };
-        let order: Vec<String> = query
+        // `distinct on` mengharuskan kuncinya menjadi awal `order by`.
+        let keys: Vec<String> = query
+            .distinct_on
+            .iter()
+            .filter(|k| cols.iter().any(|(c, _)| c == *k))
+            .map(|k| format!("{}.{}", table(doctype), quote(k)))
+            .collect();
+        let sorted = query
             .order
             .iter()
             .filter(|o| cols.iter().any(|(c, _)| *c == o.column))
@@ -980,9 +987,9 @@ impl Store for PgStore {
             .map(|o| {
                 let dir = if o.desc { "desc" } else { "asc" };
                 format!("{}.{} {dir}", table(doctype), quote(&o.column))
-            })
-            .collect();
-        let order = if query.find_order && query.order.is_empty() {
+            });
+        let order: Vec<String> = keys.iter().cloned().chain(sorted).collect();
+        let order = if query.find_order && query.order.is_empty() && keys.is_empty() {
             FIND_ORDER.to_string()
         } else if order.is_empty() {
             String::new()
@@ -1002,9 +1009,15 @@ impl Store for PgStore {
             Some(RowLock::NoWait) => " for update nowait",
             Some(RowLock::SkipLocked) => " for update skip locked",
         });
+        let distinct = if keys.is_empty() {
+            String::new()
+        } else {
+            format!("distinct on ({}) ", keys.join(", "))
+        };
+        let cols: Vec<&(String, String)> = cols.iter().filter(|(c, _)| query.reads(c)).collect();
         let select: Vec<String> = cols.iter().map(|(c, _)| format!("{}::text", quote(c))).collect();
         let sql = format!(
-            "select {} from {}{filter}{order}{page}",
+            "select {distinct}{} from {}{filter}{order}{page}",
             select.join(", "),
             table(doctype)
         );

@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::Value;
-use frappe_core::query::{Kind, Op, StoreQuery};
+use frappe_core::query::{Condition, Kind, Op, Order, StoreQuery};
 use frappe_core::report::{Column, Report, ReportResult};
 use frappe_core::store::{self, Row};
 use frappe_core::{Ctx, Error, Result, permissions};
@@ -223,8 +223,8 @@ pub(super) fn permitted_warehouses(
     Ok((!leaves.is_empty()).then_some(leaves))
 }
 
-fn filtered_query(filters: &Row) -> StoreQuery {
-    let mut query = sle_query();
+fn filtered_query(filters: &Row, columns: &[&str]) -> StoreQuery {
+    let mut query = sle_query(columns);
     for field in ["voucher_no", "project", "company"] {
         if let Some(value) = filter(filters, field) {
             query.conditions.push(condition(field, Kind::Text, Op::Eq, value));
@@ -248,7 +248,8 @@ pub(super) fn entries(
     all: &[Row],
     warehouses: &[String],
 ) -> Result<Vec<Row>> {
-    let mut query = filtered_query(filters);
+    let mut query = filtered_query(filters, SLE_FIELDS);
+    query.columns.push("posting_datetime".into());
     if let Some(date) = filter(filters, "from_date") {
         query.conditions.push(condition(
             "posting_datetime",
@@ -305,7 +306,7 @@ pub(super) fn opening(
     };
     let warehouses = matching_warehouses(all, warehouses);
     // Cari voucher pembukaan sebelum menerapkan filter voucher, proyek, dan perusahaan.
-    let mut query = sle_query();
+    let mut query = sle_query(&["voucher_no"]);
     query
         .conditions
         .push(condition("posting_date", Kind::Date, Op::Eq, from_date));
@@ -329,36 +330,36 @@ pub(super) fn opening(
     if !opening_vouchers.is_empty() {
         entries.retain(|e| !opening_vouchers.iter().any(|v| v == text(e, "voucher_no")));
     }
-    let mut query = filtered_query(filters);
-    let op = if opening_vouchers.is_empty() {
-        Op::Lt
+    // Entri terakhir tiap (item, gudang) dipilih di database, karena riwayatnya bisa jutaan baris.
+    let mut query = filtered_query(filters, &["qty_after_transaction", "stock_value"]);
+    let before = condition("posting_date", Kind::Date, Op::Lt, from_date);
+    if opening_vouchers.is_empty() {
+        query.conditions.push(before);
     } else {
-        Op::Le
-    };
-    query
-        .conditions
-        .push(condition("posting_date", Kind::Date, op, from_date));
-    let mut rows = active_entries(ctx, query, Some(&codes), Some(&warehouses))?;
-    rows.retain(|r| {
-        text(r, "posting_date") < from_date || opening_vouchers.iter().any(|v| v == text(r, "voucher_no"))
-    });
-    rows.sort_by(|a, b| {
-        (text(a, "posting_datetime"), text(a, "creation"), text(a, "name")).cmp(&(
-            text(b, "posting_datetime"),
-            text(b, "creation"),
-            text(b, "name"),
-        ))
-    });
-    let mut last: HashMap<(String, String), (Decimal, Decimal)> = HashMap::new();
-    for r in &rows {
-        let key = (text(r, "item_code").to_string(), text(r, "warehouse").to_string());
-        last.insert(
-            key,
-            (number(r, "qty_after_transaction"), number(r, "stock_value")),
-        );
+        query
+            .conditions
+            .push(condition("posting_date", Kind::Date, Op::Le, from_date));
+        let vouchers = Condition {
+            values: opening_vouchers.into_iter().map(Value::from).collect(),
+            ..condition("voucher_no", Kind::Text, Op::In, "")
+        };
+        query.or_conditions = vec![before, vouchers];
     }
-    let qty: Decimal = last.values().map(|(q, _)| *q).sum();
-    let value: Decimal = last.values().map(|(_, v)| *v).sum();
+    query.distinct_on = vec!["item_code".into(), "warehouse".into()];
+    query.order = [
+        ("posting_datetime", Kind::Datetime),
+        ("creation", Kind::Datetime),
+        ("name", Kind::Text),
+    ]
+    .map(|(column, kind)| Order {
+        column: column.into(),
+        desc: true,
+        kind,
+    })
+    .into();
+    let rows = active_entries(ctx, query, Some(&codes), Some(&warehouses))?;
+    let qty: Decimal = rows.iter().map(|r| number(r, "qty_after_transaction")).sum();
+    let value: Decimal = rows.iter().map(|r| number(r, "stock_value")).sum();
     let rate = if qty.is_zero() { Decimal::ZERO } else { value / qty };
     let mut row = Row::new();
     row.insert("item_code".into(), Value::from("'Opening'"));
@@ -375,7 +376,7 @@ fn qty_before(ctx: &mut Ctx<'_>, entry: &Row) -> Result<Decimal> {
     if date.is_empty() {
         return Ok(Decimal::ZERO);
     }
-    let mut query = sle_query();
+    let mut query = sle_query(&["posting_datetime", "creation", "qty_after_transaction"]);
     for field in ["item_code", "warehouse"] {
         query
             .conditions

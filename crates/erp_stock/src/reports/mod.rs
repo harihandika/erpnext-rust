@@ -160,9 +160,11 @@ fn condition(column: &str, kind: Kind, op: Op, value: impl Into<Value>) -> Condi
     }
 }
 
-/// Pertahankan urutan `find` untuk waktu posting dan creation yang sama.
-fn sle_query() -> StoreQuery {
+/// Query entri aktif yang hanya membaca `columns`. Urutan `find` dipertahankan untuk waktu posting dan creation yang
+/// sama.
+fn sle_query(columns: &[&str]) -> StoreQuery {
     StoreQuery {
+        columns: columns.iter().map(|c| c.to_string()).collect(),
         conditions: vec![condition("is_cancelled", Kind::Number, Op::Eq, 0)],
         find_order: true,
         ..StoreQuery::default()

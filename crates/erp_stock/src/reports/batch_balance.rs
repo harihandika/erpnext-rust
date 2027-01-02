@@ -132,7 +132,7 @@ fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
     let round = |value: Decimal| precision.qty(float(value));
 
     let mut items: HashMap<String, Row> = HashMap::new();
-    let mut vouchers = HashMap::new();
+    let vouchers = stock_balance::opening_vouchers(ctx, to)?;
     let mut pairs: HashMap<(String, String), Pair> = HashMap::new();
     for entry in stock_balance::entries(ctx, filters, to)? {
         let code = text(&entry, "item_code").to_string();
@@ -146,14 +146,7 @@ fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
         if !tracked {
             continue;
         }
-        let opening = text(&entry, "posting_date") < from
-            || stock_balance::is_opening(
-                ctx,
-                &mut vouchers,
-                text(&entry, "voucher_type"),
-                text(&entry, "voucher_no"),
-                to,
-            )?;
+        let opening = text(&entry, "posting_date") < from || stock_balance::is_opening(&vouchers, &entry);
         let incoming_entry = number(&entry, "actual_qty") > Decimal::ZERO;
         let lines = lines_of(ctx, &entry)?;
         let pair = pairs

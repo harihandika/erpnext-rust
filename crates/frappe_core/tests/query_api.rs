@@ -133,6 +133,29 @@ fn large_text_filter_keeps_special_values_and_explicit_order() -> Result<()> {
 }
 
 #[test]
+fn first_row_of_each_group_with_selected_columns() -> Result<()> {
+    let reg = registry()?;
+    let mut store = setup(&reg)?;
+    let list = ListQuery::default().order_by("qty desc");
+    let mut query = query::store_query(reg.get(DOCTYPE)?, &list)?;
+    query.columns = vec!["qty".into()];
+    query.distinct_on = vec!["status".into()];
+    let mut rows = store.query(DOCTYPE, &query)?;
+    rows.sort_by_key(|r| r["name"].to_string());
+    // Terbesar di antara Open (a 5, c 10) dan Closed (b 0, d 7). `status` dipakai tanpa ikut dibaca.
+    let expected = [json!({"name": "c", "qty": 10}), json!({"name": "d", "qty": 7})];
+    assert_eq!(rows.into_iter().map(Value::from).collect::<Vec<_>>(), expected);
+
+    query.distinct_on.clear();
+    query.order.clear();
+    query.find_order = true;
+    let rows = store.query(DOCTYPE, &query)?;
+    assert_eq!(names(&rows), ["a", "b", "c", "d"]);
+    assert!(rows.iter().all(|r| !r.contains_key("status")));
+    Ok(())
+}
+
+#[test]
 fn order_paging_fields_and_values() -> Result<()> {
     let reg = registry()?;
     let mut store = setup(&reg)?;
