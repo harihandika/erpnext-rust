@@ -126,7 +126,8 @@ seri (bagian 11).
 - Beban baca: ukur daftar dan laporan ketika banyak entri **lolos** filter. Uji `laporan-stok-terbatas` menambah
   riwayat item lain. Stock Balance masih memerlukan riwayat relevan sebelum tanggal awal; Stock Ledger masih
   memuat riwayat relevan untuk mencari saldo terakhir per item dan gudang.
-- Data besar (100 ribu invoice); repost stok; job terjadwal.
+- Data besar (1 juta baris Stock Ledger, 100 ribu invoice); repost stok; job terjadwal. Yang sudah diukur baru dua
+  laporan dengan 1 juta entri item lain; posting dan baris yang lolos filter belum.
 - Uji beban untuk posting mundur yang serentak (uji beban sekarang hanya posting bertanggal sekarang).
 - Kandidat percepatan yang belum dicoba: cache prepared statement di `PgStore` (profil run 51780255985: waktu parse
   dan bind lebih besar daripada eksekusi).
@@ -251,6 +252,10 @@ Di log beban cari `== Ringkasan beban` (ada dua: beban bersama, lalu riwayat pan
 - Status HTTP konflik tulis: Rust 500, Python 508.
 - Respons REST Rust mengirim Float/Currency sebagai teks, Python sebagai angka (belum diuji klien).
 - Kolom teks `""` dibaca Rust sebagai null, jadi tidak dikirim (`old_parent` di bench).
+- Tanggal filter Stock Balance, Stock Ledger, Serial and Batch Wise Stock Balance, dan Available Serial No: Rust menerima
+  `YYYY-M-D` dengan atau tanpa jam. Bentuk lain yang masih dibaca `getdate` Python (mis. `31-12-2026`) ditolak.
+- Opname dengan `serial_no`, atau `batch_no` bersama `serial_no`/bundle, langsung di Stock Ledger Entry: saldo awal dan
+  masuk Stock Balance bisa berbeda dari Python (`prepare_item_warehouse_map`). Belum dikerjakan.
 - Mapper: `make_mapped_doc` dan `map_docs` belum ada, jadi tombol Create di form masih ke Python. Product Bundle, order
   subkontrak, dan sebagian `target_doc` ditolak ([sesi/so-mappers.md](sesi/so-mappers.md),
   [sesi/po-mappers.md](sesi/po-mappers.md)).

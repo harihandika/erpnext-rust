@@ -20,8 +20,29 @@ Sekarang `erp_stock::reports` mengirim kondisi lewat `Store::query` sebelum memb
 - Setiap nama item dan gudang dikirim sekali. Daftar kosong hasil penyaringan tidak meloloskan baris.
   Di `PgStore`, `IN` dengan lebih dari 30.000 teks pada `varchar` atau `text` memakai satu parameter JSON
   (`json_array_elements_text`). Dua daftar besar tetap dapat disaring tanpa melewati 65.535 parameter.
-- Tanggal yang menjadi parameter query harus berbentuk `YYYY-MM-DD` dan valid. Tanggal kosong pada entri
-  diperlakukan seperti pada pembandingan teks sebelumnya: sebelum batas awal, termasuk dalam riwayat saldo.
+- Tanggal filter dan entri tanpa tanggal mengikuti Python sejak 2 Jan 2027 (lihat di bawah).
+
+## Perubahan 2 Jan 2027 sesudah review
+
+Tiga agent independen meninjau `e4a3f3a`: setuju dengan catatan, tanpa temuan yang memblokir.
+
+- **Tanggal filter:** `from_date` dan `to_date` dinormalkan ke `YYYY-MM-DD` sebelum dipakai, seperti `getdate`. Bulan dan
+  hari boleh tanpa nol di depan, jam diabaikan. Sebelumnya `to_date` berjam ditolak, dan `from_date` `2026-12-1`
+  membuat penerimaan 5 Des terhitung sebagai saldo awal. Berlaku juga untuk Serial and Batch Wise Stock Balance dan
+  Available Serial No, yang memakai fungsi yang sama.
+- **Entri dengan tanggal NULL** tidak lagi ikut saldo, seperti SQL Python.
+- **Tes:** baris penjaga `LUAR-*` juga ada sebelum tanggal awal dan di sekitar opname, sehingga bacaan saldo awal dan
+  saldo sebelum opname ikut dijaga. Urutan sisip pada tes urutan dibalik supaya query tanpa `order by` ketahuan.
+
+| Run | Hasil |
+|---|---|
+| [53279700637](https://github.com/harihandika/erpnext-rust/actions/runs/53279700637) `6c73505`, tes saja | Di memori 559 lulus, 2 gagal: `dates_are_read_like_python_getdate` dan `missing_posting_date_is_left_out_like_python` (saldo awal 3, seharusnya 0). Langkah PostgreSQL tidak jalan. |
+| [53279819184](https://github.com/harihandika/erpnext-rust/actions/runs/53279819184) `1caac12`, perbaikan | Memori dan PostgreSQL masing-masing 561 lulus, 0 gagal, 5 diabaikan. |
+
+Penjaga saldo awal dan opname serta tes urutan sudah lulus di kode sebelum perbaikan, karena optimasinya memang benar.
+Bahwa tes itu gagal bila optimasinya dibatalkan belum dibuktikan dengan run tersendiri.
+
+Belum dibandingkan dengan Python di bench: opname, `Opening Stock`, filter proyek dan voucher, subtree dan izin gudang.
 
 ## Bukti regresi
 
