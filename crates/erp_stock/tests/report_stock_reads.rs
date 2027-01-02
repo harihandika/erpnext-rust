@@ -146,23 +146,23 @@ fn opening_and_inclusive_dates() -> Result<()> {
 fn guarded_store(url: &str, reg: &Registry) -> Result<PgStore> {
     let mut store = PgStore::temp_schema(url, reg)?;
     fixtures(&mut store)?;
-    let target = entry("S1", "2026-12-10", "12:00:00", 5, 5);
-    insert(&mut store, SLE, target.clone())?;
-    for (name, field, value) in [
-        ("LUAR-item", "item_code", json!("B")),
-        ("LUAR-gudang", "warehouse", json!("Luar")),
-        ("LUAR-perusahaan", "warehouse", json!("W3")),
-        ("LUAR-status", "docstatus", json!(2)),
-        ("LUAR-batal", "is_cancelled", json!(1)),
-    ] {
-        let mut row = target.clone();
-        row["name"] = json!(name);
-        row["voucher_no"] = json!(name);
-        row[field] = value;
-        if row["warehouse"] == "W3" {
-            row["company"] = json!("D");
+    insert(&mut store, SLE, entry("S1", "2026-12-10", "12:00:00", 5, 5))?;
+    // Entri tanggal 9 menjaga bacaan saldo awal, yang hanya mengambil entri sebelum `from_date`.
+    for date in ["2026-12-09", "2026-12-10"] {
+        for (name, field, value) in [
+            ("LUAR-item", "item_code", json!("B")),
+            ("LUAR-gudang", "warehouse", json!("Luar")),
+            ("LUAR-perusahaan", "warehouse", json!("W3")),
+            ("LUAR-status", "docstatus", json!(2)),
+            ("LUAR-batal", "is_cancelled", json!(1)),
+        ] {
+            let mut row = entry(&format!("{name}-{date}"), date, "12:00:00", 5, 5);
+            row[field] = value;
+            if row["warehouse"] == "W3" {
+                row["company"] = json!("D");
+            }
+            insert(&mut store, SLE, row)?;
         }
-        insert(&mut store, SLE, row)?;
     }
     insert(
         &mut store,
@@ -248,6 +248,21 @@ fn stock_ledger_filters_in_postgres() -> Result<()> {
     )?;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["stock_ledger_entry"], "S1");
+
+    // Saldo sebelum opname hanya membaca item dan gudang yang sama sampai waktu opname.
+    let mut adjustment = entry("Opname", "2026-12-10", "13:00:00", 0, 9);
+    adjustment["voucher_type"] = json!("Stock Reconciliation");
+    for mut row in [
+        entry("S2", "2026-12-10", "12:00:00", 5, 5),
+        adjustment,
+        entry("LUAR-sesudah", "2026-12-10", "14:00:00", 1, 10),
+    ] {
+        row["warehouse"] = json!("W2");
+        insert(ctx.store, SLE, row)?;
+    }
+    let rows = run(&mut ctx, "Stock Ledger", json!({"voucher_no": "Opname"}))?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["in_qty"], 4);
     Ok(())
 }
 
@@ -258,14 +273,15 @@ fn tied_posting_and_creation_keep_find_order() -> Result<()> {
     let mut store = test_store(&reg)?;
     fixtures(&mut *store)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
-    let mut receipt = entry("Masuk", "2026-12-10", "12:00:00", 5, 5);
-    receipt["idx"] = json!(10);
-    insert(ctx.store, SLE, receipt)?;
+    // Di PostgreSQL urutan sisip kebalikan dari urutan find, supaya query tanpa `order by` ketahuan.
     let mut adjustment = entry("Opname", "2026-12-10", "12:00:00", 0, 9);
     adjustment["idx"] = json!(2);
     adjustment["voucher_type"] = json!("Stock Reconciliation");
     adjustment["stock_value_difference"] = json!(400);
     insert(ctx.store, SLE, adjustment)?;
+    let mut receipt = entry("Masuk", "2026-12-10", "12:00:00", 5, 5);
+    receipt["idx"] = json!(10);
+    insert(ctx.store, SLE, receipt)?;
 
     // Saat kedua waktu sama, pengurutan stabil lama mempertahankan urutan find masing-masing Store.
     let expected = ctx.store.find(SLE, &[("is_cancelled", json!(0))])?;
@@ -358,13 +374,13 @@ fn missing_idx_precedes_positive_idx_at_the_same_time() -> Result<()> {
     let reg = registry()?;
     let mut store = test_store(&reg)?;
     fixtures(&mut *store)?;
-    // `find` di memori menganggap idx yang tidak diisi bernilai nol, seperti default kolom PostgreSQL.
-    insert(&mut *store, SLE, entry("Z", "2026-12-10", "12:00:00", 5, 5))?;
     let mut adjustment = entry("A", "2026-12-10", "12:00:00", 0, 9);
     adjustment["idx"] = json!(1);
     adjustment["voucher_type"] = json!("Stock Reconciliation");
     adjustment["stock_value_difference"] = json!(400);
     insert(&mut *store, SLE, adjustment)?;
+    // `find` di memori menganggap idx yang tidak diisi bernilai nol, seperti default kolom PostgreSQL.
+    insert(&mut *store, SLE, entry("Z", "2026-12-10", "12:00:00", 5, 5))?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
     let rows = run(&mut ctx, "Stock Balance", filters())?;
     assert_eq!(rows[0]["bal_qty"], 9);
@@ -377,7 +393,7 @@ fn missing_idx_precedes_positive_idx_at_the_same_time() -> Result<()> {
 }
 
 #[test]
-fn missing_posting_date_and_invalid_bounds() -> Result<()> {
+fn missing_posting_date_is_left_out_like_python() -> Result<()> {
     let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
     let mut store = test_store(&reg)?;
@@ -386,25 +402,78 @@ fn missing_posting_date_and_invalid_bounds() -> Result<()> {
     row["posting_date"] = Value::Null;
     row["posting_datetime"] = Value::Null;
     insert(&mut *store, SLE, row)?;
+    let mut adjustment = entry("Opname", "2026-12-10", "12:00:00", 0, 9);
+    adjustment["voucher_type"] = json!("Stock Reconciliation");
+    adjustment["stock_value_difference"] = json!(900);
+    insert(&mut *store, SLE, adjustment)?;
     let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
 
-    // Seperti perbandingan teks sebelum filter dipindah, NULL mendahului batas bawah.
-    let balance = run(&mut ctx, "Stock Balance", filters())?;
-    assert_eq!(balance[0]["opening_qty"], 3);
-    let ledger = run(&mut ctx, "Stock Ledger", filters())?;
-    assert_eq!(ledger.len(), 1);
-    assert_eq!(ledger[0]["item_code"], "'Opening'");
-    assert_eq!(ledger[0]["qty_after_transaction"], 3);
-    let ledger = run(&mut ctx, "Stock Ledger", json!({"to_date": "2026-12-11"}))?;
-    assert_eq!(ledger[0]["stock_ledger_entry"], "TanpaTanggal");
+    // Di SQL Python, perbandingan tanggal dengan NULL tidak pernah benar.
+    let rows = run(&mut ctx, "Stock Balance", filters())?;
+    assert_eq!(rows[0]["opening_qty"], 0);
+    assert_eq!(rows[0]["in_qty"], 9);
+    assert_eq!(rows[0]["bal_qty"], 9);
+    let rows = run(&mut ctx, "Stock Ledger", filters())?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["item_code"], "'Opening'");
+    assert_eq!(rows[0]["qty_after_transaction"], 0);
+    assert_eq!(rows[1]["stock_ledger_entry"], "Opname");
+    assert_eq!(rows[1]["in_qty"], 9);
+    Ok(())
+}
 
-    for report in ["Stock Balance", "Stock Ledger"] {
-        for end in ["2026-02-29", "2026-03-1", "2026-04-01 00:00:00"] {
-            let invalid = json!({"from_date": "2026-01-01", "to_date": end});
-            assert!(matches!(
-                run(&mut ctx, report, invalid),
-                Err(Error::Validation { .. })
-            ));
+#[test]
+fn dates_are_read_like_python_getdate() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = test_store(&reg)?;
+    fixtures(&mut *store)?;
+    for row in [
+        entry("Awal", "2026-11-30", "12:00:00", 2, 2),
+        entry("Masuk", "2026-12-05", "12:00:00", 10, 12),
+        entry("Akhir", "2026-12-31", "18:00:00", 1, 13),
+    ] {
+        insert(&mut *store, SLE, row)?;
+    }
+    let mut ctx = Ctx::new(&mut *store, &reg, "Administrator");
+    let period = |from: &str, to: &str| {
+        let mut selection = filters();
+        selection["from_date"] = json!(from);
+        selection["to_date"] = json!(to);
+        selection
+    };
+    for (from, to) in [
+        ("2026-12-01", "2026-12-31"),
+        ("2026-12-1", "2026-12-31 00:00:00"),
+        ("2026-12-01 08:30:00.5", "2026-12-31T00:00:00"),
+    ] {
+        for report in ["Stock Balance", "Serial and Batch Wise Stock Balance"] {
+            let rows = run(&mut ctx, report, period(from, to))?;
+            assert_eq!(rows[0]["opening_qty"], 2, "{report} {from} {to}");
+            assert_eq!(rows[0]["in_qty"], 11, "{report} {from} {to}");
+            assert_eq!(rows[0]["bal_qty"], 13, "{report} {from} {to}");
+        }
+        let rows = run(&mut ctx, "Stock Ledger", period(from, to))?;
+        assert_eq!(rows.len(), 3, "{from} {to}");
+        assert_eq!(rows[0]["qty_after_transaction"], 2, "{from} {to}");
+        assert_eq!(rows[2]["stock_ledger_entry"], "Akhir");
+    }
+
+    // Dibandingkan sebagai tanggal, bukan teks: "2026-12-9" sebelum "2026-12-10".
+    assert!(run(&mut ctx, "Stock Balance", period("2026-12-9", "2026-12-10")).is_ok());
+    for report in [
+        "Stock Balance",
+        "Stock Ledger",
+        "Serial and Batch Wise Stock Balance",
+        "Available Serial No",
+    ] {
+        for bad in ["2026-02-29", "26-12-1", "2026-12-01 25:00:00", "bukan tanggal"] {
+            for selection in [period(bad, "2026-12-31"), period("2026-01-01", bad)] {
+                assert!(
+                    matches!(run(&mut ctx, report, selection), Err(Error::Validation { .. })),
+                    "{report} {bad}"
+                );
+            }
         }
     }
     Ok(())
