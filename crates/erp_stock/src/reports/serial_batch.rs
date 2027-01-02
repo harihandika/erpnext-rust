@@ -17,6 +17,7 @@ use frappe_core::{Ctx, Result, nestedset};
 use super::inventory::{inside, permitted, result, row};
 use super::{
     column, date_range, filter, flag, json_number, list, number, reposting_message, stock_ledger, text,
+    with_iso_dates,
 };
 
 /// Laporan di berkas ini.
@@ -251,6 +252,7 @@ fn serial_columns() -> Vec<Column> {
 }
 
 fn available_serial_no(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let filters = &with_iso_dates(filters)?;
     let (from, _) = date_range(filters)?;
     let message = reposting_message(ctx)?;
     let mut columns = serial_columns();

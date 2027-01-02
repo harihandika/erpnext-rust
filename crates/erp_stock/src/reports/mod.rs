@@ -5,13 +5,13 @@
 
 use std::collections::HashSet;
 
-use frappe_core::meta::chrono::NaiveDate;
+use frappe_core::meta::chrono::{Datelike, NaiveDate, NaiveTime};
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value};
 use frappe_core::num::flt;
 use frappe_core::query::{Condition, Kind, Op, StoreQuery};
 use frappe_core::report::Column;
-use frappe_core::{Ctx, Error, Registry, Result, Row, permissions};
+use frappe_core::{Ctx, Error, Registry, Result, Row, dates, permissions};
 
 pub mod accounting;
 pub mod ageing;
@@ -126,14 +126,28 @@ pub(crate) fn in_subtrees(all: &[Row], names: &[String]) -> Result<Vec<String>> 
         .collect())
 }
 
-fn report_date(date: &str) -> Result<&str> {
-    if date.len() != 10
-        || date.starts_with("0000")
-        || !NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok_and(|d| d.to_string() == date)
-    {
-        return Err(Error::validation("Expected date in YYYY-MM-DD format"));
+/// `getdate` untuk filter laporan: bulan dan hari boleh tanpa nol di depan, jam diabaikan. Bentuk lain yang masih
+/// diterima Python (mis. `31-12-2026`) ditolak, bukan ditebak.
+fn report_date(date: &str) -> Result<String> {
+    let (day, time) = date.split_once([' ', 'T']).unwrap_or((date, "00:00:00"));
+    match (
+        NaiveDate::parse_from_str(day, "%Y-%m-%d"),
+        NaiveTime::parse_from_str(time, "%H:%M:%S%.f"),
+    ) {
+        (Ok(day), Ok(_)) if (1000..=9999).contains(&day.year()) => Ok(dates::iso(day)),
+        _ => Err(Error::validation("Expected date in YYYY-MM-DD format")),
     }
-    Ok(date)
+}
+
+/// Filter dengan `from_date` dan `to_date` berbentuk `YYYY-MM-DD`, karena laporan membandingkannya sebagai teks.
+fn with_iso_dates(filters: &Row) -> Result<Row> {
+    let mut out = filters.clone();
+    for key in ["from_date", "to_date"] {
+        if let Some(date) = filter(filters, key) {
+            out.insert(key.into(), Value::from(report_date(date)?));
+        }
+    }
+    Ok(out)
 }
 
 fn condition(column: &str, kind: Kind, op: Op, value: impl Into<Value>) -> Condition {
@@ -144,16 +158,6 @@ fn condition(column: &str, kind: Kind, op: Op, value: impl Into<Value>) -> Condi
         values: vec![value.into()],
         fallback: None,
     }
-}
-
-/// `text` menganggap NULL lebih awal dari semua tanggal. Biarkan kolom bebas dari coalesce agar bisa memakai indeks.
-fn upper_bound(query: &mut StoreQuery, bound: Condition) {
-    let missing = Condition {
-        op: Op::IsNull,
-        values: Vec::new(),
-        ..bound.clone()
-    };
-    query.or_conditions = vec![bound, missing];
 }
 
 /// Pertahankan urutan `find` untuk waktu posting dan creation yang sama.

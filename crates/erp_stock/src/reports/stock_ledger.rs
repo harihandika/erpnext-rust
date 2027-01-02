@@ -19,7 +19,7 @@ use frappe_core::{Ctx, Error, Result, permissions};
 
 use super::{
     active_entries, column, condition, filter, in_subtrees, include_uom, json_number, list, number,
-    report_date, reposting_message, sle_query, text, upper_bound,
+    reposting_message, sle_query, text, with_iso_dates,
 };
 
 /// Definisi laporan.
@@ -240,7 +240,7 @@ fn sort(rows: &mut [Row]) {
     });
 }
 
-/// `get_stock_ledger_entries`.
+/// `get_stock_ledger_entries`. Tanggal di `filters` sudah berbentuk `YYYY-MM-DD`.
 pub(super) fn entries(
     ctx: &mut Ctx<'_>,
     filters: &Row,
@@ -249,27 +249,21 @@ pub(super) fn entries(
     warehouses: &[String],
 ) -> Result<Vec<Row>> {
     let mut query = filtered_query(filters);
-    let from = filter(filters, "from_date");
-    if let Some(date) = from {
+    if let Some(date) = filter(filters, "from_date") {
         query.conditions.push(condition(
             "posting_datetime",
             Kind::Datetime,
             Op::Ge,
-            format!("{} 00:00:00", report_date(date)?),
+            format!("{date} 00:00:00"),
         ));
     }
     if let Some(date) = filter(filters, "to_date") {
-        let bound = condition(
+        query.conditions.push(condition(
             "posting_datetime",
             Kind::Datetime,
             Op::Le,
-            format!("{} 23:59:59.999999", report_date(date)?),
-        );
-        if from.is_some() {
-            query.conditions.push(bound);
-        } else {
-            upper_bound(&mut query, bound);
-        }
+            format!("{date} 23:59:59.999999"),
+        ));
     }
     let allowed = (!warehouses.is_empty())
         .then(|| in_subtrees(all, warehouses))
@@ -312,12 +306,9 @@ pub(super) fn opening(
     let warehouses = matching_warehouses(all, warehouses);
     // Cari voucher pembukaan sebelum menerapkan filter voucher, proyek, dan perusahaan.
     let mut query = sle_query();
-    query.conditions.push(condition(
-        "posting_date",
-        Kind::Date,
-        Op::Eq,
-        report_date(from_date)?,
-    ));
+    query
+        .conditions
+        .push(condition("posting_date", Kind::Date, Op::Eq, from_date));
     query.conditions.push(condition(
         "voucher_type",
         Kind::Text,
@@ -344,7 +335,9 @@ pub(super) fn opening(
     } else {
         Op::Le
     };
-    upper_bound(&mut query, condition("posting_date", Kind::Date, op, from_date));
+    query
+        .conditions
+        .push(condition("posting_date", Kind::Date, op, from_date));
     let mut rows = active_entries(ctx, query, Some(&codes), Some(&warehouses))?;
     rows.retain(|r| {
         text(r, "posting_date") < from_date || opening_vouchers.iter().any(|v| v == text(r, "voucher_no"))
@@ -378,19 +371,19 @@ pub(super) fn opening(
 /// `get_qty_before_entry`: saldo item-gudang tepat sebelum entri ini.
 fn qty_before(ctx: &mut Ctx<'_>, entry: &Row) -> Result<Decimal> {
     let (date, creation) = (text(entry, "date"), text(entry, "creation"));
+    // Di SQL Python, perbandingan dengan waktu NULL tidak pernah benar.
+    if date.is_empty() {
+        return Ok(Decimal::ZERO);
+    }
     let mut query = sle_query();
     for field in ["item_code", "warehouse"] {
         query
             .conditions
             .push(condition(field, Kind::Text, Op::Eq, text(entry, field)));
     }
-    // Waktu kosong dapat berupa NULL atau teks kosong di memori. Bandingkan keduanya di bawah.
-    if !date.is_empty() {
-        upper_bound(
-            &mut query,
-            condition("posting_datetime", Kind::Datetime, Op::Le, date),
-        );
-    }
+    query
+        .conditions
+        .push(condition("posting_datetime", Kind::Datetime, Op::Le, date));
     let mut rows = ctx.store.query("Stock Ledger Entry", &query)?;
     rows.retain(|r| {
         let at = text(r, "posting_datetime");
@@ -403,6 +396,7 @@ fn qty_before(ctx: &mut Ctx<'_>, entry: &Row) -> Result<Decimal> {
 }
 
 fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let filters = &with_iso_dates(filters)?;
     if let (Some(from), Some(to)) = (filter(filters, "from_date"), filter(filters, "to_date")) {
         if from > to {
             return Err(Error::validation("From Date must be before To Date"));

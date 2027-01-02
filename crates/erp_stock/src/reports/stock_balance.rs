@@ -18,7 +18,7 @@ use frappe_core::{Ctx, Error, Result, single};
 
 use super::{
     active_entries, column, condition, filter, flag, in_subtrees, include_uom, json_number, list, number,
-    report_date, reposting_message, sle_query, text, upper_bound,
+    reposting_message, sle_query, text, with_iso_dates,
 };
 use crate::common::{Precision, decimal, float};
 
@@ -160,13 +160,12 @@ pub(super) fn is_opening(
     Ok(found)
 }
 
-/// Stock Ledger Entry aktif sampai `to_date` menurut filter company dan gudang, urut posting.
+/// Stock Ledger Entry aktif sampai `to_date` (`YYYY-MM-DD`) menurut filter company dan gudang, urut posting.
 pub(super) fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result<Vec<Row>> {
     let mut query = sle_query();
-    upper_bound(
-        &mut query,
-        condition("posting_date", Kind::Date, Op::Le, report_date(to_date)?),
-    );
+    query
+        .conditions
+        .push(condition("posting_date", Kind::Date, Op::Le, to_date));
     if let Some(company) = filter(filters, "company") {
         query
             .conditions
@@ -208,6 +207,7 @@ pub(super) fn entries(ctx: &mut Ctx<'_>, filters: &Row, to_date: &str) -> Result
 }
 
 pub(super) fn execute(ctx: &mut Ctx<'_>, filters: &Row) -> Result<ReportResult> {
+    let filters = &with_iso_dates(filters)?;
     let (Some(from_date), Some(to_date)) = (filter(filters, "from_date"), filter(filters, "to_date")) else {
         return Err(Error::validation("From Date and To Date are required"));
     };
