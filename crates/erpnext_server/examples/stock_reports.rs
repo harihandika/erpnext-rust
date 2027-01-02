@@ -5,11 +5,13 @@ use std::path::Path;
 use std::time::Instant;
 
 use frappe_core::conf::{DbConfig, SiteConfig};
-use frappe_core::meta::serde_json;
+use frappe_core::meta::serde_json::{self, json};
 use frappe_core::{Ctx, PgStore, Row, report, site};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let name = std::env::args().nth(1).ok_or("Nama site uji diperlukan")?;
+    let mut args = std::env::args().skip(1);
+    let name = args.next().ok_or("Nama site uji diperlukan")?;
+    let samples: usize = args.next().ok_or("Jumlah pengukuran diperlukan")?.parse()?;
     let filters: Row = serde_json::from_reader(std::io::stdin().lock())?;
     let conf = SiteConfig::load(Path::new("."), &name)?;
     let mut store = PgStore::connect_site(&DbConfig::from_conf(&conf)?)?;
@@ -18,15 +20,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     site::apply_system_settings(&mut ctx)?;
 
     let mut results = Row::new();
-    for report in ["Stock Balance", "Stock Ledger"] {
-        let mut samples = Vec::new();
-        // Pemanasan dan lima pengukuran. Koneksi, registri dan serialisasi di luar waktu laporan.
-        for _ in 0..=5 {
+    for report in args {
+        // Pemanasan lalu `samples` pengukuran. Koneksi, registri dan serialisasi di luar waktu laporan.
+        let mut times = Vec::new();
+        let mut first: Option<Vec<Row>> = None;
+        for _ in 0..=samples {
             let start = Instant::now();
-            let out = ctx.transaction_with(false, |ctx| report::run(ctx, report, &filters))?;
-            samples.push((start.elapsed().as_secs_f64() * 1000.0, out.result));
+            let out = ctx.transaction_with(false, |ctx| report::run(ctx, &report, &filters))?;
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            // Cukup satu salinan hasil, karena laporan bisa memuat puluhan ribu baris.
+            if first.as_ref().is_some_and(|rows| *rows != out.result) {
+                return Err(format!("{report}: isi laporan berubah antar-pengukuran").into());
+            }
+            first = Some(out.result);
         }
-        results.insert(report.into(), serde_json::to_value(samples)?);
+        results.insert(report, json!({"ms": times, "result": first}));
     }
     println!("{}", serde_json::to_string(&results)?);
     Ok(())
