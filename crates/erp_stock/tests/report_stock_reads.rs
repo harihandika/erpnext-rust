@@ -4,10 +4,9 @@ use std::sync::{Mutex, PoisonError};
 
 use frappe_core::meta::rust_decimal::Decimal;
 use frappe_core::meta::serde_json::{self, Value, json};
-use frappe_core::store::TEST_PG_URL;
-use frappe_core::{
-    CORE_DOCTYPE_JSON, Ctx, Error, PgStore, Registry, Result, Row, Store, builtin, report, test_store,
-};
+use frappe_core::query::StoreQuery;
+use frappe_core::store::{Filters, SessionRow};
+use frappe_core::{CORE_DOCTYPE_JSON, Ctx, Error, Registry, Result, Row, Store, builtin, report, test_store};
 
 // Skema besar yang dibuat bersamaan bisa menghabiskan lock PostgreSQL.
 static SCHEMA: Mutex<()> = Mutex::new(());
@@ -66,7 +65,7 @@ fn entry(name: &str, date: &str, time: &str, qty: i32, balance: i32) -> Value {
         "posting_date": date, "posting_time": time, "posting_datetime": at, "creation": at,
         "voucher_type": "Stock Entry", "voucher_no": name, "docstatus": 1, "is_cancelled": 0,
         "actual_qty": qty, "qty_after_transaction": balance, "valuation_rate": 100,
-        "stock_value_difference": qty * 100, "stock_value": balance * 100})
+        "stock_value_difference": qty * 100, "stock_value": balance * 100, "stock_queue": "[]"})
 }
 
 fn filters() -> Value {
@@ -143,9 +142,128 @@ fn opening_and_inclusive_dates() -> Result<()> {
     Ok(())
 }
 
-fn guarded_store(url: &str, reg: &Registry) -> Result<PgStore> {
-    let mut store = PgStore::temp_schema(url, reg)?;
-    fixtures(&mut store)?;
+/// Mencatat baris yang dikirim store ke laporan. Penyaringan di dalam store tidak ikut tercatat.
+struct Recorder {
+    inner: Box<dyn Store>,
+    reads: Vec<(String, Vec<Row>)>,
+}
+
+impl Recorder {
+    fn new(reg: &Registry) -> Result<Recorder> {
+        let mut inner = test_store(reg)?;
+        fixtures(&mut *inner)?;
+        Ok(Recorder {
+            inner,
+            reads: Vec::new(),
+        })
+    }
+
+    /// Jalankan laporan sebagai Administrator dan kembalikan hasilnya beserta bacaan selama laporan itu.
+    fn run(&mut self, reg: &Registry, name: &str, filters: Value) -> Result<(Vec<Row>, Reads)> {
+        self.reads.clear();
+        let rows = run(&mut Ctx::new(self, reg, "Administrator"), name, filters)?;
+        Ok((rows, Reads(std::mem::take(&mut self.reads))))
+    }
+
+    fn record(&mut self, doctype: &str, rows: Vec<Row>) -> Vec<Row> {
+        self.reads.push((doctype.to_string(), rows.clone()));
+        rows
+    }
+}
+
+struct Reads(Vec<(String, Vec<Row>)>);
+
+impl Reads {
+    fn of(&self, doctype: &str) -> Vec<&Vec<Row>> {
+        self.0
+            .iter()
+            .filter(|(d, _)| d == doctype)
+            .map(|(_, rows)| rows)
+            .collect()
+    }
+
+    /// Nama semua baris `doctype` yang dibaca, urut dan tanpa duplikat.
+    fn names(&self, doctype: &str) -> Vec<&str> {
+        let mut names: Vec<&str> = self
+            .of(doctype)
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r["name"].as_str())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+}
+
+impl Store for Recorder {
+    fn find(&mut self, doctype: &str, filters: Filters<'_>) -> Result<Vec<Row>> {
+        let rows = self.inner.find(doctype, filters)?;
+        Ok(self.record(doctype, rows))
+    }
+    fn query(&mut self, doctype: &str, query: &StoreQuery) -> Result<Vec<Row>> {
+        let rows = self.inner.query(doctype, query)?;
+        Ok(self.record(doctype, rows))
+    }
+    fn begin(&mut self) -> Result<()> {
+        self.inner.begin()
+    }
+    fn commit(&mut self) -> Result<()> {
+        self.inner.commit()
+    }
+    fn rollback(&mut self) -> Result<()> {
+        self.inner.rollback()
+    }
+    fn insert(&mut self, doctype: &str, row: Row) -> Result<()> {
+        self.inner.insert(doctype, row)
+    }
+    fn update(&mut self, doctype: &str, row: Row) -> Result<()> {
+        self.inner.update(doctype, row)
+    }
+    fn delete(&mut self, doctype: &str, filters: Filters<'_>) -> Result<usize> {
+        self.inner.delete(doctype, filters)
+    }
+    fn next_series(&mut self, key: &str) -> Result<u64> {
+        self.inner.next_series(key)
+    }
+    fn singles(&mut self, doctype: &str) -> Result<Row> {
+        self.inner.singles(doctype)
+    }
+    fn set_singles(&mut self, doctype: &str, values: &Row, replace: bool) -> Result<()> {
+        self.inner.set_singles(doctype, values, replace)
+    }
+    fn password_hash(&mut self, doctype: &str, name: &str, field: &str) -> Result<Option<String>> {
+        self.inner.password_hash(doctype, name, field)
+    }
+    fn set_password_hash(&mut self, doctype: &str, name: &str, field: &str, value: &str) -> Result<()> {
+        self.inner.set_password_hash(doctype, name, field, value)
+    }
+    fn session_insert(&mut self, row: SessionRow) -> Result<()> {
+        self.inner.session_insert(row)
+    }
+    fn session_get(&mut self, sid: &str) -> Result<Option<SessionRow>> {
+        self.inner.session_get(sid)
+    }
+    fn session_update(&mut self, sid: &str, data: &str, lastupdate: &str) -> Result<()> {
+        self.inner.session_update(sid, data, lastupdate)
+    }
+    fn session_delete(&mut self, sid: &str) -> Result<()> {
+        self.inner.session_delete(sid)
+    }
+    fn session_list(&mut self, user: &str) -> Result<Vec<(String, String)>> {
+        self.inner.session_list(user)
+    }
+    fn encrypted_password(&mut self, doctype: &str, name: &str, field: &str) -> Result<Option<String>> {
+        self.inner.encrypted_password(doctype, name, field)
+    }
+    fn set_encrypted_password(&mut self, doctype: &str, name: &str, field: &str, value: &str) -> Result<()> {
+        self.inner.set_encrypted_password(doctype, name, field, value)
+    }
+}
+
+/// Satu entri relevan (`S1`) dan entri `LUAR-*` yang tidak boleh terbaca.
+fn guarded_store(reg: &Registry) -> Result<Recorder> {
+    let mut store = Recorder::new(reg)?;
     insert(&mut store, SLE, entry("S1", "2026-12-10", "12:00:00", 5, 5))?;
     // Entri tanggal 9 menjaga bacaan saldo awal, yang hanya mengambil entri sebelum `from_date`.
     for date in ["2026-12-09", "2026-12-10"] {
@@ -169,85 +287,60 @@ fn guarded_store(url: &str, reg: &Registry) -> Result<PgStore> {
         SLE,
         entry("LUAR-besok", "2026-12-12", "00:00:00", 1, 6),
     )?;
-    // PgStore memproyeksikan semua kolom. Konversi ini gagal bila SQL mengembalikan baris di luar filter.
-    store.execute(
-        r#"alter table "tabStock Ledger Entry" rename to sle_fixture;
-        create view "tabStock Ledger Entry" as
-        select s.*, case when s.name like 'LUAR-%' then s.name::integer else 0 end as read_guard
-        from sle_fixture s"#,
-    )?;
-    let error = store
-        .find(SLE, &[("is_cancelled", json!(0))])
-        .expect_err("bacaan luas harus gagal");
-    assert!(
-        matches!(error, Error::Database(ref message) if message.contains("LUAR-")),
-        "{error}"
-    );
     Ok(store)
 }
 
 #[test]
-fn stock_balance_filters_in_postgres() -> Result<()> {
-    let Ok(url) = std::env::var(TEST_PG_URL) else {
-        return Ok(());
-    };
+fn stock_balance_reads_only_matching_entries() -> Result<()> {
     let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
-    let mut store = guarded_store(&url, &reg)?;
+    let mut store = guarded_store(&reg)?;
     let mut row = entry("LUAR-tipe", "2026-12-10", "12:00:00", 1, 1);
     row["warehouse"] = json!("W2");
     insert(&mut store, SLE, row)?;
-    let mut ctx = Ctx::new(&mut store, &reg, "Administrator");
     let mut selection = filters();
     selection["warehouse_type"] = json!("Stores");
-    let rows = run(&mut ctx, "Stock Balance", selection)?;
+    let (rows, reads) = store.run(&reg, "Stock Balance", selection)?;
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["bal_qty"], 5);
+    assert_eq!(reads.names(SLE), ["S1"]);
     Ok(())
 }
 
 #[test]
-fn stock_ledger_filters_in_postgres() -> Result<()> {
-    let Ok(url) = std::env::var(TEST_PG_URL) else {
-        return Ok(());
-    };
+fn stock_ledger_reads_only_matching_entries() -> Result<()> {
     let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
-    let mut store = guarded_store(&url, &reg)?;
-    let mut ctx = Ctx::new(&mut store, &reg, "Administrator");
-    let rows = run(&mut ctx, "Stock Ledger", filters())?;
+    let mut store = guarded_store(&reg)?;
+    let (rows, reads) = store.run(&reg, "Stock Ledger", filters())?;
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["item_code"], "'Opening'");
     assert_eq!(rows[1]["stock_ledger_entry"], "S1");
+    assert_eq!(reads.names(SLE), ["S1"]);
 
     // Tanpa gudang tidak ada bacaan saldo awal: batas bawah berlaku bagi semua baris yang dimuat.
     let mut before = entry("LUAR-sebelum", "2026-12-09", "23:59:59.999999", 1, 1);
     before["project"] = json!("R");
-    insert(ctx.store, SLE, before)?;
-    let rows = run(
-        &mut ctx,
-        "Stock Ledger",
-        json!({"from_date": "2026-12-10", "project": "R"}),
-    )?;
+    insert(&mut store, SLE, before)?;
+    let selection = json!({"from_date": "2026-12-10", "project": "R"});
+    let (rows, reads) = store.run(&reg, "Stock Ledger", selection)?;
     assert!(rows.is_empty());
+    assert!(reads.names(SLE).is_empty());
 
     let mut project = entry("LUAR-proyek", "2026-12-10", "12:00:00", 1, 1);
     project["voucher_no"] = json!("S1");
     project["project"] = json!("Q");
-    insert(ctx.store, SLE, project)?;
+    insert(&mut store, SLE, project)?;
     insert(
-        ctx.store,
+        &mut store,
         SLE,
         entry("LUAR-voucher", "2026-12-10", "12:00:00", 1, 1),
     )?;
-    let rows = run(
-        &mut ctx,
-        "Stock Ledger",
-        json!({"from_date": "2026-12-10", "to_date": "2026-12-11",
-        "voucher_no": "S1", "project": "P"}),
-    )?;
+    let selection = json!({"from_date": "2026-12-10", "to_date": "2026-12-11",
+        "voucher_no": "S1", "project": "P"});
+    let (rows, reads) = store.run(&reg, "Stock Ledger", selection)?;
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["stock_ledger_entry"], "S1");
+    assert_eq!(reads.names(SLE), ["S1"]);
 
     // Saldo sebelum opname hanya membaca item dan gudang yang sama sampai waktu opname.
     let mut adjustment = entry("Opname", "2026-12-10", "13:00:00", 0, 9);
@@ -258,11 +351,121 @@ fn stock_ledger_filters_in_postgres() -> Result<()> {
         entry("LUAR-sesudah", "2026-12-10", "14:00:00", 1, 10),
     ] {
         row["warehouse"] = json!("W2");
-        insert(ctx.store, SLE, row)?;
+        insert(&mut store, SLE, row)?;
     }
-    let rows = run(&mut ctx, "Stock Ledger", json!({"voucher_no": "Opname"}))?;
+    let (rows, reads) = store.run(&reg, "Stock Ledger", json!({"voucher_no": "Opname"}))?;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["in_qty"], 4);
+    assert_eq!(reads.names(SLE), ["Opname", "S2"]);
+    Ok(())
+}
+
+#[test]
+fn opening_vouchers_are_read_together() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = Recorder::new(&reg)?;
+    for (name, docstatus, is_opening, date, hour, qty, balance) in [
+        ("Pembukaan", 1, "Yes", "2026-12-10", "01:00:00", 10, 10),
+        ("Biasa-1", 1, "No", "2026-12-10", "02:00:00", 1, 11),
+        ("Biasa-2", 1, "No", "2026-12-10", "03:00:00", 1, 12),
+        ("Draf", 0, "Yes", "2026-12-10", "04:00:00", 1, 13),
+        ("Nanti", 1, "Yes", "2026-12-12", "05:00:00", 1, 14),
+    ] {
+        insert(
+            &mut store,
+            "Stock Entry",
+            json!({"name": name, "docstatus": docstatus, "is_opening": is_opening, "posting_date": date}),
+        )?;
+        insert(&mut store, SLE, entry(name, "2026-12-10", hour, qty, balance))?;
+    }
+    for (name, purpose, hour, balance) in [
+        ("Opname-awal", "Opening Stock", "06:00:00", 20),
+        ("Opname", "Stock Reconciliation", "07:00:00", 23),
+    ] {
+        insert(
+            &mut store,
+            "Stock Reconciliation",
+            json!({"name": name, "docstatus": 1, "purpose": purpose, "posting_date": "2026-12-10"}),
+        )?;
+        let mut row = entry(name, "2026-12-10", hour, 0, balance);
+        row["voucher_type"] = json!("Stock Reconciliation");
+        insert(&mut store, SLE, row)?;
+    }
+
+    for report in ["Stock Balance", "Serial and Batch Wise Stock Balance"] {
+        let (rows, reads) = store.run(&reg, report, filters())?;
+        assert_eq!(rows[0]["opening_qty"], 16, "{report}"); // 10, lalu opname awal dari 14 ke 20
+        assert_eq!(rows[0]["in_qty"], 7, "{report}");
+        assert_eq!(rows[0]["bal_qty"], 23, "{report}");
+        // Jumlah query tidak tumbuh bersama jumlah voucher.
+        let passes = if report == "Stock Balance" { 1 } else { 2 };
+        assert_eq!(reads.of("Stock Entry").len(), passes, "{report}");
+        assert_eq!(reads.names("Stock Entry"), ["Pembukaan"]);
+        assert_eq!(reads.of("Stock Reconciliation").len(), passes, "{report}");
+        assert_eq!(reads.names("Stock Reconciliation"), ["Opname-awal"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn stock_ledger_opening_reads_only_the_last_entry_of_each_pair() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = Recorder::new(&reg)?;
+    for (warehouse, balances) in [("W1", [3, 4, 5]), ("W2", [7, 8, 9])] {
+        for (day, balance) in (7..).zip(balances) {
+            let mut row = entry(
+                &format!("{warehouse}-{day}"),
+                &format!("2026-12-0{day}"),
+                "12:00:00",
+                1,
+                balance,
+            );
+            row["warehouse"] = json!(warehouse);
+            insert(&mut store, SLE, row)?;
+        }
+    }
+    // Waktu posting sama: `creation` lalu `name` yang menentukan entri terakhir.
+    let mut later = entry("W1-9-akhir", "2026-12-09", "12:00:00", 1, 6);
+    later["creation"] = json!("2026-12-09 12:00:01");
+    insert(&mut store, SLE, later)?;
+    let (rows, reads) = store.run(&reg, "Stock Ledger", filters())?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["qty_after_transaction"], 15);
+    assert_eq!(rows[0]["stock_value"], 1500);
+    assert_eq!(reads.names(SLE), ["W1-9-akhir", "W2-9"]);
+
+    // Opname `Opening Stock` pada tanggal awal ikut saldo awal; entri lain pada tanggal itu tidak.
+    insert(
+        &mut store,
+        "Stock Reconciliation",
+        json!({"name": "Opname", "docstatus": 1, "purpose": "Opening Stock", "posting_date": "2026-12-10"}),
+    )?;
+    let mut adjustment = entry("Opname", "2026-12-10", "01:00:00", 0, 20);
+    adjustment["voucher_type"] = json!("Stock Reconciliation");
+    insert(&mut store, SLE, adjustment)?;
+    insert(&mut store, SLE, entry("Masuk", "2026-12-10", "02:00:00", 5, 25))?;
+    let (rows, _) = store.run(&reg, "Stock Ledger", filters())?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["qty_after_transaction"], 29);
+    assert_eq!(rows[1]["stock_ledger_entry"], "Masuk");
+    Ok(())
+}
+
+#[test]
+fn reports_skip_unused_columns() -> Result<()> {
+    let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
+    let reg = registry()?;
+    let mut store = Recorder::new(&reg)?;
+    insert(&mut store, SLE, entry("Awal", "2026-12-09", "12:00:00", 5, 5))?;
+    insert(&mut store, SLE, entry("Masuk", "2026-12-10", "12:00:00", 5, 10))?;
+    for report in ["Stock Balance", "Stock Ledger"] {
+        let (_, reads) = store.run(&reg, report, filters())?;
+        let rows: Vec<&Row> = reads.of(SLE).into_iter().flatten().collect();
+        assert!(!rows.is_empty());
+        assert!(rows.iter().all(|r| !r.contains_key("stock_queue")), "{report}");
+    }
     Ok(())
 }
 
@@ -300,21 +503,18 @@ fn tied_posting_and_creation_keep_find_order() -> Result<()> {
 }
 
 #[test]
-fn stock_balance_limits_large_item_lists_in_postgres() -> Result<()> {
-    let Ok(url) = std::env::var(TEST_PG_URL) else {
-        return Ok(());
-    };
+fn stock_balance_limits_large_item_lists() -> Result<()> {
     let _serial = SCHEMA.lock().unwrap_or_else(PoisonError::into_inner);
     let reg = registry()?;
-    let mut store = guarded_store(&url, &reg)?;
-    let mut ctx = Ctx::new(&mut store, &reg, "Administrator");
+    let mut store = guarded_store(&reg)?;
     // A di akhir daftar unik juga mendeteksi daftar yang dipotong pada batas parameter PostgreSQL.
     let mut unique: Vec<Value> = (0..65_535).map(|i| Value::from(format!("X{i}"))).collect();
     unique.push(json!("A"));
     for codes in [vec![json!("A"); 30_001], unique] {
         let mut selection = filters();
         selection["item_code"] = Value::Array(codes);
-        let rows = run(&mut ctx, "Stock Balance", selection)?;
+        let (rows, reads) = store.run(&reg, "Stock Balance", selection)?;
+        assert_eq!(reads.names(SLE), ["S1"]);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["item_code"], "A");
         assert_eq!(rows[1]["item_code"], "Total");
